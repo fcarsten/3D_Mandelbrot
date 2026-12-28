@@ -7,6 +7,7 @@ public sealed record Look(string Name)
 {
     public required Color Low, High, Rock, Shore, Shallow, Deep, Peak;
     public required Color SkyTop, Horizon, Sun;
+    public Color? Mist; // default: a lighter horizon
     public float SunEnergy = 1.4f, Ambient = 0.55f, Rainbow, Glow, Texture = 1;
 
     public static readonly Look[] All =
@@ -34,7 +35,7 @@ public sealed record Look(string Name)
             Low = new("1c2445"), High = new("2b2456"), Rock = new("1a1f3c"), Shore = new("1fb6ff"),
             Shallow = new("06283a"), Deep = new("02060d"), Peak = new("141b33"),
             SkyTop = new("02030a"), Horizon = new("141a3a"), Sun = new("8090ff"),
-            SunEnergy = 0.6f, Ambient = 0.6f, Glow = 1, Texture = 0.3f,
+            Mist = new("0e1534"), SunEnergy = 0.6f, Ambient = 0.6f, Glow = 1, Texture = 0.3f,
         },
         new("Relief model")
         {
@@ -50,6 +51,7 @@ public sealed record Look(string Name)
         [
             ("low_color", Low), ("high_color", High), ("rock_color", Rock), ("shore_color", Shore),
             ("shallow_color", Shallow), ("deep_color", Deep), ("peak_color", Peak),
+            ("mist_color", Mist ?? Horizon.Lerp(Colors.White, 0.25f)), ("haze_color", Horizon),
             ("rainbow", Rainbow), ("glow", Glow), ("texture_strength", Texture),
         ];
         foreach (var (name, value) in values) terrain.SetParameter(name, value);

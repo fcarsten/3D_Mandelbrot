@@ -5,8 +5,8 @@ namespace MandelbrotFlyer;
 
 /// <summary>
 /// Unattended runs: "shot=&lt;folder&gt;" captures every place and look, "dive=&lt;folder&gt;" flies from the full
-/// set to 10^12x, "steps=&lt;folder&gt;" captures
-/// one place at three zoom steps, "low=&lt;folder&gt;" does a shorter one
+/// set to 10^12x, "mist=&lt;folder&gt;"
+/// captures mist settings, "steps=&lt;folder&gt;" captures one place at three zoom steps, "low=&lt;folder&gt;" does a shorter one
 /// from the seahorse valley, "deep=&lt;folder&gt;" one to the zoom limit, "sync=&lt;seed&gt;" compares drawn and collision heights after
 /// random actions. An exception fails the run.
 /// </summary>
@@ -26,6 +26,7 @@ public abstract class AutoTest(Main main)
         {
             if (a.StartsWith("shot=")) return new Shots(main, a[5..]);
             if (a.StartsWith("dive=")) return new Dive(main, a[5..]);
+            if (a.StartsWith("mist=")) return new Mist(main, a[5..]);
             if (a.StartsWith("steps=")) return new Steps(main, a[6..]);
             if (a.StartsWith("low=")) return new Dive(main, a[4..], 1, 1e-8);
             if (a.StartsWith("deep=")) return new Dive(main, a[5..], 9, ZoomFlight.MinWidth * 1.01);
@@ -86,6 +87,40 @@ public abstract class AutoTest(Main main)
             Main.Tuning.Ridge = _index == places; // the first look also serves as the ridge check
             Main.ApplyTuning();
             Main.GoTo(_index < places ? _index : 1);
+        }
+    }
+
+    /// <summary>Captures several places at four mist settings and reports frame times.</summary>
+    private sealed class Mist(Main main, string folder) : AutoTest(main)
+    {
+        private static readonly int[] Spots = [8, 4, 1];
+        private static readonly (double Amount, double Height, int Look)[] Settings =
+            [(0, 5, 0), (0.3, 5, 0), (0.45, 5, 0), (0.7, 6, 0), (1, 8, 0), (0.6, 6, 3)];
+        private readonly List<double> _times = [];
+        private int _index = -1, _settled;
+
+        public override void AfterFrame(double delta)
+        {
+            if (_index >= 0)
+            {
+                if (Main.Terrain.Busy) return;
+                if (++_settled > 15) _times.Add(delta * 1000);
+                if (_settled < 60) return;
+                GD.Print($"mist {_index:00}: {Summary(_times)}");
+                Save($"{folder}/mist{_index:00}.png");
+            }
+            Main.ShowOverlay(false);
+            (_settled, _index) = (0, _index + 1);
+            _times.Clear();
+            if (_index >= Spots.Length * Settings.Length)
+            {
+                Quit(true);
+                return;
+            }
+            var (amount, height, look) = Settings[_index % Settings.Length];
+            (Main.Tuning.Mist.Value, Main.Tuning.MistHeight.Value, Main.Tuning.Look) = (amount, height, look);
+            Main.ApplyTuning();
+            if (_index % Settings.Length == 0) Main.GoTo(Spots[_index / Settings.Length]);
         }
     }
 
