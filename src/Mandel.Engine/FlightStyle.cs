@@ -10,11 +10,15 @@ namespace Mandel.Engine;
 /// hits what is in the way.
 /// </param>
 /// <param name="TurnSpeed">Radians per second at full stick.</param>
-public sealed record FlightStyle(string Name, float Speed, float Drag, float TiltRate, float MaxTilt, bool FollowsLand, float TurnSpeed)
+/// <param name="Grip">
+/// Share of a turn that the flight path follows at once. 0: the drone turns its nose and slides on; 1: it
+/// carves like a plane.
+/// </param>
+public sealed record FlightStyle(string Name, float Speed, float Drag, float TiltRate, float MaxTilt, bool FollowsLand, float TurnSpeed, float Grip)
 {
     public static readonly FlightStyle[] All =
     [
-        new("Calm", 16, 2.5f, 7, 0.35f, true, 1.8f),
-        new("Sport", 32, 1.1f, 11, 0.8f, false, 2.6f),
+        new("Calm", 16, 2.5f, 7, 0.35f, true, 1.8f, 0),
+        new("Sport", 32, 1.1f, 11, 0.8f, false, 2.6f, 0.9f),
     ];
 }

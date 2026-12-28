@@ -213,9 +213,10 @@ slightly from the drawn grids.
 | Obstacles | Cannot hit any | Slides along with a slight bounce, gamepad rumbles |
 | Top speed | 16 units per second, more with height | 32 |
 | Letting go | Stops soon | Coasts |
+| Turning | Slides briefly, drag soon ends it | Carves: the path follows 90% of the turn (`FlightStyle.Grip`) |
 
 The drone banks into turns, more with speed (up to half of top speed) and turn rate, and the other way when flying backwards.
-This is appearance only and does not change the path.
+The lean is appearance only; how far the path follows the nose is set by the grip.
 
 The display calls a unit a metre: the view is 100 m wide at any depth.
 
