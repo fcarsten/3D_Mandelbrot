@@ -14,6 +14,9 @@ public abstract class AutoTest(Main main)
 {
     protected Main Main { get; } = main;
 
+    /// <summary>Position of the zoom button, -1 to 1.</summary>
+    public double Zoom { get; protected set; }
+
     public virtual void BeforeFrame(double delta) { }
     public abstract void AfterFrame(double delta);
 
@@ -115,6 +118,7 @@ public abstract class AutoTest(Main main)
     private sealed class Dive(Main main, string folder, int start = 0, double goal = 3e-12) : AutoTest(main)
     {
         private readonly List<double> _times = [];
+        private readonly BigComplex _target = Places.All[9].Center;
         private double _next = 1, _elapsed;
         private readonly List<float> _clearance = [];
         private int _skip, _frames, _incomplete, _failures, _wait = 100;
@@ -122,10 +126,11 @@ public abstract class AutoTest(Main main)
         public override void BeforeFrame(double delta)
         {
             if (_wait > 0) return;
-            // Steer gently towards the focus, as a pilot would.
-            if (Main.Flight.FocusOffset is { } o)
-                Main.Camera.Turn(-(float)(o / Main.Camera.Heading).Phase * (float)delta * 2, 0);
-            Main.Camera.Autopilot = new Vector2(0, 1.6f);
+            // Fly to the target like a pilot, and zoom while it is close.
+            var o = Main.Flight.OffsetTo(_target) / Main.Camera.Heading;
+            float ahead = (float)o.Real, right = (float)o.Imaginary;
+            Main.Camera.Autopilot = new Vector2(right, ahead) / Math.Max(12, MathF.Sqrt(ahead * ahead + right * right)) * 1.6f;
+            Zoom = o.Magnitude < 12 ? 1 : 0;
         }
 
         public override void AfterFrame(double delta)

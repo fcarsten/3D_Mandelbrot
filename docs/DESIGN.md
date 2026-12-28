@@ -1,8 +1,7 @@
 # 3D Mandelbrot Flyer: solution design and implementation plan
 
 Status: agreed design, 2026-12-28. **M0 complete**; measurements in
-[M0-RESULTS.md](M0-RESULTS.md). **M1 complete**. **M2 built**, awaiting the
-owner's verdict on how it flies.
+[M0-RESULTS.md](M0-RESULTS.md). **M1 complete**. **M2 complete**.
 
 ## 1. Verdict
 
@@ -15,14 +14,14 @@ The program is meant to be shared, so quality scales down to lesser GPUs (sectio
 | Languages | C# for the app and maths, GLSL compute for fractal generation |
 | Height | **Distance estimate × iteration-count modulation** (section 2) |
 | Detail | GPU-generated geometry clipmap, centred on the aircraft |
-| Zoom | Flying *towards a focus point* zooms into it; altitude is only for flying (section 3) |
+| Zoom | Direct control, separate from flying (section 3) |
 | Depth | At least 10^12× magnification; M0 already rendered past 10^28×, via perturbation |
 
 ## 2. Terrain
 
 ### 2.1 Why not plain iteration count
 
-Flying towards a point zooms into it, so terrain must look like terrain at *every* scale. A prototype
+The view zooms in without limit, so terrain must look like terrain at *every* scale. A prototype
 measured slopes around one boundary point (1 = 45°, median over a 384×384 window):
 
 | Window width | Smooth iteration count / 100 | Distance estimate `d` | `d · f(ν)` |
@@ -72,19 +71,15 @@ The speckle along the filaments is undersampling in the prototype. The app needs
 fade modulation and palette cycling where `d` is smaller than about two grid cells, and supersample
 those cells when GPU time allows.
 
-## 3. Focus zoom
+## 3. Zoom
 
-Zoom depends on **horizontal distance to a focus point**, not on altitude.
+Flying and zooming are **separate controls**. Flying keeps the scale; the zoom buttons scale the world
+around the viewer. Holding both gives a dive.
 
-- **Focus point P:** the spot you are flying towards, snapped to the nearest part of the set's
-  boundary, where the endless detail is. A marker shows it in the world and on the HUD.
-- **Scale s:** proportional to the horizontal distance from the drone to P. Halve the distance and
-  the world doubles in size around you. P is never quite reached; new detail keeps unfolding.
-- **Everything is measured in s:** speed, altitude, drone size, fog. Holding the stick forward
-  gives a steady exponential zoom. Flying away from P zooms back out.
-- **Altitude** is a free control for clearing hills and choosing a view. It never changes the zoom.
-  It is held above the general lie of the land, not above sea level: hills grow while zooming, and a
-  fixed height above the sea felt like sinking.
+- **Everything is measured in view units:** speed, height, fog. Controls feel the same at any depth.
+- **Height** never changes the zoom. It is held above the general lie of the land, not above sea level.
+- **Zooming in stops** where no coast is in reach, over open land or water, because nothing finer exists
+  there. The display says so.
 - **Growing hills:** endless zoom means every hill starts as nothing and grows, which cannot be avoided.
   Tall hills are drawn lower (`Terrain.Flatten`, slider "Tame tall hills"), so growth slows with size and
   the skyline stays calm. Snow and rock follow properties of the terrain, not height in the view, so they
@@ -92,43 +87,25 @@ Zoom depends on **horizontal distance to a focus point**, not on altitude.
 - **Limits:** the full set down to a view width of 10^-29, a magnification of 3·10^29. Beyond that the
   exponent range of 32-bit GPU floats runs out (see M5).
 
-### Why snapping is needed
+### History: focus zoom
 
-On a smooth hillside there is nothing to find, and the hill grows without limit relative to the
-drone. At the boundary, hill heights shrink in step with s. Tested at eight random start points,
-diving from s = 10^-2 to 10^-10:
-
-- Snapping reached the boundary in 5 to 10 steps, moving about half to 0.7 of the distance estimate.
-- Terrain in view had a median height of 0.2 to 0.5 s and a maximum of 3 to 4.5 s, at all depths.
-  So obstacles stay the same apparent size, and climbing over them always works.
-
-The simple snap favours sharp tips. M2 should also offer spirals and minibrots as snap targets.
-
-### Changing focus and cruising
-
-- **Acquire:** fly forward for a third of a second with no focus within about 25° of the view, and a
-  new one is chosen ahead. Otherwise the focus stays, so flying backwards zooms out.
-- **Direct zoom:** the shoulder buttons move towards or away from the focus without steering.
-- **Lock / release button:** lock keeps the current focus. Release gives *cruise*: constant scale,
-  for exploring sideways.
-- **No jumps:** s changes only through movement, `d(ln s)/dt = (rate of change of distance) / distance`,
-  plus a slow drift towards its ideal value. Switching focus therefore never jolts the view.
-
-These rules are a starting point to tune by playing in M2.
+M2 first zoomed by flying towards an automatically chosen focus point. In use, zooming directly while
+flying at constant scale felt more natural, so the focus was removed. It is in the git history (commit
+f8e90a9), including the search for intricate boundary points, and may be useful for gates in a game.
 
 ### What 10^12× means
 
 - If the view is 100 m wide, the complete set is 10^14 m wide, about eleven times the diameter of
   Neptune's orbit.
-- Closing at half the focus distance per second gives 10× every 4.6 s, so 10^12× takes about a
-  minute of steady flight.
+- Holding zoom gives 10× about every 2.9 s, so 10^12× takes about 35 s.
 
 ### Implementation
 
 Grid levels have cell sizes that are powers of two in the complex plane, so their data stays valid
 while zooming: the grids are only stretched, and a finer level is added when needed. Nothing is rescaled
 in a jump. The viewer stays at the render origin and the world moves. Position is a 256-bit fixed-point
-number (`BigComplex`). P is also a natural reference point for perturbation (section 5).
+number (`BigComplex`). The perturbation reference (section 5)
+follows the viewer and is renewed in the background.
 
 ## 4. Level of detail
 
@@ -175,7 +152,7 @@ offsets need an extended exponent; bilinear approximation, which skips iteration
 
 | Component | Responsibility |
 |---|---|
-| `Mandel.Core` (plain C#, no Godot) | Deep position, focus and scale, reference orbits, CPU evaluation, height formula, flight models |
+| `Mandel.Core` (plain C#, no Godot) | Deep position and scale, reference orbits, CPU evaluation, height formula, flight models |
 | `Clipmap` | Levels in use, dirty strips, job priority, frame budget |
 | `fractal.glsl` | Writes `d` and ν on the main rendering device, with no read-back to the CPU |
 | `terrain.gdshader` | Vertex displacement, level morphing, normals, palette, water, fog |
@@ -242,14 +219,13 @@ band-limiting. Check slopes at 10 or more varied locations.
 *Status:* done, look approved. Slopes at 13 places, from width 3 to 10^-25: median 0.25 to 1.2, 99th percentile 1.6 to 2.7.
 At 1280×720 on the reference PC every place holds the monitor's 144 Hz.
 
-**M2. Focus zoom and clipmap**
-Focus snapping, lock and cruise, deep position, power-of-two rescaling, nested levels, strip updates, morphing, frame budget.
+**M2. Zoom and clipmap (done)**
+Deep position, power-of-two rescaling, nested levels, strip updates, morphing, frame budget.
 *Exit:* continuous dive from the full set to 10^12× at 1440p on the reference PC, 60 fps or better, no visible seams or
 rescale jumps. 144 fps is the stretch target.
-*Status:* built. Automated dive from the full set to 10^12× in a 2560×1440 window: 50 s, median frame 6.9 ms
-(the monitor's 144 Hz), 99% under 7.1 ms, worst 14.8 ms, finest detail never late. Still to be judged
-by flying: smoothness of motion, seams, and how the focus is chosen.
-*Not done:* minibrots as focus targets. The finder prefers boundary points with intricate surroundings.
+*Status:* done. The first version, with focus zoom, dived from the full set to 10^12× in a 2560×1440 window
+at the monitor's 144 Hz: 99% of frames under 7.1 ms, worst 14.8 ms, finest detail never late. The current
+version gives 7.1 ms and 10.0 ms at 1280×720, and holds to 3·10^29×.
 
 **M3. Drone (first playable version)**
 Flight model, collision, gamepad and keyboard, chase and cockpit cameras, HUD.
@@ -282,10 +258,9 @@ Perturbation exists since M0. Remaining: extended exponents below 10^-30, CPU co
 |---|---|
 | Large interior areas cost full iterations | Interior skips and time-slicing in M2 |
 | Shimmer along filaments | Band-limiting, multisampling; judged in M1 |
-| Detail arrives late in fast dives | Coarse fallback and morphing; cap closing speed if a level is late |
+| Detail arrives late in fast dives | Coarse fallback and morphing; cap zoom speed if a level is late |
 | Godot's compute API limits batching | Isolated behind the clipmap's job interface; tested in M0 |
 | Deep terrain feels repetitive | Depth-dependent palette, light and `f(ν)`; bookmarks to varied regions |
-| Focus picks the wrong spot | Visible marker, manual lock, several snap types; tuned in M2 |
 | Zoom in VR causes discomfort | Cockpit frame, vignette, capped zoom rate |
 | Players get lost | Minimap, magnification readout, "return to surface" control |
 
@@ -297,7 +272,7 @@ for single grids only; frame-rate targets for the full clipmap are goals, not re
 | Topic | Decision |
 |---|---|
 | Orientation | Valley, with live toggle |
-| Zoom | By approaching a focus point; altitude independent |
+| Zoom | Direct control, separate from flying and altitude |
 | Depth | Aim for 10^12×, then judge look and speed |
 | Look | Natural first, others as presets |
 | Input | Gamepad first, keyboard and mouse supported |

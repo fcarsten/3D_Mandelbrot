@@ -7,17 +7,17 @@ using Vector3 = Godot.Vector3;
 namespace MandelbrotFlyer;
 
 /// <summary>
-/// M2: fly towards a focus point to zoom into it. Arguments after "--" select a test, see
+/// Fly around and zoom in or out at any time. Arguments after "--" select a test, see
 /// <see cref="AutoTest"/>; without any the program is interactive.
 /// </summary>
 public partial class Main : Node3D
 {
     private const string Help = """
         Left stick / WASD: fly        Right stick / right mouse: look        Triggers / Q E: down, up
-        Fly towards something to zoom into it, fly backwards to zoom out.   LB RB / Z X: zoom directly
-        A / F: lock focus        B / G: cruise (no zoom)        D-pad left, right / , .: place
-        D-pad up, down / L: look        Y / R: ridge or valley        X / Tab: sliders        Esc: quit
+        LB RB / Z X: zoom out, in        D-pad left, right / , .: place        D-pad up, down / L: look
+        Y / R: ridge or valley        X / Tab: sliders        Esc: quit
         """;
+    private const double ZoomSpeed = 0.8, StartDistance = 45;
 
     private readonly DirectionalLight3D _sun = new()
     {
@@ -25,15 +25,12 @@ public partial class Main : Node3D
     };
     private readonly ProceduralSkyMaterial _sky = new() { SunAngleMax = 3 };
     private readonly Label _status = new();
-    private readonly MeshInstance3D _marker = new();
-    private readonly StandardMaterial3D _markerMaterial = new()
-    {
-        ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-    };
     private readonly CanvasLayer _ui = new();
     private Godot.Environment _environment = null!;
     private TuningPanel _panel = null!;
     private AutoTest? _test;
+    private double _zoomSpeed;
+    private bool _nothingFiner;
 
     public Terrain Terrain { get; } = new();
     public FreeCamera Camera { get; } = new() { Fov = 65, Near = 0.1f, Far = 8000 };
@@ -84,11 +81,6 @@ public partial class Main : Node3D
             FogSkyAffect = 0,
         };
         AddChild(new WorldEnvironment { Environment = _environment });
-        _marker.Mesh = new CylinderMesh { TopRadius = 0.25f, BottomRadius = 0.02f, Height = 10 };
-        _marker.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
-        _marker.MaterialOverride = _markerMaterial;
-        AddChild(_marker);
-
         AddChild(_ui);
         _ui.AddChild(_status);
         _status.Position = new Vector2(14, 10);
@@ -103,7 +95,7 @@ public partial class Main : Node3D
         GoTo(0);
     }
 
-    public void ShowOverlay(bool visible) => _ui.Visible = _marker.Visible = visible;
+    public void ShowOverlay(bool visible) => _ui.Visible = visible;
 
     /// <summary>Jumps to a place, starting where the view of its centre is clearest.</summary>
     public void GoTo(int place)
@@ -113,7 +105,7 @@ public partial class Main : Node3D
         Flight.Reset(p.Center, p.Width);
 
         bool whole = p.Width >= 2;
-        float height = whole ? 55 : 10, distance = whole ? 60 : (float)ZoomFlight.IdealDistance;
+        float height = whole ? 55 : 10, distance = whole ? 60 : (float)StartDistance;
         float best = float.MaxValue, bestAngle = 0;
         int max = Reference.IterationsFor(p.Width);
         for (int i = 0; i < (whole ? 1 : 24); i++)
@@ -132,7 +124,7 @@ public partial class Main : Node3D
             }
             if (cost < best) (best, bestAngle) = (cost, angle);
         }
-        Flight.PlaceAt(Mathf.Sin(bestAngle) * distance, Mathf.Cos(bestAngle) * distance);
+        Flight.Move(Mathf.Sin(bestAngle) * distance, Mathf.Cos(bestAngle) * distance);
         Camera.Reset(height, bestAngle, -Mathf.Atan2(height, distance) * (whole ? 1 : 0.8f));
     }
 
@@ -183,37 +175,23 @@ public partial class Main : Node3D
     {
         _test?.BeforeFrame(delta);
         float zoom = Held(JoyButton.RightShoulder, Key.X) - Held(JoyButton.LeftShoulder, Key.Z);
-        if (zoom != 0 && _test == null) Flight.Zoom(Math.Exp(-zoom * 0.8 * delta));
 
         var step = Camera.Fly(delta);
         Flight.Move(step.X, step.Y);
-        Flight.Update(Camera.Heading, Camera.FlyingForward, delta);
+        _zoomSpeed = Mathf.Lerp(_zoomSpeed, (_test?.Zoom ?? zoom) * ZoomSpeed, 1 - Math.Exp(-6 * delta)); // soft start and stop
+        if (Math.Abs(_zoomSpeed) > 0.005) _nothingFiner = !Flight.Zoom(Math.Exp(-_zoomSpeed * delta)) && _zoomSpeed > 0;
+        else _nothingFiner = false;
+        Flight.Update();
         Terrain.Follow(Flight, Camera.Position.Y - Surface(0, 0), delta);
         var ahead = step / Math.Max((float)delta, 1e-4f) * 0.4f; // where we will be in 0.4 seconds
         float Land(Vector2 at) => Math.Max(Terrain.LandHeight(at.X, at.Y), Tuning.Ridge ? float.MinValue : (float)Tuning.Water.Value);
         if (Terrain.HasGround) Camera.HoldHeight(Surface(0, 0), Surface(ahead.X, ahead.Y), (Land(Vector2.Zero) + Land(ahead)) / 2, delta);
 
-        UpdateMarker();
-        string mode = Flight.Mode switch
-        {
-            FocusMode.Locked => "focus locked",
-            FocusMode.Cruise => "cruise",
-            _ => Flight.Focus == null ? "no focus" : "auto focus",
-        };
-        _status.Text = $"zoom {FormatZoom(3 / Flight.Width)}   {mode}   {Look.All[Tuning.Look].Name}   "
-            + $"{Engine.GetFramesPerSecond()} fps\n{Help}";
+        _status.Text = $"zoom {FormatZoom(3 / Flight.Width)}   {Look.All[Tuning.Look].Name}   "
+            + $"{Engine.GetFramesPerSecond()} fps"
+            + (!_nothingFiner ? "" : Flight.Width <= ZoomFlight.MinWidth * 1.001 ? "   deepest zoom reached" : "   nothing finer here, fly to a coast")
+            + $"\n{Help}";
         _test?.AfterFrame(delta);
-    }
-
-    private void UpdateMarker()
-    {
-        var offset = Flight.Mode == FocusMode.Cruise ? null : Flight.FocusOffset;
-        _marker.Visible = _ui.Visible && offset is { Magnitude: < 2000 };
-        if (offset is not { } o || !_marker.Visible) return;
-        float scale = Math.Clamp((float)o.Magnitude / 45, 0.3f, 6);
-        _marker.Scale = Vector3.One * scale;
-        _marker.Position = new Vector3((float)o.Real, (float)Tuning.Water.Value + 5.5f * scale, (float)o.Imaginary);
-        _markerMaterial.AlbedoColor = Flight.Mode == FocusMode.Locked ? new Color(1, 0.25f, 0.15f, 0.9f) : new Color(1, 0.6f, 0.1f, 0.6f);
     }
 
     private static string FormatZoom(double z) => z < 1e5 ? $"{z:#,0.#}x" : $"10^{Math.Log10(z):0.0}x";
@@ -235,12 +213,8 @@ public partial class Main : Node3D
             case (_, JoyButton.DpadUp): NextLook(-1); break;
             case (Key.R, _) or (_, JoyButton.Y): Tuning.Ridge = !Tuning.Ridge; ApplyTuning(); break;
             case (Key.Tab, _) or (_, JoyButton.X): _panel.Visible = !_panel.Visible; break;
-            case (Key.F, _) or (_, JoyButton.A): Toggle(FocusMode.Locked); break;
-            case (Key.G, _) or (_, JoyButton.B): Toggle(FocusMode.Cruise); break;
         }
     }
-
-    private void Toggle(FocusMode mode) => Flight.Mode = Flight.Mode == mode ? FocusMode.Auto : mode;
 
     private void NextLook(int step)
     {

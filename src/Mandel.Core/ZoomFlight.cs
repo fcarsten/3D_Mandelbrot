@@ -2,125 +2,91 @@ using System.Numerics;
 
 namespace Mandel.Core;
 
-public enum FocusMode { Auto, Locked, Cruise }
-
 /// <summary>
 /// Position and scale of the viewer. Distances are in units: the view is <see cref="ViewUnits"/> wide,
-/// whatever the depth. The scale follows the horizontal distance to the focus, never the altitude.
+/// whatever the depth. Flying keeps the scale; zooming scales the world around the viewer.
 /// </summary>
 public sealed class ZoomFlight
 {
-    public const double ViewUnits = 100, IdealDistance = 45;
+    public const double ViewUnits = 100;
     public const double MinWidth = 1e-29, MaxWidth = 4;
-    private const double RefineFactor = 8;     // renew the focus after zooming in this far
-    private const double AcquireDelay = 0.35, AcquireAngle = 0.45;
 
-    private Task<(BigComplex Focus, Reference Reference)?>? _search;
-    private bool _refining;
-    private double _offCourse, _refinedWidth;
+    // Samples are computed relative to a reference point. It must stay near, or 32-bit floats become too
+    // coarse for the finest grids.
+    private const double MaxReferenceDistance = 150;
+    private const double FinestGrids = 1.0 / 64; // the finest grids are narrower than the view
+
+    private Task<Reference>? _next;
+    private double _referenceWidth;
 
     public BigComplex Position { get; private set; }
-    public double Width { get; private set; } = 3;
-    public BigComplex? Focus { get; private set; }
-    public FocusMode Mode { get; set; }
+    public double Width { get; private set; }
     public Reference Reference { get; private set; }
-
     public double Unit => Width / ViewUnits;
-    public bool Searching => _search != null;
 
-    public ZoomFlight(BigComplex focus, double width) => Reference = Reset(focus, width);
-
-    /// <summary>Jumps to a place. The viewer starts exactly at the focus; use <see cref="Move"/> next.</summary>
-    public Reference Reset(BigComplex focus, double width)
+    public ZoomFlight(BigComplex center, double width)
     {
-        _search = null; // an unfinished search is simply ignored
-        (Position, Focus, Width, _refinedWidth, _offCourse) = (focus, focus, width, width, 0);
-        return Reference = new Reference(focus, OrbitLength(width));
+        Reference = null!; // set by Reset
+        Reset(center, width);
     }
 
-    public void PlaceAt(double x, double y) => Position = Focus!.Value.Offset(x * Unit, y * Unit);
-
-    /// <summary>Focus relative to the viewer, in units.</summary>
-    public Complex? FocusOffset => Focus is { } f ? (f - Position).ToComplex() / Unit : null;
-
-    /// <summary>Moves by an amount in units and adapts the scale to the new distance from the focus.</summary>
-    public void Move(double x, double y)
+    /// <summary>Jumps to a place.</summary>
+    public void Reset(BigComplex center, double width)
     {
-        double moved = Math.Sqrt(x * x + y * y);
-        if (moved == 0) return;
-        double before = FocusOffset?.Magnitude ?? 0;
-        Position = Position.Offset(x * Unit, y * Unit);
-        if (Mode == FocusMode.Cruise || FocusOffset is not { } offset || before < 1) return;
-        double after = Math.Max(offset.Magnitude, before * 0.5);
-        // Keep the focus at its apparent distance, and drift slowly towards the ideal distance.
-        double drift = Math.Log(before / IdealDistance) * (1 - Math.Exp(-moved / (2 * IdealDistance)));
-        Width = Math.Clamp(Width * after / before * Math.Exp(drift), MinWidth, MaxWidth);
+        _next = null; // an unfinished computation is simply ignored
+        (Position, Width, _referenceWidth) = (center, width, width);
+        Reference = new Reference(center, OrbitLength(width));
     }
 
-    /// <summary>Zooms without flying: towards or away from the focus, or on the spot without one.</summary>
-    public void Zoom(double factor)
+    /// <summary>Moves by an amount in units.</summary>
+    public void Move(double x, double y) => Position = Position.Offset(x * Unit, y * Unit);
+
+    /// <summary>
+    /// Scales the view around the viewer; below 1 zooms in. Returns false if nothing changed: at the
+    /// limits, or because there is no coast in reach and so no finer detail to be found.
+    /// </summary>
+    public bool Zoom(double factor)
     {
         double width = Math.Clamp(Width * factor, MinWidth, MaxWidth);
-        factor = width / Width;
-        if (Mode != FocusMode.Cruise && Focus is { } f)
-        {
-            var offset = (Position - f).ToComplex() * factor;
-            Position = f.Offset(offset.Real, offset.Imaginary);
-        }
+        if (width == Width || width < Width && !DetailInReach()) return false;
         Width = width;
+        return true;
     }
 
-    /// <summary>Looks for a new focus when flying elsewhere, and sharpens the current one when diving.</summary>
-    /// <param name="heading">Unit vector of the direction of view.</param>
-    public void Update(Complex heading, bool flyingForward, double dt)
+    /// <summary>Offset of a point from the viewer, in units.</summary>
+    public Complex OffsetTo(BigComplex point) => (point - Position).ToComplex() / Unit;
+
+    /// <summary>True if the boundary of the set is close enough to matter at this scale.</summary>
+    private bool DetailInReach()
     {
-        if (_search is { IsCompleted: true })
-        {
-            var result = _search.IsCompletedSuccessfully ? _search.Result : null;
-            _search = null;
-            if (result is { } r && (_refining || Mode == FocusMode.Auto))
-                (Focus, Reference, _refinedWidth) = (r.Focus, r.Reference, _refining ? _refinedWidth : Width);
-        }
-        if (_search != null) return;
-
-        if (Focus is { } focus && Width < _refinedWidth / RefineFactor)
-        {
-            _refining = true;
-            _refinedWidth = Width;
-            var old = Reference;
-            double unit = Unit;
-            int max = OrbitLength(Width);
-            _search = Task.Run<(BigComplex, Reference)?>(() =>
-            {
-                // The orbit must be long enough before positions this close can be told apart.
-                var near = old.Point == focus && old.Orbit.Length > max ? old : new Reference(focus, max);
-                double tolerance = 1e-3 / RefineFactor;
-                var better = FocusFinder.Walk(near, Complex.Zero, unit, tolerance, max) is { } hit
-                    ? focus.Offset(hit.Offset.Real, hit.Offset.Imaginary) : focus;
-                return (better, better == focus ? near : new Reference(better, max));
-            });
-            return;
-        }
-
-        if (Mode != FocusMode.Auto) return;
-        bool offCourse = FocusOffset is not { } o || Math.Abs((o / heading).Phase) > AcquireAngle || o.Magnitude < 10;
-        _offCourse = flyingForward && offCourse ? _offCourse + dt : 0;
-        if (_offCourse < AcquireDelay) return;
-        _offCourse = 0;
-        _refining = false;
-        var (reference, position, u, limit) = (Reference, Position, Unit, OrbitLength(Width));
-        _search = Task.Run<(BigComplex, Reference)?>(() =>
-        {
-            var viewer = (position - reference.Point).ToComplex();
-            if (FocusFinder.Find(reference, viewer, heading, IdealDistance, u, limit) is not { } found) return null;
-            var point = reference.Point.Offset(found.Real, found.Imaginary);
-            return (point, new Reference(point, limit));
-        });
+        const double reach = 200;
+        var at = (Position - Reference.Point).ToComplex();
+        int max = Reference.IterationsFor(Width);
+        var here = Reference.Sample(at, Unit, max);
+        if (here.Escaped) return here.D < reach;
+        for (double r = reach; r > 5; r /= 2) // over water: look for land
+            for (int i = 0; i < 8; i++)
+                if (Reference.Sample(at + Complex.FromPolarCoordinates(r * Unit, Math.Tau * i / 8), Unit, max).Escaped) return true;
+        return false;
     }
 
-    /// <summary>Test only: waits for a background search.</summary>
-    public void WaitForSearch() => _search?.Wait();
+    /// <summary>Keeps the reference close to the viewer. The work happens in the background.</summary>
+    public void Update()
+    {
+        if (_next is { IsCompleted: true })
+        {
+            if (_next.IsCompletedSuccessfully) Reference = _next.Result;
+            _next = null;
+        }
+        if (_next != null) return;
+        if (OffsetTo(Reference.Point).Magnitude < MaxReferenceDistance && Width > _referenceWidth / 8) return;
+        _referenceWidth = Width;
+        var (point, length) = (Position, OrbitLength(Width));
+        _next = Task.Run(() => new Reference(point, length));
+    }
 
-    /// <summary>Iterations for the finest grids of this view, with room for the next refinement.</summary>
-    private static int OrbitLength(double width) => Reference.IterationsFor(width / (RefineFactor * RefineFactor * 8));
+    /// <summary>Test only: waits for background work.</summary>
+    public void Wait() => _next?.Wait();
+
+    private static int OrbitLength(double width) => Reference.IterationsFor(width * FinestGrids / 8);
 }

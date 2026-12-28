@@ -24,8 +24,6 @@ public partial class FreeCamera : Camera3D
     /// <summary>Unit vector of the view direction in the complex plane.</summary>
     public Complex Heading => new(-Math.Sin(_yaw), -Math.Cos(_yaw));
 
-    public bool FlyingForward => _velocity.X * Heading.Real + _velocity.Z * Heading.Imaginary > Speed * 0.3;
-
     public void Reset(float height, float yaw, float pitch)
     {
         (Position, _yaw, _pitch, _velocity) = (new Vector3(0, height, 0), yaw, pitch, Vector3.Zero);

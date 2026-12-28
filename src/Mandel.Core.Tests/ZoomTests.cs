@@ -19,78 +19,53 @@ public class ZoomTests
         Assert.Equal(Lattice.Mod(x, 528) - offset.Real, Lattice.Modulo(p.Re, p.Bits, level, 528), 1e-9);
     }
 
-    private static readonly Complex Forward = new(0, -1);
-
-    private static ZoomFlight Start(int place)
-    {
-        var f = new ZoomFlight(Places.All[place].Center, Places.All[place].Width);
-        f.PlaceAt(0, ZoomFlight.IdealDistance);
-        return f;
-    }
-
     [Fact]
-    public void HalvingTheDistanceHalvesTheWidth()
+    public void FlyingKeepsTheScaleAndZoomingThePosition()
     {
-        var f = Start(7);
-        double width = f.Width, distance = (f.Focus!.Value - f.Position).ToComplex().Magnitude;
-        while ((f.Focus!.Value - f.Position).ToComplex().Magnitude > distance / 2) f.Move(0, -0.05);
-        Assert.Equal(0.5, f.Width / width, 0.01);
-        Assert.Equal(ZoomFlight.IdealDistance, f.FocusOffset!.Value.Magnitude, 0.5);
+        var f = new ZoomFlight(Places.All[7].Center, Places.All[7].Width);
+        f.Move(3, -4);
+        Assert.Equal(Places.All[7].Width, f.Width);
+        Assert.Equal(5, f.OffsetTo(Places.All[7].Center).Magnitude, 1e-9);
+        var before = f.Position;
+        Assert.True(f.Zoom(0.5));
+        Assert.Equal(before, f.Position);
+        Assert.Equal(10, f.OffsetTo(Places.All[7].Center).Magnitude, 1e-9);
     }
 
+    /// <summary>The reference must follow the viewer, or deep grids lose their precision.</summary>
     [Fact]
-    public void FlyingAwayZoomsOutAndCruiseKeepsScale()
+    public void ReferenceStaysNearDuringLongZoom()
     {
-        var f = Start(7);
-        double width = f.Width;
-        for (int i = 0; i < 100; i++) f.Move(0, 0.3);
-        Assert.True(f.Width > width * 1.5);
-        width = f.Width;
-        f.Mode = FocusMode.Cruise;
-        f.Move(20, -20);
-        Assert.Equal(width, f.Width);
+        var target = Places.All[7].Center;
+        var f = new ZoomFlight(target, 1e-4);
+        f.Move(5, 0);
+        while (f.Width > 1e-28)
+        {
+            var o = f.OffsetTo(target);
+            f.Move(o.Real * 0.5, o.Imaginary * 0.5);
+            Assert.True(f.Zoom(0.7));
+            f.Update();
+            f.Wait();
+            f.Update();
+            Assert.InRange(f.OffsetTo(f.Reference.Point).Magnitude, 0, 200);
+            Assert.True(f.Reference.Orbit.Length > 1);
+        }
     }
 
-    /// <summary>A long dive must stay on the boundary: land in view, and never only open sea.</summary>
     [Theory]
-    [InlineData(1)]
-    [InlineData(3)]
-    [InlineData(4)]
-    public void DiveKeepsSceneryInView(int place)
+    [InlineData(1.0, 1.0)]    // far outside, only smooth land
+    [InlineData(-0.2, 0.0)]   // middle of the main lake
+    public void ZoomStopsWhereThereIsNoFinerDetail(double re, double im)
     {
-        var f = Start(place);
-        f.Update(Forward, true, 0.01);
-        while (f.Width > 1e-20)
+        var f = new ZoomFlight(BigComplex.From(re, im, 256), 3);
+        int steps = 0;
+        while (f.Zoom(0.8) && steps < 1000)
         {
-            f.Move(0, -0.5);
-            // Steer towards the focus, as a pilot would.
-            var o = f.FocusOffset!.Value;
-            f.Move(o.Real * 0.02, 0);
-            f.Update(o / o.Magnitude, true, 0.01);
-            f.WaitForSearch();
+            f.Update();
+            f.Wait();
+            steps++;
         }
-        var at = (f.Focus!.Value - f.Reference.Point).ToComplex();
-        double unit = f.Unit, highest = 0;
-        int max = Reference.IterationsFor(f.Width) + 3000;
-        for (int i = 0; i < 400; i++)
-        {
-            var c = at + new Complex(i % 20 - 9.5, i / 20 - 9.5) * unit * 4;
-            highest = Math.Max(highest, f.Reference.Sample(c, unit, max).D);
-        }
-        Assert.InRange(highest, 2, 300);
-    }
-
-    [Fact]
-    public void NewFocusIsAheadAndOnTheBoundary()
-    {
-        var f = Start(7);
-        var old = f.Focus!.Value;
-        for (int i = 0; i < 50; i++) f.Update(new Complex(1, 0), true, 0.01);
-        f.WaitForSearch();
-        f.Update(new Complex(1, 0), false, 0.01);
-        Assert.NotEqual(old, f.Focus!.Value);
-        var o = f.FocusOffset!.Value;
-        Assert.InRange(Math.Abs(o.Phase), 0, 0.61);
-        Assert.True(f.Reference.Sample(Complex.Zero, f.Unit, 8000).D < 0.05);
+        Assert.InRange(steps, 2, 60);
+        Assert.True(f.Zoom(1.25)); // out is always possible
     }
 }

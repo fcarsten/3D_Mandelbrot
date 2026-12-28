@@ -46,7 +46,9 @@ This is the user's main PC. **Operational stability comes first.**
   `vulkan` in `game/project.godot`.
 - **Height must scale with the distance estimate** (`d * f(nu)`). Raw iteration count as height turns
   into vertical walls when zoomed.
-- **Zoom follows horizontal distance to the focus point.** Altitude must never change the zoom.
+- **Zoom, flying and altitude are separate controls.** None may change another.
+- **The perturbation reference must stay near the viewer** (`ZoomFlight.Update`), or deep terrain loses
+  precision.
 - **No GPU read-back in the frame loop.** Collision uses the CPU implementation in `Mandel.Core`.
 - **Two formulas exist twice**, in C# and GLSL: `Fractal.cs` with `fractal.glsl` (compared by `bench`)
   and `TerrainShape.cs` with `shape.glsl` (compared by `sync`). Change both together. The blending in

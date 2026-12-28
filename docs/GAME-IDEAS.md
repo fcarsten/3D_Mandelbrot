@@ -42,8 +42,9 @@ later be guarded.
 
 ### What already exists
 
-- *Cruise* mode keeps the scale fixed, which is how a layer would be played.
-- A focus lock with automatic zoom is most of what a gate dive needs.
+- Flying already keeps the scale fixed, which is how a layer would be played. Only the zoom buttons
+  would have to depend on gates and energy.
+- An automatic dive towards a point existed until commit f8e90a9 and could return for gates.
 - The island finder can place gates. Island Hunter's sonar would be a natural way to search for them.
 - Collision heights are available on the CPU, so enemies can move on the ground without extra GPU work.
 
