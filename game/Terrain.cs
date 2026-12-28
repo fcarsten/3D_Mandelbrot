@@ -64,6 +64,9 @@ public partial class Terrain : Node3D
     /// <summary>True while any grid level is missing or still blending in.</summary>
     public bool Busy { get; private set; } = true;
 
+    /// <summary>True once there is ground to stand on.</summary>
+    public bool HasGround => _finest != int.MinValue && Slot(_finest + Levels - 1).Shown;
+
     /// <summary>Number of levels the finest grids lag behind, for performance tests.</summary>
     public int Missing { get; private set; }
 
@@ -369,6 +372,17 @@ public partial class Terrain : Node3D
             if (t <= 0) return h;
             var c = Slot(k + 1);
             return Mathf.Lerp(h, GridHeight(c, (x - c.PosX) / c.Cell, (z - c.PosZ) / c.Cell), t);
+        }
+        return 0;
+    }
+
+    /// <summary>Lie of the land: the height on a coarse grid, about 3 units per cell.</summary>
+    public float LandHeight(float x, float z)
+    {
+        for (int k = _finest; k < _finest + Levels; k++)
+        {
+            var s = Slot(k);
+            if (s.K == k && s.Shown && s.Cell >= 2) return GridHeight(s, (x - s.PosX) / s.Cell, (z - s.PosZ) / s.Cell);
         }
         return 0;
     }

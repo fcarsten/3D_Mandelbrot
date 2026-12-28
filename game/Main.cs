@@ -113,7 +113,7 @@ public partial class Main : Node3D
         Flight.Reset(p.Center, p.Width);
 
         bool whole = p.Width >= 2;
-        float height = whole ? 55 : 14, distance = whole ? 60 : (float)ZoomFlight.IdealDistance;
+        float height = whole ? 55 : 10, distance = whole ? 60 : (float)ZoomFlight.IdealDistance;
         float best = float.MaxValue, bestAngle = 0;
         int max = Reference.IterationsFor(p.Width);
         for (int i = 0; i < (whole ? 1 : 24); i++)
@@ -157,7 +157,7 @@ public partial class Main : Node3D
     }
 
     /// <summary>Lowest visible surface: ground, or water where that is higher.</summary>
-    private float Surface(float x, float z)
+    public float Surface(float x, float z)
     {
         float ground = Terrain.GroundHeight(x, z);
         return Tuning.Ridge ? ground : Math.Max(ground, (float)Tuning.Water.Value);
@@ -188,7 +188,8 @@ public partial class Main : Node3D
         Flight.Update(Camera.Heading, Camera.FlyingForward, delta);
         Terrain.Follow(Flight, Camera.Position.Y - Surface(0, 0), delta);
         var ahead = step / Math.Max((float)delta, 1e-4f) * 0.4f; // where we will be in 0.4 seconds
-        Camera.StayAbove(Surface(0, 0), Surface(ahead.X, ahead.Y), delta);
+        float Land(Vector2 at) => Math.Max(Terrain.LandHeight(at.X, at.Y), Tuning.Ridge ? float.MinValue : (float)Tuning.Water.Value);
+        if (Terrain.HasGround) Camera.HoldHeight(Surface(0, 0), Surface(ahead.X, ahead.Y), (Land(Vector2.Zero) + Land(ahead)) / 2, delta);
 
         UpdateMarker();
         string mode = Flight.Mode switch

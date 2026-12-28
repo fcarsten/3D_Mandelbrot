@@ -5,7 +5,8 @@ namespace MandelbrotFlyer;
 
 /// <summary>
 /// Unattended runs: "shot=&lt;folder&gt;" captures every place and look, "dive=&lt;folder&gt;" flies from the full
-/// set to 10^12x, "low=&lt;folder&gt;" does a shorter dive close to the ground, "sync=&lt;seed&gt;" compares drawn and collision heights after
+/// set to 10^12x, "low=&lt;folder&gt;" does a shorter one
+/// from the seahorse valley, "deep=&lt;folder&gt;" one to the zoom limit, "sync=&lt;seed&gt;" compares drawn and collision heights after
 /// random actions. An exception fails the run.
 /// </summary>
 public abstract class AutoTest(Main main)
@@ -21,7 +22,8 @@ public abstract class AutoTest(Main main)
         {
             if (a.StartsWith("shot=")) return new Shots(main, a[5..]);
             if (a.StartsWith("dive=")) return new Dive(main, a[5..]);
-            if (a.StartsWith("low=")) return new Dive(main, a[4..], low: true);
+            if (a.StartsWith("low=")) return new Dive(main, a[4..], 1, 1e-8);
+            if (a.StartsWith("deep=")) return new Dive(main, a[5..], 9, ZoomFlight.MinWidth * 1.01);
             if (a.StartsWith("sync=")) return new Sync(main, int.Parse(a[5..]));
         }
         return null;
@@ -82,12 +84,12 @@ public abstract class AutoTest(Main main)
         }
     }
 
-    private sealed class Dive(Main main, string folder, bool low = false) : AutoTest(main)
+    private sealed class Dive(Main main, string folder, int start = 0, double goal = 3e-12) : AutoTest(main)
     {
         private readonly List<double> _times = [];
         private double _next = 1, _elapsed;
-        private float _startHeight, _highest;
-        private int _lifted, _skip, _frames, _incomplete, _failures, _wait = 100;
+        private readonly List<float> _clearance = [];
+        private int _skip, _frames, _incomplete, _failures, _wait = 100;
 
         public override void BeforeFrame(double delta)
         {
@@ -104,15 +106,13 @@ public abstract class AutoTest(Main main)
             {
                 if (--_wait == 60)
                 {
-                    Main.GoTo(low ? 1 : 0);
-                    if (low) Main.Camera.Reset(4, Main.Camera.Rotation.Y, -0.1f);
+                    Main.GoTo(start);
+                    _next = Main.Flight.Width / 3;
                 }
                 return;
             }
             _elapsed += delta;
-            float y = Main.Camera.Position.Y;
-            if (_frames == 0) _startHeight = y;
-            _highest = Math.Max(_highest, y);
+            _clearance.Add(Main.Camera.Position.Y - Main.Surface(0, 0));
             if (_skip > 0) _skip--; // the frame after a capture includes the capture itself
             else _times.Add(delta * 1000);
             _frames++;
@@ -124,12 +124,13 @@ public abstract class AutoTest(Main main)
                 Save($"{folder}/dive{-Math.Log10(Main.Flight.Width):00}.png");
                 if (!Check("in flight")) _failures++;
             }
-            if (y > _startHeight + 1) _lifted++;
-            double goal = low ? 1e-8 : 3e-12;
             if (Main.Flight.Width > goal && _elapsed < 90) return;
             GD.Print($"dive to width {Main.Flight.Width:0.0e+0} in {_elapsed:0} s: {Summary(_times)}, "
                 + $"finest detail late in {100.0 * _incomplete / _frames:0.0}% of frames");
-            GD.Print($"altitude: start {_startHeight:0.0}, highest {_highest:0.0}, end {y:0.0}, lifted in {100.0 * _lifted / _frames:0}% of frames");
+            float first = _clearance[0];
+            _clearance.Sort();
+            float At(double p) => _clearance[(int)(p * (_clearance.Count - 1))];
+            GD.Print($"height above ground: start {first:0.0}, 5% {At(.05):0.0}, median {At(.5):0.0}, 95% {At(.95):0.0}");
             Quit(_failures == 0 && Main.Flight.Width <= goal);
         }
     }

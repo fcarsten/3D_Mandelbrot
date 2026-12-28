@@ -13,7 +13,9 @@ public partial class FreeCamera : Camera3D
 {
     private const float Clearance = 0.6f, Ceiling = 150, Speed = 16, LookSpeed = 1.8f;
     private float _yaw, _pitch;
-    private float _chosenHeight; // what the pilot set; terrain only lifts the camera temporarily
+    private float _chosenHeight;     // above the land, set by the pilot
+    private float _land = float.NaN; // smoothed land height; NaN after a jump
+    private float _lift;             // extra height to clear an obstacle
     private Vector3 _velocity;
 
     /// <summary>Set by tests to fly without a person: x = right, y = forward.</summary>
@@ -27,7 +29,7 @@ public partial class FreeCamera : Camera3D
     public void Reset(float height, float yaw, float pitch)
     {
         (Position, _yaw, _pitch, _velocity) = (new Vector3(0, height, 0), yaw, pitch, Vector3.Zero);
-        _chosenHeight = height;
+        (_chosenHeight, _land, _lift) = (height, float.NaN, 0);
         Rotation = new Vector3(_pitch, _yaw, 0);
     }
 
@@ -56,26 +58,29 @@ public partial class FreeCamera : Camera3D
         float climb = Input.GetJoyAxis(0, JoyAxis.TriggerRight) - Input.GetJoyAxis(0, JoyAxis.TriggerLeft)
             + Pressed(Key.E) - Pressed(Key.Q);
         if (Math.Abs(climb) < 0.05f) climb = 0;
-        float speed = Speed * (1 + Math.Max(Position.Y, 0) / 30) * (Input.IsKeyPressed(Key.Shift) ? 3 : 1);
+        float speed = Speed * (1 + _chosenHeight / 30) * (Input.IsKeyPressed(Key.Shift) ? 3 : 1);
         if (Autopilot is { } auto) (move, climb, speed) = (new Vector2(auto.X, -auto.Y), 0, Speed);
         // Move level with the ground whatever the camera pitch.
         var target = (new Vector3(move.X, 0, move.Y).Rotated(Vector3.Up, _yaw) + Vector3.Up * climb * 0.7f) * speed;
         _velocity = _velocity.Lerp(target, 1 - MathF.Exp(-5 * dt));
-        if (climb != 0 || Math.Abs(_velocity.Y) > 0.1f)
-            Position = Position with { Y = _chosenHeight = Math.Min(Position.Y + _velocity.Y * dt, Ceiling) };
+        _chosenHeight = Math.Clamp(_chosenHeight + _velocity.Y * dt, Clearance, Ceiling);
         return new Vector2(_velocity.X, _velocity.Z) * dt;
     }
 
     /// <summary>
-    /// Lifts the camera over the ground, starting early for ground that rises ahead, and returns it to
-    /// the height the pilot chose once the ground allows.
+    /// Holds the chosen height above the general lie of the land, so that ground growing with the zoom
+    /// does not feel like sinking. Small bumps are ignored unless they come too close.
     /// </summary>
-    public void StayAbove(float ground, float groundAhead, double delta)
+    /// <param name="ground">Exact surface below, and shortly ahead.</param>
+    /// <param name="land">Smoothed surface below and ahead.</param>
+    public void HoldHeight(float ground, float groundAhead, float land, double delta)
     {
-        float y = Position.Y, target = Math.Max(_chosenHeight, Math.Max(ground, groundAhead) + Clearance);
-        float rate = target > y ? 4 : 1; // down gently, to glide over a row of hills
-        y = Mathf.Lerp(y, target, 1 - MathF.Exp(-rate * (float)delta));
-        Position = Position with { Y = Math.Max(y, ground + Clearance) };
+        float dt = (float)delta;
+        _land = float.IsNaN(_land) ? land : Mathf.Lerp(_land, land, 1 - MathF.Exp(-3 * dt));
+        float lowest = Math.Max(ground, groundAhead) + Clearance;
+        // Rises quickly if something is in the way, otherwise only as the land itself does.
+        _lift = Mathf.Lerp(_lift, Math.Max(0, lowest - _land - _chosenHeight), 1 - MathF.Exp(-4 * dt));
+        Position = Position with { Y = Math.Max(_land + _chosenHeight + _lift, ground + Clearance) };
     }
 
     private static float Pressed(Key k) => Input.IsPhysicalKeyPressed(k) ? 1 : 0;

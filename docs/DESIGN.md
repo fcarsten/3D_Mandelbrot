@@ -83,6 +83,10 @@ Zoom depends on **horizontal distance to a focus point**, not on altitude.
 - **Everything is measured in s:** speed, altitude, drone size, fog. Holding the stick forward
   gives a steady exponential zoom. Flying away from P zooms back out.
 - **Altitude** is a free control for clearing hills and choosing a view. It never changes the zoom.
+  It is held above the general lie of the land, not above sea level: hills grow while zooming, and a
+  fixed height above the sea felt like sinking.
+- **Limits:** the full set down to a view width of 10^-29, a magnification of 3·10^29. Beyond that the
+  exponent range of 32-bit GPU floats runs out (see M5).
 
 ### Why snapping is needed
 
