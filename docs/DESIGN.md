@@ -87,7 +87,7 @@ around the viewer. Holding both gives a dive.
 - **Limits:** the full set down to a view width of 10^-29, a magnification of 3·10^29. Beyond that the
   exponent range of 32-bit GPU floats runs out (see M5).
 
-### Mist (experiment, branch `feature/mist`)
+### Mist
 
 A layer of mist over the sea, at a fixed height in the view. Land emerges from it while zooming in, which
 hides hills while they are still small. Two sliders: amount (0 is off and uses the shader without mist)
