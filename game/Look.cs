@@ -31,10 +31,10 @@ public sealed record Look(string Name)
         },
         new("Neon night")
         {
-            Low = new("0a0d18"), High = new("10162a"), Rock = new("07080f"), Shore = new("1fb6ff"),
+            Low = new("1c2445"), High = new("2b2456"), Rock = new("1a1f3c"), Shore = new("1fb6ff"),
             Shallow = new("06283a"), Deep = new("02060d"), Peak = new("141b33"),
             SkyTop = new("02030a"), Horizon = new("141a3a"), Sun = new("8090ff"),
-            SunEnergy = 0.35f, Ambient = 0.35f, Glow = 1, Texture = 0.3f,
+            SunEnergy = 0.6f, Ambient = 0.6f, Glow = 1, Texture = 0.3f,
         },
         new("Relief model")
         {

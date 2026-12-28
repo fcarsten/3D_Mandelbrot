@@ -68,16 +68,20 @@ public static class Fractal
     /// <summary>Perturbation with rebasing. <paramref name="dc"/> is the offset from the reference point.</summary>
     public static Sample Perturbed(Complex[] orbit, Complex dc, double cell, int maxIterations)
     {
-        Complex d = 0, z = 0, dz = 0;
-        int m = 0;
+        // Written out in real numbers: System.Numerics.Complex is several times slower here.
+        double dr = 0, di = 0, zr = 0, zi = 0, wr = 0, wi = 0, cr = dc.Real, ci = dc.Imaginary;
+        int m = 0, last = orbit.Length - 1;
         for (int n = 1; n <= maxIterations; n++)
         {
-            dz = 2 * z * dz + cell;
-            d = (2 * orbit[m] + d) * d + dc;
+            (wr, wi) = (2 * (zr * wr - zi * wi) + cell, 2 * (zr * wi + zi * wr));
+            double tr = 2 * orbit[m].Real + dr, ti = 2 * orbit[m].Imaginary + di;
+            (dr, di) = (tr * dr - ti * di + cr, tr * di + ti * dr + ci);
             m++;
-            z = orbit[m] + d;
-            if (z.Magnitude > Bailout) return Finish(z, dz, n);
-            if (z.Magnitude < d.Magnitude || m == orbit.Length - 1) { d = z; m = 0; }
+            zr = orbit[m].Real + dr;
+            zi = orbit[m].Imaginary + di;
+            double r2 = zr * zr + zi * zi;
+            if (r2 > Bailout * Bailout) return Finish(new(zr, zi), new(wr, wi), n);
+            if (r2 < dr * dr + di * di || m == last) (dr, di, m) = (zr, zi, 0);
         }
         return new Sample(0, maxIterations, maxIterations);
     }

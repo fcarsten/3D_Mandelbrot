@@ -36,6 +36,9 @@ layout(push_constant, std430) uniform Params {
 } p;
 
 const float BAILOUT = 1e6;
+// Squared derivative beyond which the point is less than about 1e-10 cells from the boundary. Going on
+// would overflow 32-bit floats and end in NaN.
+const float HOPELESS = 1e34;
 
 vec2 mul(vec2 a, vec2 b) { return vec2(a.x * b.x - a.y * b.y, a.x * b.y + a.y * b.x); }
 
@@ -64,6 +67,7 @@ void main() {
     int m = 0;
     while (n < p.max_iterations) {
         dz = 2.0 * mul(z, dz) + vec2(p.cell, 0.0);
+        if (dot(dz, dz) > HOPELESS) break;
         d = mul(2.0 * orbit[m] + d, d) + dc;
         m++;
         n++;
@@ -77,6 +81,7 @@ void main() {
     dvec2 zd = dvec2(0.0);
     while (n < p.max_iterations) {
         dz = 2.0 * mul(z, dz) + vec2(p.cell, 0.0);
+        if (dot(dz, dz) > HOPELESS) break;
         zd = dvec2(zd.x * zd.x - zd.y * zd.y, 2.0 * zd.x * zd.y) + c;
         z = vec2(zd);
         n++;
@@ -86,13 +91,15 @@ void main() {
     vec2 c = p.center + offset;
     while (n < p.max_iterations) {
         dz = 2.0 * mul(z, dz) + vec2(p.cell, 0.0);
+        if (dot(dz, dz) > HOPELESS) break;
         z = mul(z, z) + c;
         n++;
         if (dot(z, z) > BAILOUT * BAILOUT) { escaped = true; break; }
     }
 #endif
 
-    vec4 o = vec4(0.0, float(n), float(n), 1.0);
+    // Points given up as hopeless count as land at height zero, not as interior.
+    vec4 o = vec4(n < p.max_iterations ? 1e-9 : 0.0, float(n), float(n), 1.0);
     if (escaped) {
         float a = length(z);
         float la = log(a);

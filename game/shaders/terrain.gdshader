@@ -83,6 +83,11 @@ float grain(vec2 p, float px) {
         + 0.25 * detail(p * 5.0 + 3.0, px * 5.0);
 }
 
+float contour_line(float value, float spacing, float width) {
+    float d = abs(fract(value / spacing + 0.5) - 0.5) * spacing / width;
+    return 1.0 - smoothstep(0.5, 1.6, d);
+}
+
 void fragment() {
     float px = max(length(dFdx(world.xz)), length(dFdy(world.xz)));
     vec3 n = vec3(slope.x, sqrt(max(1.0 - dot(slope, slope), 0.02)), slope.y);
@@ -120,10 +125,13 @@ void fragment() {
         SPECULAR = 0.25;
         n = normalize(n + vec3(detail(world.xz * 2.3, px * 2.3), 0.0, detail(world.zx * 2.3 + 5.0, px * 2.3))
             * 0.10 * texture_strength);
-        // Glowing contour lines of the iteration count
-        float w = fwidth(nu);
-        float line = abs(fract(nu + 0.5) - 0.5) / max(w, 1e-4);
-        float contour = (1.0 - smoothstep(0.7, 2.0, line)) * (1.0 - smoothstep(0.15, 0.5, w));
+        // Glowing contour lines of the iteration count,
+        // spaced so that they stay about 10 to 20 pixels apart at any distance and zoom.
+        float w = max(fwidth(nu), 1e-5);
+        float octave = max(log2(w * 10.0), -6.0);
+        float spacing = exp2(ceil(octave));
+        float minor = contour_line(nu, spacing, w) * smoothstep(0.0, 0.6, ceil(octave) - octave);
+        float contour = max(contour_line(nu, spacing * 2.0, w), 0.8 * minor) * (1.0 - smoothstep(1.0, 4.0, w));
         vec3 neon = 0.5 + 0.5 * cos(TAU * (nu / color_period + vec3(0.0, 0.33, 0.67)));
         EMISSION = glow * (neon * contour * 2.0 + shore_color * near_set * 0.5);
     }

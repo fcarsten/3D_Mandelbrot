@@ -22,4 +22,19 @@ public readonly record struct TerrainShape(double Steepness, double Terraces, do
         double h = Steepness * d * (1 + fade * Math.Sin(Math.Tau * s.Nu / Period));
         return Ridge ? -h : h;
     }
+
+    /// <summary>Height at a grid vertex, with detail finer than the grid averaged out as on the GPU.</summary>
+    /// <param name="sample">Returns the sample at an offset from the vertex, in cells.</param>
+    public double SmoothedHeight(Func<int, int, Sample> sample, double cell)
+    {
+        var s = sample(0, 0);
+        double raw = Height(s, cell);
+        if (s.D > 6) return raw;
+        double sum = 0;
+        for (int j = -2; j <= 2; j++)
+            for (int i = -2; i <= 2; i++)
+                sum += (3 - Math.Abs(i)) * (3 - Math.Abs(j)) * Height(i == 0 && j == 0 ? s : sample(i, j), cell);
+        double t = Math.Clamp((s.D - 2) / 4, 0, 1), keep = t * t * (3 - 2 * t);
+        return sum / 81 * (1 - keep) + raw * keep;
+    }
 }

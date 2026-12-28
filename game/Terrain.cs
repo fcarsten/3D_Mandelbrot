@@ -30,6 +30,8 @@ public partial class Terrain : Node3D
     private readonly Rid[] _fields = new Rid[Levels], _shapes = new Rid[Levels], _tints = new Rid[Levels];
     private readonly Texture2Drd[] _shapeTextures = new Texture2Drd[Levels], _tintTextures = new Texture2Drd[Levels];
     private readonly ShaderMaterial[] _materials = new ShaderMaterial[Levels];
+    private readonly List<MeshInstance3D>[] _chunks = [.. Enumerable.Range(0, Levels).Select(_ => new List<MeshInstance3D>())];
+    private readonly float[] _reach = new float[Levels];
     private FractalCompute? _fractal;
     private ShapeCompute? _shaper;
     private volatile bool _ready;
@@ -88,15 +90,15 @@ public partial class Terrain : Node3D
                     // The middle half is covered by the next finer grid.
                     bool inner = cx >= -Cells / 4 && cx < Cells / 4 && cz >= -Cells / 4 && cz < Cells / 4;
                     if (i > 0 && inner) continue;
-                    float reach = Cells * cell; // generous vertical bounds; heights grow with distance
-                    AddChild(new MeshInstance3D
+                    var chunk = new MeshInstance3D
                     {
                         Mesh = mesh,
                         MaterialOverride = m,
                         Position = new Godot.Vector3((cx + Chunk / 2) * cell, 0, (cz + Chunk / 2) * cell),
                         Scale = new Godot.Vector3(cell, 1, cell),
-                        CustomAabb = new Aabb(-Chunk / 2f, -reach, -Chunk / 2f, Chunk, 2 * reach, Chunk),
-                    });
+                    };
+                    AddChild(chunk);
+                    _chunks[i].Add(chunk);
                 }
             }
         }
@@ -171,6 +173,7 @@ public partial class Terrain : Node3D
     private void ShapeAll(View view)
     {
         _reshape = false;
+        UpdateBounds();
         var shape = _shape;
         RenderingServer.CallOnRenderThread(Callable.From(() =>
         {
@@ -179,13 +182,87 @@ public partial class Terrain : Node3D
         }));
     }
 
-    /// <summary>Ground height at a render position, evaluated on the CPU.</summary>
+    /// <summary>
+    /// Ground height at a render position, evaluated on the CPU. Follows the drawn surface: same grid
+    /// level, same grid vertices and same blending as terrain.gdshader.
+    /// </summary>
     public float GroundHeight(float x, float z)
     {
         if (_shown is not { } v) return 0;
-        var offset = new Complex(x, z) * (v.Width / InnerWidth);
-        var s = Fractal.Perturbed(v.Orbit, offset, v.Cell, v.MaxIterations);
-        return (float)(_shape.Height(s, v.Cell) * CellSize);
+        float r = Math.Max(Math.Abs(x), Math.Abs(z));
+        int level = 0;
+        while (level < Levels - 1 && r >= CellSize * (1 << level) * Cells / 2) level++;
+        float h = GridHeight(v, level, x, z);
+        if (level == Levels - 1) return h;
+        float t = Mathf.SmoothStep(0.75f, 0.98f, r / (CellSize * (1 << level) * Cells / 2));
+        return t <= 0 ? h : Mathf.Lerp(h, GridHeight(v, level + 1, x, z), t);
+    }
+
+    private float GridHeight(View v, int level, float x, float z)
+    {
+        float size = CellSize * (1 << level);
+        double cell = v.Cell * (1 << level);
+        float u = x / size, w = z / size;
+        int iu = (int)MathF.Floor(u), iw = (int)MathF.Floor(w);
+        float At(int a, int b) => (float)_shape.SmoothedHeight(
+            (i, j) => Fractal.Perturbed(v.Orbit, new Complex(a + i, b + j) * cell, cell, v.MaxIterations), cell);
+        float near = Mathf.Lerp(At(iu, iw), At(iu + 1, iw), u - iu);
+        float far = Mathf.Lerp(At(iu, iw + 1), At(iu + 1, iw + 1), u - iu);
+        return Mathf.Lerp(near, far, w - iw) * size;
+    }
+
+    /// <summary>
+    /// Keeps the culling bounds around the terrain. Heights change by a bounded amount per distance,
+    /// so the height at the centre limits the height everywhere else.
+    /// </summary>
+    private void UpdateBounds()
+    {
+        float center = Math.Abs(GridHeight(_shown!, 0, 0, 0));
+        for (int i = 0; i < Levels; i++)
+        {
+            float reach = center + 6 * (float)_shape.Steepness * Cells * CellSize * (1 << i);
+            if (reach < _reach[i] && reach > _reach[i] / 2) continue; // avoid needless updates
+            _reach[i] = reach * 1.2f;
+            var bounds = new Aabb(-Chunk / 2f, -_reach[i], -Chunk / 2f, Chunk, 2 * _reach[i], Chunk);
+            foreach (var chunk in _chunks[i]) chunk.CustomAabb = bounds;
+        }
+    }
+
+    public float Reach(int level) => _reach[level];
+
+    /// <summary>Test only: reads the drawn heights back from the GPU, one array per level, in render units.</summary>
+    public float[][] ReadDrawnHeights()
+    {
+        var rd = RenderingServer.GetRenderingDevice();
+        var result = new float[Levels][];
+        for (int i = 0; i < Levels; i++)
+        {
+            var data = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, float>(rd.TextureGetData(_shapes[i], 0));
+            var h = result[i] = new float[TextureSize * TextureSize];
+            for (int k = 0; k < h.Length; k++) h[k] = data[k * 4] * CellSize * (1 << i);
+        }
+        return result;
+    }
+
+    /// <summary>Test only: the height the vertex shader produces at a grid vertex of the visible level.</summary>
+    public static float DrawnHeight(float[][] heights, float x, float z)
+    {
+        float Sample(int level, float px, float pz)
+        {
+            float cell = CellSize * (1 << level);
+            float u = px / cell + TextureSize / 2, v = pz / cell + TextureSize / 2;
+            int iu = (int)MathF.Floor(u), iv = (int)MathF.Floor(v);
+            float fu = u - iu, fv = v - iv;
+            float At(int a, int b) => heights[level][Math.Min(b, TextureSize - 1) * TextureSize + Math.Min(a, TextureSize - 1)];
+            return Mathf.Lerp(Mathf.Lerp(At(iu, iv), At(iu + 1, iv), fu), Mathf.Lerp(At(iu, iv + 1), At(iu + 1, iv + 1), fu), fv);
+        }
+        float r = Math.Max(Math.Abs(x), Math.Abs(z));
+        int l = 0;
+        while (l < Levels - 1 && r >= CellSize * (1 << l) * Cells / 2) l++;
+        float h = Sample(l, x, z);
+        if (l == Levels - 1) return h;
+        float t = Math.Clamp((r / (CellSize * (1 << l) * Cells / 2) - 0.75f) / 0.23f, 0, 1);
+        return Mathf.Lerp(h, Sample(l + 1, x, z), t * t * (3 - 2 * t));
     }
 
     public override void _ExitTree()

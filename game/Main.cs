@@ -34,6 +34,9 @@ public partial class Main : Node3D
     private BigComplex _center;
     private double _width;
     private ShotRun? _shots;
+    private bool _syncTest;
+    private int _syncStep, _syncWait, _syncFailures;
+    private readonly Random _random = new(7);
     private string? _zoomTest;
     private readonly List<double> _zoomTimes = [];
 
@@ -96,6 +99,7 @@ public partial class Main : Node3D
         _panel = new TuningPanel(_tuning, ApplyTuning) { Position = new Vector2(14, 170) };
         ui.AddChild(_panel);
 
+        _syncTest = args.Contains("sync");
         _zoomTest = args.FirstOrDefault(a => a.StartsWith("zoom="))?[5..];
         string? folder = args.FirstOrDefault(a => a.StartsWith("shot="))?[5..];
         if (folder != null)
@@ -175,6 +179,11 @@ public partial class Main : Node3D
             _findStart = false;
             FindStart();
         }
+        if (_syncTest)
+        {
+            RunSyncTest();
+            return;
+        }
         if (_shots != null)
         {
             RunShots(_shots, delta);
@@ -205,6 +214,50 @@ public partial class Main : Node3D
             + $"99% {_zoomTimes[_zoomTimes.Count * 99 / 100]:0.0} ms, worst {_zoomTimes[^1]:0.0} ms, "
             + $"terrain updates per frame {_terrain.Updates / 2000.0:0.00}");
         GetTree().Quit();
+    }
+
+    /// <summary>Random actions, each followed by a comparison of drawn and collision heights.</summary>
+    private void RunSyncTest()
+    {
+        if (_terrain.Busy) { _syncWait = 0; return; }
+        if (++_syncWait < 3) return;
+        _syncWait = 0;
+        var drawn = _terrain.ReadDrawnHeights();
+        float worst = 0, at = 0;
+        int invalid = drawn.Sum(level => level.Count(h => !float.IsFinite(h)));
+        for (int i = 0; i < 400; i++)
+        {
+            float x = (_random.NextSingle() - .5f) * 500, z = (_random.NextSingle() - .5f) * 500;
+            float a = Terrain.DrawnHeight(drawn, x, z), b = _terrain.GroundHeight(x, z);
+            if (!_tuning.Ridge) (a, b) = (Math.Max(a, (float)_tuning.Water.Value), Math.Max(b, (float)_tuning.Water.Value));
+            if (!(Math.Abs(a - b) <= worst)) (worst, at) = (Math.Abs(a - b), Math.Max(Math.Abs(x), Math.Abs(z)));
+        }
+        float inner = drawn[0].Max(Math.Abs);
+        bool outside = drawn.Select((h, i) => h.Max(Math.Abs) > _terrain.Reach(i)).Any(o => o);
+        bool ok = invalid == 0 && !outside && worst < 0.1f;
+        _syncFailures += ok ? 0 : 1;
+        GD.Print($"{(ok ? "ok  " : "FAIL")} {_syncStep,3} width {_width:0.0e+0} ridge {_tuning.Ridge,-5} worst mismatch {worst:0.00} at {at:0}, "
+            + $"highest near ground {inner:0}, invalid {invalid}{(outside ? ", outside drawing bounds" : "")}");
+        if (++_syncStep >= 60)
+        {
+            GD.Print($"sync test: {_syncFailures} of {_syncStep} steps failed");
+            GetTree().Quit(_syncFailures > 0 ? 1 : 0);
+            return;
+        }
+        switch (_random.Next(6))
+        {
+            case 0: GoTo(_random.Next(Places.All.Count)); break;
+            case 1:
+                _camera.Position = new Vector3(_random.Next(-100, 100), 0, _random.Next(-100, 100));
+                CenterHere();
+                break;
+            case 2: _tuning.Steepness.Value = 0.3 + _random.NextDouble(); _tuning.Period.Value = _random.Next(1, 12); ApplyTuning(); break;
+            case 3: _tuning.Ridge = !_tuning.Ridge; ApplyTuning(); break;
+            default:
+                _width = Math.Clamp(_width * Math.Pow(10, _random.NextDouble() * 2 - 1.5), MinWidth, MaxWidth);
+                _terrain.SetView(_center, _width);
+                break;
+        }
     }
 
     private static string FormatZoom(double z) => z < 1e5 ? $"{z:#,0.#}x" : $"10^{Math.Log10(z):0.0}x";
