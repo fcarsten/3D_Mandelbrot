@@ -48,8 +48,10 @@ This is the user's main PC. **Operational stability comes first.**
   into vertical walls when zoomed.
 - **Zoom follows horizontal distance to the focus point.** Altitude must never change the zoom.
 - **No GPU read-back in the frame loop.** Collision uses the CPU implementation in `Mandel.Core`.
-- **The height formula exists twice**, in C# and GLSL. Change both together and run the comparison.
-- **Keep GPU jobs short.** Windows resets the driver after about 2 seconds in one job.
+- **Two formulas exist twice**, in C# and GLSL: `Fractal.cs` with `fractal.glsl` (compared by `bench`)
+  and `TerrainShape.cs` with `shape.glsl` (no automatic comparison yet). Change both together.
+- **Keep GPU jobs short.** Windows resets the driver after about 2 seconds in one job. `Terrain.cs`
+  caps the iterations per frame; do not raise `MaxBudget` without measuring.
 - Never store a world position in a single `float` or `double` once deep zoom is involved.
 
 ## Working style

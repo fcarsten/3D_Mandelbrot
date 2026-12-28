@@ -23,8 +23,8 @@ layout(push_constant, std430) uniform Params {
 #ifdef KERNEL_F64
     dvec2 center;
 #else
-    vec2 center;   // absolute for f32, offset from the reference point for perturb
-    vec2 pad0;
+    vec2 center;    // absolute for f32, offset from the reference point for perturb
+    vec2 absolute;  // perturb only: approximate absolute position of the reference point
 #endif
     ivec2 origin;  // first texel of this job
     float cell;
@@ -46,6 +46,17 @@ void main() {
     vec2 dz = vec2(0.0);  // derivative times cell size
     int n = 0;
     bool escaped = false;
+
+#ifdef KERNEL_PERTURB
+    // Skip the main cardioid and period-2 disc. The margin covers 32-bit rounding.
+    vec2 a = p.absolute + p.center + offset;
+    float q = (a.x - 0.25) * (a.x - 0.25) + a.y * a.y;
+    if (q * (q + a.x - 0.25) < 0.25 * a.y * a.y - 1e-5
+        || (a.x + 1.0) * (a.x + 1.0) + a.y * a.y < 0.0625 - 1e-5) {
+        imageStore(result, texel, vec4(0.0, float(p.max_iterations), 0.0, 1.0));
+        return;
+    }
+#endif
 
 #if defined(KERNEL_PERTURB)
     vec2 dc = p.center + offset;

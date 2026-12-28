@@ -16,7 +16,8 @@ public static class Bench
     {
         var rd = RenderingServer.CreateLocalRenderingDevice();
         GD.Print($"device: {rd.GetDeviceName()}  api: {OS.GetName()} {RenderingServer.GetVideoAdapterApiVersion()}");
-        var gpu = new FractalCompute(rd, Size);
+        var gpu = new FractalCompute(rd);
+        var texture = gpu.CreateTexture(Size);
         var seahorse = BigComplex.From(-0.7463, 0.1102, 256);
         (string Name, BigComplex C, double Width, int Max)[] cases =
         [
@@ -42,7 +43,6 @@ public static class Bench
                 double digits = cell / 0.8;
                 if (kernel == Kernel.F32 && digits < 1e-7) continue;
                 if (kernel == Kernel.F64 && digits < 1e-15) continue;
-                var center = kernel == Kernel.Perturb ? Complex.Zero : c.C.ToComplex();
                 var times = new List<double>();
                 for (int r = 0; r <= Repeats; r++)
                 {
@@ -50,7 +50,7 @@ public static class Bench
                     for (int s = 0; s < Slabs; s++) // separate submissions keep every job short
                     {
                         rd.CaptureTimestamp("a");
-                        gpu.Dispatch(kernel, center, cell, c.Max, s * Size / Slabs, Size / Slabs);
+                        gpu.Dispatch(kernel, texture, Size, c.C.ToComplex(), cell, c.Max, s * Size / Slabs, Size / Slabs);
                         rd.CaptureTimestamp("b");
                         rd.Submit();
                         rd.Sync();
@@ -60,7 +60,7 @@ public static class Bench
                 }
                 times.Sort();
                 double t = times[times.Count / 2];
-                var data = MemoryMarshal.Cast<byte, float>(rd.TextureGetData(gpu.Texture, 0)).ToArray();
+                var data = MemoryMarshal.Cast<byte, float>(rd.TextureGetData(texture, 0)).ToArray();
                 double total = 0;
                 for (int i = 2; i < data.Length; i += 4) total += data[i];
                 var (dErr, nuErr, mismatch, mismatchD) = Compare(data, truth);

@@ -25,13 +25,9 @@ public sealed class FractalCompute
     private Rid _orbitBuffer;
     private int _orbitLength;
 
-    public int Size { get; }
-    public Rid Texture { get; }
-
-    public FractalCompute(RenderingDevice rd, int size)
+    public FractalCompute(RenderingDevice rd)
     {
         _rd = rd;
-        Size = size;
         var file = GD.Load<RDShaderFile>("res://shaders/fractal.glsl");
         string[] names = ["f32", "f64", "perturb"];
         for (int i = 0; i < names.Length; i++)
@@ -41,6 +37,10 @@ public sealed class FractalCompute
             _shaders[i] = rd.ShaderCreateFromSpirV(spirv, names[i]);
             _pipelines[i] = rd.ComputePipelineCreate(_shaders[i]);
         }
+    }
+
+    public Rid CreateTexture(int size)
+    {
         var format = new RDTextureFormat
         {
             Width = (uint)size,
@@ -50,7 +50,7 @@ public sealed class FractalCompute
                 | RenderingDevice.TextureUsageBits.SamplingBit
                 | RenderingDevice.TextureUsageBits.CanCopyFromBit,
         };
-        Texture = rd.TextureCreate(format, new RDTextureView());
+        return _rd.TextureCreate(format, new RDTextureView());
     }
 
     public void SetOrbit(Complex[] orbit)
@@ -70,12 +70,12 @@ public sealed class FractalCompute
     public void Free()
     {
         if (_orbitBuffer.IsValid) _rd.FreeRid(_orbitBuffer);
-        _rd.FreeRid(Texture);
         foreach (var shader in _shaders) _rd.FreeRid(shader); // also frees the dependent pipeline
     }
 
-    /// <summary>Records one job covering the rows [y0, y0 + rows).</summary>
-    public void Dispatch(Kernel kernel, Complex center, double cell, int maxIterations, int y0, int rows)
+    /// <summary>Records one job covering the rows [y0, y0 + rows) of a square texture.</summary>
+    /// <param name="center">Absolute position; for <see cref="Kernel.Perturb"/> that of the reference point.</param>
+    public void Dispatch(Kernel kernel, Rid target, int size, Complex center, double cell, int maxIterations, int y0, int rows)
     {
         int k = (int)kernel;
         var p = new Params
@@ -92,13 +92,13 @@ public sealed class FractalCompute
         }
         else
         {
-            p.Center = new Vector4I(BitConverter.SingleToInt32Bits((float)center.Real),
-                BitConverter.SingleToInt32Bits((float)center.Imaginary), 0, 0);
+            int re = BitConverter.SingleToInt32Bits((float)center.Real), im = BitConverter.SingleToInt32Bits((float)center.Imaginary);
+            p.Center = kernel == Kernel.Perturb ? new Vector4I(0, 0, re, im) : new Vector4I(re, im, 0, 0);
         }
 
         var uniforms = new Godot.Collections.Array<RDUniform>();
         var image = new RDUniform { UniformType = RenderingDevice.UniformType.Image, Binding = 0 };
-        image.AddId(Texture);
+        image.AddId(target);
         uniforms.Add(image);
         if (kernel == Kernel.Perturb)
         {
@@ -113,7 +113,7 @@ public sealed class FractalCompute
         _rd.ComputeListBindComputePipeline(list, _pipelines[k]);
         _rd.ComputeListBindUniformSet(list, set, 0);
         _rd.ComputeListSetPushConstant(list, push, (uint)push.Length);
-        _rd.ComputeListDispatch(list, (uint)(Size / 8), (uint)(rows / 8), 1);
+        _rd.ComputeListDispatch(list, (uint)(size / 8), (uint)(rows / 8), 1);
         _rd.ComputeListEnd();
         _rd.FreeRid(set); // the device defers the release until the GPU is done
     }

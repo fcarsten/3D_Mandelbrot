@@ -1,5 +1,7 @@
 # M0 results
 
+Historical record. The live scene shown here was replaced in M1; the `bench` command remains.
+
 Measured 2026-12-28 on an RTX 4070, driver 621.24, Godot 4.8, Vulkan. Reproduce with the `bench`
 command in the README.
 

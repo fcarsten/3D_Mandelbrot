@@ -1,6 +1,7 @@
 # 3D Mandelbrot Flyer: solution design and implementation plan
 
-Status: agreed design, 2026-12-28. **M0 complete**; measurements in [M0-RESULTS.md](M0-RESULTS.md).
+Status: agreed design, 2026-12-28. **M0 complete**; measurements in
+[M0-RESULTS.md](M0-RESULTS.md). **M1 built**, awaiting the owner's verdict on the look.
 
 ## 1. Verdict
 
@@ -45,7 +46,9 @@ cancels it. **Any** smooth, bounded `f` is therefore safe: terraces, cliffs and 
 driven by iteration count without breaking at depth. This keeps the original idea (iteration count
 shapes the ground) and is the main tuning knob for style.
 
-- **Set interior:** H = 0, drawn as water. Points wrongly classed as interior because of the
+- **Water level:** a small level proportional to the view floods the lowest land, so filaments become
+  rivers and lagoons and the finest noise is hidden.
+- **Set interior:** H = 0, drawn as deep water. Points wrongly classed as interior because of the
   iteration limit have tiny `d`, so their true height is near 0 anyway and they do not pop visibly.
 - **Far exterior:** soft-clamp `d`, otherwise the land rises forever outside |c| > 2.
 - **Colour:** palette lookup on ν (log-compressed or cyclic), blended with slope and `d`. Colour is
@@ -226,6 +229,10 @@ Project, git repository, Vulkan. One compute shader (32-bit and 64-bit) feeding 
 Free camera at fixed scale, live sliders for k, a, p, palette, fog and valley/ridge. Water, normals,
 band-limiting. Check slopes at 10 or more varied locations.
 *Exit:* you like the look at three or more very different depths.
+*Status:* built. Slopes at 13 places, from width 3 to 10^-25: median 0.25 to 1.2, 99th percentile 1.6 to 2.7.
+At 1280×720 on the reference PC every place holds the monitor's 144 Hz. While zooming continuously, 99%
+of frames take under 8.3 ms; single frames reach 38 ms, most likely when a longer reference orbit is
+computed. M2 should move that to a background thread.
 
 **M2. Focus zoom and clipmap**
 Focus snapping, lock and cruise, deep position, power-of-two rescaling, nested levels, strip updates, morphing, frame budget.

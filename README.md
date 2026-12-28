@@ -1,9 +1,9 @@
 # 3D Mandelbrot Flyer
 
-Fly a drone through an endlessly detailed 3D Mandelbrot landscape. Early development: M0, the
-technical test, is done. See [docs/DESIGN.md](docs/DESIGN.md) for the design and plan.
+Fly a drone through an endlessly detailed 3D Mandelbrot landscape. Early development: the
+terrain can be explored with a free camera (M1); the drone comes later. See [docs/DESIGN.md](docs/DESIGN.md) for the design and plan.
 
-![M0 live view](docs/m0-live.png)
+![Terrain and looks](docs/m1-looks.png)
 
 ## Setup
 
@@ -21,7 +21,8 @@ $godot = "tools/godot/Godot_v4.8-stable_mono_win64_console.exe"
 dotnet test src/Mandel.Core.Tests          # maths tests
 dotnet build game                          # build the game code
 & $godot --path game --headless --import   # once, and after shader changes
-& $godot --path game                       # live dive, Esc quits
+& $godot --path game                       # explore; controls are shown on screen
 & $godot --path game -- bench              # GPU speed and accuracy tables
-& $godot --path game -- shot=<folder>      # captures at four depths (use an absolute path)
+& $godot --path game -- shot=<folder>      # captures all places and looks (absolute path)
+& $godot --path game -- zoom=<folder>      # frame times while zooming (absolute path)
 ```
