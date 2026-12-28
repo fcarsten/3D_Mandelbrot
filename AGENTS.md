@@ -4,9 +4,10 @@ Guidance for AI agents and people working in this repository.
 
 ## Project
 
-A Windows 11 program for flying a drone through a 3D Mandelbrot landscape with near-endless zoom.
-Read `docs/DESIGN.md` before making design decisions; it holds the reasoning, the milestones and
-their exit tests. `docs/M0-RESULTS.md`, once present, holds measured GPU speeds.
+A Windows 11 program for flying a drone through a 3D Mandelbrot landscape with near-endless zoom, and
+an engine for several games in that world. Read `docs/DESIGN.md` before making design decisions; it holds
+the decisions, the reasoning and the roadmap. `docs/GAME-IDEAS.md` holds game concepts, and
+`docs/MEASUREMENTS.md` GPU speeds.
 
 ## Safety rules for this PC (highest priority)
 
@@ -51,13 +52,15 @@ This is the user's main PC. **Operational stability comes first.**
   `vulkan` in `game/project.godot`.
 - **Height must scale with the distance estimate** (`d * f(nu)`). Raw iteration count as height turns
   into vertical walls when zoomed.
-- **Zoom, flying and altitude are separate controls.** None may change another.
+- **Zoom, flying and height are separate controls.** None may change another. Height is held above the land, and
+  zooming out must not sink the drone into the mist.
 - **The perturbation reference must stay near the viewer** (`ReferenceTracker.Update`), or deep terrain loses
   precision.
 - **Keep multiplayer possible** ("Engine and games" in `docs/DESIGN.md`). Game state changes only in `World.Step`;
   players act only through `PilotInput`; all state that matters is written by `World.Write` or `GameMode.Write`;
   nothing assumes a single player or that all players share a scale. Displays read state, never change it.
 - **The engine must not refer to a game.** What a game needs becomes a general feature of the engine.
+- **Noise octaves:** nothing may depend on an octave's index, only on its size, or patterns jump while zooming.
 - **No GPU read-back in the frame loop.** Collision uses the CPU implementation in `Mandel.Core`.
 - **Two formulas exist twice**, in C# and GLSL: `Fractal.cs` with `fractal.glsl` (compared by `bench`)
   and `TerrainShape.cs` with `shape.glsl` (compared by `sync`). Change both together. The blending in
@@ -68,12 +71,25 @@ This is the user's main PC. **Operational stability comes first.**
 
 ## Working style
 
-- Finish a milestone's exit test before starting the next one.
+- Documents describe the current state and the reasons that matter for it, not how it came about. Update them with
+  every change of behaviour or decision.
+- Try uncertain ideas on a feature branch; merge when the user approves.
 - Report measured numbers, and label targets as targets.
 - Do not commit binaries, `.godot/`, `bin/`, `obj/` or `tools/`.
 
-## Commands
+## Commands and checks
 
-See "Commands" in `README.md`. After changing a `.glsl` file, run the import command before starting
-the game. Run `bench` and `dive` with nothing else using the GPU. Run `sync=7` and `sync=8` in parallel after
-any change to terrain, zoom or shaders, and `trip=` and `sporttrip=` after any change to flight or camera. In checks, remember that comparisons with NaN are always false.
+Commands are in `README.md`. After changing a shader or a `.glsl` file, run the import command before starting the game.
+
+| After a change to | Run |
+|---|---|
+| anything in `src/` | both unit test projects |
+| terrain, zoom or shaders | `sync=7` and `sync=8`, in parallel |
+| shaders, mist, water | also `smooth` |
+| flight or camera | `trip=`, `sporttrip=`, `cycle=`, `turn=` |
+| `fractal.glsl`, `Fractal.cs` | also `bench` |
+| anything that may cost speed | `dive=` |
+
+Run `bench`, `dive` and `smooth` with nothing else using the GPU; the others may run in parallel. Also look for
+`ERROR` in the output: exceptions inside Godot callbacks do not fail a run. In checks, remember that comparisons with NaN are always
+false.
