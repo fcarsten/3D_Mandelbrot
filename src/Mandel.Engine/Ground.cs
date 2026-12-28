@@ -6,7 +6,8 @@ namespace Mandel.Engine;
 /// <summary>Terrain settings that affect where things can fly. The same for all players of a world.</summary>
 /// <param name="Water">Water level in units.</param>
 /// <param name="Flatten">How strongly tall hills are lowered, see <see cref="Flattened"/>.</param>
-public readonly record struct Rules(TerrainShape Shape, float Water, float Flatten)
+/// <param name="SafeHeight">Zooming out does not lower a drone below this height above the water, so that it stays above the mist.</param>
+public readonly record struct Rules(TerrainShape Shape, float Water, float Flatten, float SafeHeight = 10)
 {
     public static readonly Rules Default = new(TerrainShape.Default, 0.4f, 0.5f);
 

@@ -37,6 +37,7 @@ public abstract class AutoTest(Main main)
             if (a.StartsWith("deep=")) return new Dive(main, a[5..], 9, Viewpoint.MinWidth * 1.01);
             if (a.StartsWith("trip=")) return new Trip(main, a[5..], 0);
             if (a.StartsWith("sporttrip=")) return new Trip(main, a[10..], 1);
+            if (a.StartsWith("cycle=")) return new Cycle(main, a[6..]);
             if (a.StartsWith("turn=")) return new Turn(main, a[5..]);
             if (a.StartsWith("players=")) return new Players(main, a[8..]);
             if (a.StartsWith("sync=")) return new Sync(main, int.Parse(a[5..]));
@@ -373,6 +374,71 @@ public abstract class AutoTest(Main main)
                 return;
             }
             (_presses, _legTime, _nextPhoto) = (-Spiral, 0, 1);
+        }
+    }
+
+    /// <summary>
+    /// Hovers over one spot, zooms in deep and out again to the same scale. The drone must not end up lower than
+    /// before, or it would be in the mist. For both styles: over water, over land that grows into a hill, and the
+    /// latter with a descent close to the hill before zooming out.
+    /// </summary>
+    private sealed class Cycle(Main main, string folder) : AutoTest(main)
+    {
+        private const double Start = 1e-3, Deep = 1e-7;
+        private int _index = -1, _phase, _wait;
+        private float _zoom, _climb, _before;
+        private bool _failed;
+
+        private byte Style => (byte)(_index % 2);
+
+        public override PilotInput NextInput() => base.NextInput() with { Zoom = _zoom, Climb = _climb, Style = Style };
+
+        public override void AfterFrame(double delta)
+        {
+            var s = Main.Shown;
+            switch (_phase)
+            {
+                case 0:
+                    if (++_index == 6)
+                    {
+                        Quit(!_failed);
+                        return;
+                    }
+                    var at = new Viewpoint(Places.All[7].Center, Start).Move(_index < 2 ? 0 : 1, _index < 2 ? 0 : 6);
+                    Main.World.Place(Main.Me, new StartPoint(at, 10, 0, -0.4f));
+                    (_phase, _wait) = (1, 0);
+                    break;
+                case 1:
+                    if (Main.Terrain.Busy || ++_wait < 90) return;
+                    _before = s.Y;
+                    Save($"{folder}/cycle{_index}a.png");
+                    (_phase, _zoom) = (2, 1);
+                    break;
+                case 2:
+                    if (View.Width > Deep && s.ZoomStop == ZoomStop.None) return;
+                    _zoom = 0;
+                    float above = s.Y - Main.Surface(0, 0);
+                    _climb = _index >= 4 && above > 3 ? -0.5f : 0;
+                    if (_climb != 0) return;
+                    GD.Print($"{_index}: deep, height above the sea {s.Y:0.0}, above land {above:0.0}");
+                    (_phase, _zoom) = (3, -1);
+                    break;
+                case 3:
+                    if (View.Width < Start) return;
+                    Shift(v => v with { Width = Start });
+                    _zoom = 0;
+                    Main.Me.State.ZoomSpeed = 0;
+                    (_phase, _wait) = (4, 0);
+                    break;
+                case 4:
+                    if (Main.Terrain.Busy || ++_wait < 90) return;
+                    Save($"{folder}/cycle{_index}b.png");
+                    bool ok = s.Y > _before - 0.5f;
+                    _failed |= !ok;
+                    GD.Print($"{(ok ? "ok  " : "FAIL")} {_index} {FlightStyle.All[Style].Name}: height before {_before:0.0}, after {s.Y:0.0}");
+                    _phase = 0;
+                    break;
+            }
         }
     }
 

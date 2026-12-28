@@ -79,6 +79,9 @@ around the viewer. Holding both gives a dive.
 
 - **Everything is measured in view units:** speed, height, fog. Controls feel the same at any depth.
 - **Height** never changes the zoom. It is held above the general lie of the land, not above sea level.
+- **Zooming out never lowers the drone into the mist.** Height is held above the land, so low above a hill the
+  drone would otherwise sink as the hill shrinks into the sea. It stops at `Rules.SafeHeight` above the
+  water: 10 units, or twice the mist height if that is more. Flying lower by choice remains possible.
 - **Zooming in stops** where no coast is in reach, over open land or water, because nothing finer exists
   there. The display says so.
 - **Growing hills:** endless zoom means every hill starts as nothing and grows, which cannot be avoided.

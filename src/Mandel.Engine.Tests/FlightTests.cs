@@ -169,6 +169,25 @@ public class FlightTests
         Assert.InRange(flat.Length() / speed, 0.9f, 1.01f);
     }
 
+    /// <summary>Low above a high hill, then zooming out until the hill is gone.</summary>
+    [Theory]
+    [InlineData(Calm)]
+    [InlineData(Sport)]
+    public void ZoomingOutDoesNotSinkIntoTheMist(byte style)
+    {
+        var ground = new TestGround((_, _) => 40, Home);
+        var s = Fly(Start(3), Input(style: style), ground, 1);
+        Assert.Equal(43, s.Y, 1e-3f);
+        s = Fly(s, Input(zoom: -1, style: style), ground, 5);
+        Assert.InRange(ground.Height(s.View, 0, 0), 0, 1.5f);
+        s = Fly(s, Input(style: style), ground, 3);
+        Assert.InRange(s.Y, Plain.SafeHeight - 0.5f, Plain.SafeHeight + 1);
+
+        // Whoever flies low by choice stays low.
+        s = Fly(Start(3), Input(style: style), ground = new TestGround((_, _) => 0, Home), 1);
+        Assert.Equal(3, Fly(s, Input(zoom: -1, style: style), ground, 3).Y, 0.01f);
+    }
+
     [Fact]
     public void ZoomStopsForAReason()
     {

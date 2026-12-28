@@ -75,6 +75,19 @@ public static class Flight
         var ahead = flat * 0.4f; // where the drone will be in 0.4 seconds
         float land = (Land(Vector2.Zero) + Land(ahead)) / 2, floor = Surface(0, 0) + Clearance;
         if (float.IsNaN(s.Land)) (s.Land, s.Lift, s.Y) = (land, 0, land + s.Chosen);
+
+        // Land that grows or shrinks with the zoom takes the drone along. But where a hill shrinks into the sea,
+        // the drone must not sink with it into the mist.
+        if (growth < 0 && !rules.Shape.Ridge)
+        {
+            float kept = Math.Min(s.Y, rules.Water + rules.SafeHeight) - (s.Y + growth);
+            if (kept > 0)
+            {
+                (s.Chosen, s.Lift) = (s.Chosen + s.Lift + kept, 0);
+                s.Y += kept;
+            }
+        }
+        s.Land += growth;
         s.Land += (land - s.Land) * Follow(3);
 
         if (style.FollowsLand)

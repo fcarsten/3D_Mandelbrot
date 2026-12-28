@@ -33,7 +33,8 @@ public sealed class Tuning
     public Slider[] Sliders => [Steepness, Flatten, Terraces, Period, Water, Mist, MistHeight, Snow, Colors, Haze, SunHeight, SunDirection];
 
     /// <summary>The part that affects where things can fly.</summary>
-    public Rules Rules => new(new TerrainShape(Steepness.Value, Terraces.Value, Period.Value, Ridge), (float)Water.Value, (float)Flatten.Value);
+    public Rules Rules => new(new TerrainShape(Steepness.Value, Terraces.Value, Period.Value, Ridge), (float)Water.Value, (float)Flatten.Value,
+        SafeHeight: Mist.Value > 0 ? Math.Max(10, 2 * (float)MistHeight.Value) : 10);
 
     public void Reset()
     {
