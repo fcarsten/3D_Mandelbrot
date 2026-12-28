@@ -49,7 +49,8 @@ This is the user's main PC. **Operational stability comes first.**
 - **Zoom follows horizontal distance to the focus point.** Altitude must never change the zoom.
 - **No GPU read-back in the frame loop.** Collision uses the CPU implementation in `Mandel.Core`.
 - **Two formulas exist twice**, in C# and GLSL: `Fractal.cs` with `fractal.glsl` (compared by `bench`)
-  and `TerrainShape.cs` with `shape.glsl` (no automatic comparison yet). Change both together.
+  and `TerrainShape.cs` with `shape.glsl` (compared by `sync`). Change both together. The blending in
+  `terrain.gdshader` is mirrored by `Terrain.GroundHeight`, also covered by `sync`.
 - **Keep GPU jobs short.** Windows resets the driver after about 2 seconds in one job. `Terrain.cs`
   caps the iterations per frame; do not raise `MaxBudget` without measuring.
 - Never store a world position in a single `float` or `double` once deep zoom is involved.
@@ -63,4 +64,5 @@ This is the user's main PC. **Operational stability comes first.**
 ## Commands
 
 See "Commands" in `README.md`. After changing a `.glsl` file, run the import command before starting
-the game. Run `bench` with nothing else using the GPU.
+the game. Run `bench` and `dive` with nothing else using the GPU. Run `sync=7` and `sync=8` in parallel after
+any change to terrain, zoom or shaders. In checks, remember that comparisons with NaN are always false.

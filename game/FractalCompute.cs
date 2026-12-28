@@ -12,7 +12,7 @@ public sealed class FractalCompute
     [StructLayout(LayoutKind.Sequential)]
     private struct Params
     {
-        public Vector4I Center; // raw bits: vec2 or dvec2
+        public Vector4I Position; // raw bits: two vec2 or one dvec2
         public Vector2I Origin;
         public float Cell;
         public int MaxIterations;
@@ -73,28 +73,24 @@ public sealed class FractalCompute
         foreach (var shader in _shaders) _rd.FreeRid(shader); // also frees the dependent pipeline
     }
 
-    /// <summary>Records one job covering the rows [y0, y0 + rows) of a square texture.</summary>
-    /// <param name="center">Absolute position; for <see cref="Kernel.Perturb"/> that of the reference point.</param>
-    public void Dispatch(Kernel kernel, Rid target, int size, Complex center, double cell, int maxIterations, int y0, int rows)
+    /// <summary>Records one job that fills part of a texture. Counts must be multiples of 8.</summary>
+    /// <param name="first">Position of the first sample; for <see cref="Kernel.Perturb"/> relative to the reference.</param>
+    /// <param name="reference">Approximate position of the reference point; only used by <see cref="Kernel.Perturb"/>.</param>
+    public void Dispatch(Kernel kernel, Rid target, Vector2I texel, Vector2I count, Complex first, Complex reference,
+        double cell, int maxIterations)
     {
         int k = (int)kernel;
-        var p = new Params
-        {
-            Origin = new Vector2I(0, y0),
-            Cell = (float)cell,
-            MaxIterations = maxIterations,
-            OrbitLength = _orbitLength,
-        };
+        var p = new Params { Origin = texel, Cell = (float)cell, MaxIterations = maxIterations, OrbitLength = _orbitLength };
         if (kernel == Kernel.F64)
         {
-            long re = BitConverter.DoubleToInt64Bits(center.Real), im = BitConverter.DoubleToInt64Bits(center.Imaginary);
-            p.Center = new Vector4I((int)re, (int)(re >> 32), (int)im, (int)(im >> 32));
+            long re = BitConverter.DoubleToInt64Bits(first.Real), im = BitConverter.DoubleToInt64Bits(first.Imaginary);
+            p.Position = new Vector4I((int)re, (int)(re >> 32), (int)im, (int)(im >> 32));
         }
         else
         {
-            int re = BitConverter.SingleToInt32Bits((float)center.Real), im = BitConverter.SingleToInt32Bits((float)center.Imaginary);
-            p.Center = kernel == Kernel.Perturb ? new Vector4I(0, 0, re, im) : new Vector4I(re, im, 0, 0);
+            p.Position = new Vector4I(Bits(first.Real), Bits(first.Imaginary), Bits(reference.Real), Bits(reference.Imaginary));
         }
+        static int Bits(double v) => BitConverter.SingleToInt32Bits((float)v);
 
         var uniforms = new Godot.Collections.Array<RDUniform>();
         var image = new RDUniform { UniformType = RenderingDevice.UniformType.Image, Binding = 0 };
@@ -113,7 +109,7 @@ public sealed class FractalCompute
         _rd.ComputeListBindComputePipeline(list, _pipelines[k]);
         _rd.ComputeListBindUniformSet(list, set, 0);
         _rd.ComputeListSetPushConstant(list, push, (uint)push.Length);
-        _rd.ComputeListDispatch(list, (uint)(size / 8), (uint)(rows / 8), 1);
+        _rd.ComputeListDispatch(list, (uint)(count.X / 8), (uint)(count.Y / 8), 1);
         _rd.ComputeListEnd();
         _rd.FreeRid(set); // the device defers the release until the GPU is done
     }

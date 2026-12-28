@@ -50,7 +50,9 @@ public static class Bench
                     for (int s = 0; s < Slabs; s++) // separate submissions keep every job short
                     {
                         rd.CaptureTimestamp("a");
-                        gpu.Dispatch(kernel, texture, Size, c.C.ToComplex(), cell, c.Max, s * Size / Slabs, Size / Slabs);
+                        var first = new Complex(-Size / 2, s * Size / Slabs - Size / 2) * cell;
+                        gpu.Dispatch(kernel, texture, new Vector2I(0, s * Size / Slabs), new Vector2I(Size, Size / Slabs),
+                            kernel == Kernel.Perturb ? first : first + c.C.ToComplex(), c.C.ToComplex(), cell, c.Max);
                         rd.CaptureTimestamp("b");
                         rd.Submit();
                         rd.Sync();

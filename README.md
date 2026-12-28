@@ -1,8 +1,9 @@
 # 3D Mandelbrot Flyer
 
 Fly a drone through an endlessly detailed 3D Mandelbrot landscape. Early development: the
-terrain can be explored with a free camera (M1); the drone comes later. See [docs/DESIGN.md](docs/DESIGN.md) for the design and plan.
+terrain can be explored by flying towards things to zoom into them (M2); the drone comes next. See [docs/DESIGN.md](docs/DESIGN.md) for the design and plan.
 
+![Dive from the full set](docs/m2-dive.png)
 ![Terrain and looks](docs/m1-looks.png)
 
 ## Setup
@@ -24,5 +25,6 @@ dotnet build game                          # build the game code
 & $godot --path game                       # explore; controls are shown on screen
 & $godot --path game -- bench              # GPU speed and accuracy tables
 & $godot --path game -- shot=<folder>      # captures all places and looks (absolute path)
-& $godot --path game -- zoom=<folder>      # frame times while zooming (absolute path)
+& $godot --path game -- dive=<folder>      # automated dive to 10^12x with frame times (absolute path)
+& $godot --path game -- sync=<seed>        # drawn against collision heights; exit code 1 on failure
 ```

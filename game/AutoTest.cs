@@ -1,0 +1,165 @@
+using Godot;
+using Mandel.Core;
+
+namespace MandelbrotFlyer;
+
+/// <summary>
+/// Unattended runs: "shot=&lt;folder&gt;" captures every place and look, "dive=&lt;folder&gt;" flies from the full
+/// set to 10^12x, "sync=&lt;seed&gt;" compares drawn and collision heights after
+/// random actions. An exception fails the run.
+/// </summary>
+public abstract class AutoTest(Main main)
+{
+    protected Main Main { get; } = main;
+
+    public virtual void BeforeFrame(double delta) { }
+    public abstract void AfterFrame(double delta);
+
+    public static AutoTest? Create(Main main, string[] args)
+    {
+        foreach (var a in args)
+        {
+            if (a.StartsWith("shot=")) return new Shots(main, a[5..]);
+            if (a.StartsWith("dive=")) return new Dive(main, a[5..]);
+            if (a.StartsWith("sync=")) return new Sync(main, int.Parse(a[5..]));
+        }
+        return null;
+    }
+
+    protected void Quit(bool ok) => Main.GetTree().Quit(ok ? 0 : 1);
+
+    protected void Save(string path) => Main.GetViewport().GetTexture().GetImage().SavePng(path);
+
+    protected static string Summary(List<double> ms)
+    {
+        ms.Sort();
+        return $"median {ms[ms.Count / 2]:0.0} ms, 99% {ms[ms.Count * 99 / 100]:0.0} ms, worst {ms[^1]:0.0} ms";
+    }
+
+    protected bool Check(string name)
+    {
+        float water = Main.Tuning.Ridge ? float.MinValue : (float)Main.Tuning.Water.Value;
+        var (worst, invalid, outside) = Main.Terrain.CheckHeights(Random, water);
+        bool ok = worst < 0.15f && invalid == 0 && !outside;
+        GD.Print($"{(ok ? "ok  " : "FAIL")} {name}: width {Main.Flight.Width:0.0e+0}, height mismatch {worst:0.000}, "
+            + $"invalid {invalid}{(outside ? ", outside drawing bounds" : "")}");
+        return ok;
+    }
+
+    protected Random Random { get; init; } = new(7);
+
+    private sealed class Shots(Main main, string folder) : AutoTest(main)
+    {
+        private int _index = -1, _settled;
+        private readonly List<double> _times = [];
+
+        public override void AfterFrame(double delta)
+        {
+            int places = Places.All.Count;
+            if (_index >= 0)
+            {
+                if (Main.Terrain.Busy) return;
+                if (++_settled > 15) _times.Add(delta * 1000);
+                if (_settled < 45) return;
+                string name = _index < places ? $"place{_index:00}" : $"look{_index - places}";
+                GD.Print($"{name} {Places.All[Main.PlaceIndex].Name}, {Look.All[Main.Tuning.Look].Name}: {Summary(_times)}");
+                Save($"{folder}/{name}.png");
+            }
+            Main.ShowOverlay(false);
+            _index++;
+            _settled = 0;
+            _times.Clear();
+            if (_index >= places + Look.All.Length)
+            {
+                Quit(true);
+                return;
+            }
+            Main.Tuning.Look = Math.Max(0, _index - places);
+            Main.Tuning.Ridge = _index == places; // the first look also serves as the ridge check
+            Main.ApplyTuning();
+            Main.GoTo(_index < places ? _index : 1);
+        }
+    }
+
+    private sealed class Dive(Main main, string folder) : AutoTest(main)
+    {
+        private readonly List<double> _times = [];
+        private double _next = 1, _elapsed;
+        private int _skip, _frames, _incomplete, _failures, _wait = 100;
+
+        public override void BeforeFrame(double delta)
+        {
+            if (_wait > 0) return;
+            // Steer gently towards the focus, as a pilot would.
+            if (Main.Flight.FocusOffset is { } o)
+                Main.Camera.Turn(-(float)(o / Main.Camera.Heading).Phase * (float)delta * 2, 0);
+            Main.Camera.Autopilot = new Vector2(0, 1.6f);
+        }
+
+        public override void AfterFrame(double delta)
+        {
+            if (_wait > 0)
+            {
+                if (--_wait == 60) Main.GoTo(0);
+                return;
+            }
+            _elapsed += delta;
+            if (_skip > 0) _skip--; // the frame after a capture includes the capture itself
+            else _times.Add(delta * 1000);
+            _frames++;
+            if (Main.Terrain.Missing > 0) _incomplete++;
+            if (Main.Flight.Width < _next)
+            {
+                _next /= 1000;
+                _skip = 2;
+                Save($"{folder}/dive{-Math.Log10(Main.Flight.Width):00}.png");
+                if (!Check("in flight")) _failures++;
+            }
+            if (Main.Flight.Width > 3e-12 && _elapsed < 90) return;
+            GD.Print($"dive to width {Main.Flight.Width:0.0e+0} in {_elapsed:0} s: {Summary(_times)}, "
+                + $"finest detail late in {100.0 * _incomplete / _frames:0.0}% of frames");
+            Quit(_failures == 0 && Main.Flight.Width <= 3e-12);
+        }
+    }
+
+    private sealed class Sync : AutoTest
+    {
+        public Sync(Main main, int seed) : base(main) => Random = new Random(seed);
+
+        private int _step, _wait, _failures;
+        private double _stuck;
+
+        public override void AfterFrame(double delta)
+        {
+            _stuck = Main.Terrain.Busy ? _stuck + delta : 0;
+            if (_stuck > 8)
+            {
+                GD.Print($"FAIL terrain never finished at step {_step}: {Main.Terrain.Describe()}");
+                Quit(false);
+                return;
+            }
+            // Every fourth check happens while the terrain is still changing.
+            if (Main.Terrain.Busy && _step % 4 != 3 || ++_wait < 3) return;
+            _wait = 0;
+            if (!Check($"{_step,3} {(Main.Tuning.Ridge ? "ridge " : "valley")}")) _failures++;
+            if (++_step >= 40)
+            {
+                GD.Print($"sync test: {_failures} of {_step} steps failed");
+                Quit(_failures == 0);
+                return;
+            }
+            switch (Random.Next(6))
+            {
+                case 0: Main.GoTo(Random.Next(Places.All.Count)); break;
+                case 1: Main.Flight.Move(Random.Next(-60, 60), Random.Next(-60, 60)); break;
+                case 2:
+                    Main.Tuning.Steepness.Value = 0.3 + Random.NextDouble();
+                    Main.Tuning.Period.Value = Random.Next(1, 12);
+                    Main.ApplyTuning();
+                    break;
+                case 3: Main.Tuning.Ridge = !Main.Tuning.Ridge; Main.ApplyTuning(); break;
+                default: Main.Flight.Zoom(Math.Pow(10, Random.NextDouble() * 2 - 1.5)); break;
+            }
+        }
+    }
+}

@@ -5,43 +5,54 @@ using Mandel.Core;
 namespace MandelbrotFlyer;
 
 /// <summary>
-/// Nested square grids around a fixed centre, each with twice the cell size of the one inside it.
-/// Fractal samples are computed over several frames within a work budget, then shown all at once.
+/// Nested square grids that follow the viewer, who is always at x = z = 0. Level k has cells of 2^k in the
+/// complex plane. Its data stays valid while the scale changes: zooming only stretches the grids, adds a
+/// finer level or drops one. Textures wrap around, so moving computes just the newly exposed strips.
 /// </summary>
 public partial class Terrain : Node3D
 {
-    public const int Levels = 6;
-    public const float InnerWidth = 100;       // render units across the finest grid
-    private const int Cells = 512;             // per grid side
-    private const int TextureSize = Cells + 16; // margin for normals and blending
-    private const int Chunk = 128;
-    private const float CellSize = InnerWidth / Cells;
+    public const int Levels = 9;
+    private const int Cells = 512, Half = Cells / 2;
+    private const int Size = Cells + 16;        // texture size; the margin serves normals and movement
+    private const int Snap = 8;                 // grids move in steps of the compute group size
+    private const int Chunk = 64;
+    private const float FinestCell = (float)ZoomFlight.ViewUnits / Cells; // render units, at normal height
+    private const double FadeSeconds = 0.35;
 
     // Worst-case iterations per frame. The upper limit keeps a frame far below the ~2 s after which
     // Windows resets the graphics driver, even on much slower GPUs.
     private const double MinBudget = 3e8, MaxBudget = 8e9;
     private const int RowStep = 48;
 
-    private sealed record View(BigComplex Center, double Width, int MaxIterations, Complex[] Orbit)
+    private sealed class Level
     {
-        public double Cell => Width / Cells;
+        public int K = int.MinValue;            // exponent of the cell size
+        public BigInteger X, Y;                 // grid centre in cells, a multiple of Snap
+        public bool Valid;                      // all samples present for the centre
+        public int Row;                         // progress of a full computation
+        public double Fade;                     // 0: looks like the next coarser level, 1: full detail
+        public bool Shown;
+        public float Cell, PosX, PosZ, Blend, Reach, BoundsCell;
+        public Rid Field, Shape, Tint;
+        public readonly (float D, float Nu)[] Samples = new (float, float)[Size * Size]; // CPU cache, D < 0: unknown
+        public bool BoundsDue;
+        public readonly Texture2Drd ShapeTexture = new(), TintTexture = new();
+        public readonly ShaderMaterial Material = new();
+        public readonly Node3D Root = new();
+        public readonly List<(MeshInstance3D Node, int X, int Z)> Chunks = [];
+        public double PlaneCell => Math.ScaleB(1, K);
+        public int MaxIterations => Reference.IterationsFor(PlaneCell * Cells);
     }
 
-    private readonly Rid[] _fields = new Rid[Levels], _shapes = new Rid[Levels], _tints = new Rid[Levels];
-    private readonly Texture2Drd[] _shapeTextures = new Texture2Drd[Levels], _tintTextures = new Texture2Drd[Levels];
-    private readonly ShaderMaterial[] _materials = new ShaderMaterial[Levels];
-    private readonly List<MeshInstance3D>[] _chunks = [.. Enumerable.Range(0, Levels).Select(_ => new List<MeshInstance3D>())];
-    private readonly float[] _reach = new float[Levels];
+    private readonly Level[] _slots = [.. Enumerable.Range(0, Levels).Select(_ => new Level())];
     private FractalCompute? _fractal;
     private ShapeCompute? _shaper;
     private volatile bool _ready;
-
-    private (BigComplex Center, double Width)? _wanted;
-    private View? _computing, _shown;
-    private Complex[]? _uploaded;
-    private int _level, _row;
+    private Reference? _reference;
+    private BigComplex _position;
+    private double _unit = 1, _budget = 2e9;
+    private int _finest = int.MinValue;
     private bool _reshape;
-    private double _budget = 2e9;
     private TerrainShape _shape = TerrainShape.Default;
 
     public TerrainShape Shape
@@ -50,17 +61,18 @@ public partial class Terrain : Node3D
         set { _reshape |= _shape != value; _shape = value; }
     }
 
-    public bool Busy => !_ready || _computing != null || _wanted != null || _reshape;
+    /// <summary>True while any grid level is missing or still blending in.</summary>
+    public bool Busy { get; private set; } = true;
 
-    /// <summary>Number of completed terrain updates, for performance tests.</summary>
-    public int Updates { get; private set; }
-
-    public void SetView(BigComplex center, double width) => _wanted = (center, width);
+    /// <summary>Number of levels the finest grids lag behind, for performance tests.</summary>
+    public int Missing { get; private set; }
 
     public void SetParameter(string name, Variant value)
     {
-        foreach (var m in _materials) m.SetShaderParameter(name, value);
+        foreach (var s in _slots) s.Material.SetShaderParameter(name, value);
     }
+
+    private Level Slot(int k) => _slots[((k % Levels) + Levels) % Levels];
 
     public override void _Ready()
     {
@@ -68,37 +80,27 @@ public partial class Terrain : Node3D
         var mesh = new PlaneMesh { Size = Godot.Vector2.One * Chunk, SubdivideWidth = Chunk - 1, SubdivideDepth = Chunk - 1 };
         for (int i = 0; i < Levels; i++)
         {
-            _shapeTextures[i] = new Texture2Drd();
-            _tintTextures[i] = new Texture2Drd();
-        }
-        for (int i = 0; i < Levels; i++)
-        {
-            float cell = CellSize * (1 << i);
-            int next = Math.Min(i + 1, Levels - 1);
-            var m = _materials[i] = new ShaderMaterial { Shader = shader };
-            m.SetShaderParameter("shape_fine", _shapeTextures[i]);
-            m.SetShaderParameter("tint_fine", _tintTextures[i]);
-            m.SetShaderParameter("shape_coarse", _shapeTextures[next]);
-            m.SetShaderParameter("tint_coarse", _tintTextures[next]);
-            m.SetShaderParameter("cell_size", cell);
-            m.SetShaderParameter("half_cells", Cells / 2);
-            m.SetShaderParameter("outermost", i == Levels - 1);
-            for (int cz = -Cells / 2; cz < Cells / 2; cz += Chunk)
+            var level = _slots[i];
+            var next = _slots[(i + 1) % Levels];
+            var m = level.Material;
+            m.Shader = shader;
+            m.SetShaderParameter("shape_fine", level.ShapeTexture);
+            m.SetShaderParameter("tint_fine", level.TintTexture);
+            m.SetShaderParameter("shape_coarse", next.ShapeTexture);
+            m.SetShaderParameter("tint_coarse", next.TintTexture);
+            m.SetShaderParameter("half_cells", Half);
+            AddChild(level.Root);
+            level.Root.Visible = false;
+            for (int cz = -Half; cz < Half; cz += Chunk)
             {
-                for (int cx = -Cells / 2; cx < Cells / 2; cx += Chunk)
+                for (int cx = -Half; cx < Half; cx += Chunk)
                 {
-                    // The middle half is covered by the next finer grid.
-                    bool inner = cx >= -Cells / 4 && cx < Cells / 4 && cz >= -Cells / 4 && cz < Cells / 4;
-                    if (i > 0 && inner) continue;
-                    var chunk = new MeshInstance3D
+                    var node = new MeshInstance3D
                     {
-                        Mesh = mesh,
-                        MaterialOverride = m,
-                        Position = new Godot.Vector3((cx + Chunk / 2) * cell, 0, (cz + Chunk / 2) * cell),
-                        Scale = new Godot.Vector3(cell, 1, cell),
+                        Mesh = mesh, MaterialOverride = m, Position = new Godot.Vector3(cx + Chunk / 2, 0, cz + Chunk / 2),
                     };
-                    AddChild(chunk);
-                    _chunks[i].Add(chunk);
+                    level.Root.AddChild(node);
+                    level.Chunks.Add((node, cx, cz));
                 }
             }
         }
@@ -107,79 +109,246 @@ public partial class Terrain : Node3D
             var rd = RenderingServer.GetRenderingDevice();
             _fractal = new FractalCompute(rd);
             _shaper = new ShapeCompute(rd);
-            for (int i = 0; i < Levels; i++)
+            foreach (var s in _slots)
             {
-                _fields[i] = _fractal.CreateTexture(TextureSize);
-                _shapes[i] = _fractal.CreateTexture(TextureSize);
-                _tints[i] = _fractal.CreateTexture(TextureSize);
-                _shapeTextures[i].TextureRdRid = _shapes[i];
-                _tintTextures[i].TextureRdRid = _tints[i];
+                s.Field = _fractal.CreateTexture(Size);
+                s.Shape = _fractal.CreateTexture(Size);
+                s.Tint = _fractal.CreateTexture(Size);
+                s.ShapeTexture.TextureRdRid = s.Shape;
+                s.TintTexture.TextureRdRid = s.Tint;
             }
             _ready = true;
         }));
     }
 
-    public override void _Process(double delta)
+    /// <summary>Updates all grids for this frame.</summary>
+    /// <param name="clearance">Height above ground; skimming low adds finer grids.</param>
+    public void Follow(ZoomFlight flight, float clearance, double delta)
     {
         if (!_ready) return;
-        if (_computing == null && _wanted is { } w)
+        (_position, _unit) = (flight.Position, flight.Unit);
+        if (!ReferenceEquals(_reference, flight.Reference))
         {
-            _wanted = null;
-            Begin(w.Center, w.Width);
+            var orbit = (_reference = flight.Reference).Orbit;
+            RenderingServer.CallOnRenderThread(Callable.From(() => _fractal!.SetOrbit(orbit)));
         }
-        if (_computing != null) Advance(delta);
-        else if (_reshape && _shown != null) ShapeAll(_shown);
+        double detail = Math.Clamp(Math.Log2(7 / Math.Max(clearance, 0.1)), 0, 2);
+        double wanted = Math.Log2(FinestCell * _unit) - detail;
+        // The margin stops a level from being added and dropped in turn.
+        if (Math.Ceiling(wanted) < _finest || Math.Ceiling(wanted - 0.2) > _finest) _finest = (int)Math.Ceiling(wanted);
+
+        Compute(delta);
+        if (_reshape)
+        {
+            _reshape = false;
+            foreach (var s in _slots)
+            {
+                s.BoundsDue = true;
+                if (s.Valid) ShapeRegion(s, -Size / 2, -Size / 2, Size, Size);
+            }
+        }
+        Arrange(wanted, delta);
     }
 
-    private void Begin(BigComplex center, double width)
+    private void Compute(double delta)
     {
-        int max = Math.Clamp((int)(1500 + 550 * Math.Log10(3 / width)), 1500, 20000);
-        // Reuse the orbit while the centre stays the same; it is computed with room to zoom further.
-        var last = _computing ?? _shown;
-        var orbit = last != null && last.Center == center && (last.Orbit.Length > max || last.Orbit[^1].Magnitude > 2)
-            ? last.Orbit
-            : Fractal.ReferenceOrbit(center, max + 3000);
-        _computing = new View(center, width, max, orbit);
-        (_level, _row) = (0, 0);
-        if (ReferenceEquals(orbit, _uploaded)) return;
-        _uploaded = orbit;
-        RenderingServer.CallOnRenderThread(Callable.From(() => _fractal!.SetOrbit(orbit)));
-    }
-
-    private void Advance(double delta)
-    {
-        var view = _computing!;
         _budget = Math.Clamp(_budget * (delta > 0.012 ? 0.7 : 1.15), MinBudget, MaxBudget);
         double left = _budget;
-        var center = view.Center.ToComplex();
-        double rowCost = (double)TextureSize * view.MaxIterations;
-        while (left > 0 && _level < Levels)
+        for (int k = _finest + Levels - 1; k >= _finest; k--) // coarse to fine, so there is always ground
         {
-            int rows = Math.Min(RowStep, TextureSize - _row), level = _level, row = _row;
-            double cell = view.Cell * (1 << level);
-            RenderingServer.CallOnRenderThread(Callable.From(() => _fractal!.Dispatch(
-                Kernel.Perturb, _fields[level], TextureSize, center, cell, view.MaxIterations, row, rows)));
-            left -= rows * rowCost;
-            _row += rows;
-            if (_row >= TextureSize) (_level, _row) = (_level + 1, 0);
+            var s = Slot(k);
+            if (s.K != k) (s.K, s.Valid, s.Row, s.Fade) = (k, false, 0, 0);
+            var x = SnapCenter(_position.Re, k);
+            var y = SnapCenter(_position.Im, k);
+            if (s.Valid)
+            {
+                var (dx, dy) = (x - s.X, y - s.Y);
+                if (dx.IsZero && dy.IsZero) continue;
+                if (BigInteger.Abs(dx) < Cells / 4 && BigInteger.Abs(dy) < Cells / 4)
+                {
+                    left -= Shift(s, (int)dx, (int)dy);
+                    continue;
+                }
+                (s.Valid, s.Row, s.Fade) = (false, 0, 0); // moved too far, start again
+            }
+            if (s.Row > 0 && (BigInteger.Abs(x - s.X) > Cells / 4 || BigInteger.Abs(y - s.Y) > Cells / 4)) s.Row = 0;
+            if (s.Row == 0) (s.X, s.Y) = (x, y);
+            while (left > 0 && s.Row < Size)
+            {
+                int rows = Math.Min(RowStep, Size - s.Row);
+                left -= Region(s, -Size / 2, s.Row - Size / 2, Size, rows);
+                s.Row += rows;
+            }
+            if (s.Row < Size) break; // out of budget
+            s.Valid = true;
+            ShapeRegion(s, -Size / 2, -Size / 2, Size, Size);
         }
-        if (_level < Levels) return;
-        _shown = view;
-        _computing = null;
-        Updates++;
-        ShapeAll(view);
     }
 
-    private void ShapeAll(View view)
+    private static BigInteger SnapCenter(BigInteger v, int k) =>
+        Lattice.Floor(v + (BigInteger.One << (Bits + k + 2)), Bits, k + 3) * Snap;
+
+    private const int Bits = 256;
+
+    /// <summary>Moves a complete grid and computes the strips that come into range.</summary>
+    private double Shift(Level s, int dx, int dy)
     {
-        _reshape = false;
-        UpdateBounds();
-        var shape = _shape;
-        RenderingServer.CallOnRenderThread(Callable.From(() =>
+        s.X += dx;
+        s.Y += dy;
+        const int h = Size / 2;
+        double cost = 0;
+        // Shaping looks at neighbours, so it also redoes one step of the adjoining old area.
+        if (dx != 0)
         {
-            for (int i = 0; i < Levels; i++)
-                _shaper!.Dispatch(_fields[i], _shapes[i], _tints[i], TextureSize, shape, view.Cell * (1 << i));
-        }));
+            int w = Math.Abs(dx), x = dx > 0 ? h - w : -h;
+            cost += Region(s, x, -h, w, Size);
+            if (dy == 0) ShapeRegion(s, dx > 0 ? x - Snap : x, -h, w + Snap, Size);
+        }
+        if (dy != 0)
+        {
+            int w = Math.Abs(dy), y = dy > 0 ? h - w : -h;
+            cost += Region(s, -h, y, Size, w);
+            ShapeRegion(s, -h, dy > 0 ? y - Snap : y, Size, w + Snap);
+            if (dx != 0) ShapeRegion(s, dx > 0 ? h - dx - Snap : -h, -h, Math.Abs(dx) + Snap, Size);
+        }
+        return cost;
+    }
+
+    /// <summary>Splits a region, given relative to the grid centre, where it wraps around the texture.</summary>
+    private static IEnumerable<(int X, int Y, Vector2I Texel, Vector2I Count)> Pieces(Level s, int x, int y, int w, int h)
+    {
+        int tx = Lattice.Mod(s.X + x, Size), ty = Lattice.Mod(s.Y + y, Size);
+        int w1 = Math.Min(w, Size - tx), h1 = Math.Min(h, Size - ty);
+        foreach (var (oy, py, ch) in new[] { (0, ty, h1), (h1, 0, h - h1) })
+            foreach (var (ox, px, cw) in new[] { (0, tx, w1), (w1, 0, w - w1) })
+                if (cw > 0 && ch > 0) yield return (x + ox, y + oy, new Vector2I(px, py), new Vector2I(cw, ch));
+    }
+
+    private double Region(Level s, int x, int y, int w, int h)
+    {
+        var reference = _reference!;
+        var point = reference.Point.ToComplex();
+        var field = s.Field;
+        double cell = s.PlaneCell;
+        int max = s.MaxIterations;
+        s.BoundsDue = true;
+        foreach (var p in Pieces(s, x, y, w, h))
+        {
+            for (int row = 0; row < p.Count.Y; row++)
+                Array.Fill(s.Samples, (-1, 0), (p.Texel.Y + row) * Size + p.Texel.X, p.Count.X);
+            var first = Lattice.OffsetFrom(s.X + p.X, s.Y + p.Y, s.K, reference.Point);
+            RenderingServer.CallOnRenderThread(Callable.From(() =>
+                _fractal!.Dispatch(Kernel.Perturb, field, p.Texel, p.Count, first, point, cell, max)));
+        }
+        return (double)w * h * max;
+    }
+
+    private void ShapeRegion(Level s, int x, int y, int w, int h)
+    {
+        var (field, shape, tint, settings, cell) = (s.Field, s.Shape, s.Tint, _shape, s.PlaneCell);
+        foreach (var p in Pieces(s, x, y, w, h))
+            RenderingServer.CallOnRenderThread(Callable.From(() =>
+                _shaper!.Dispatch(field, shape, tint, p.Texel, p.Count, settings, cell)));
+    }
+
+    /// <summary>Places the grids and sets what the shader needs to know about them.</summary>
+    private void Arrange(double wanted, double delta)
+    {
+        bool chain = true, settled = true;
+        int top = _finest + Levels - 1;
+        Missing = 0;
+        for (int k = top; k >= _finest; k--)
+        {
+            var s = Slot(k);
+            chain &= s.Valid; // a grid needs the next coarser one to blend into
+            s.Shown = chain;
+            s.Root.Visible = chain;
+            if (!chain)
+            {
+                Missing++;
+                settled = false;
+                continue;
+            }
+            // Only blend in once the coarser grid is complete itself, or the edges would not match.
+            if (k == top) s.Fade = 1;
+            else if (Slot(k + 1).Fade >= 1) s.Fade = Math.Min(1, s.Fade + delta / FadeSeconds);
+            settled &= s.Fade >= 1;
+            // The finest grid blends out before it is dropped again.
+            double size = k == _finest ? Math.Clamp((k - wanted) / 0.3, 0, 1) : 1;
+            s.Blend = (float)(Mathf.SmoothStep(0, 1, s.Fade) * size);
+            s.Cell = (float)(s.PlaneCell / _unit);
+            var center = Lattice.OffsetFrom(s.X, s.Y, k, _position) / _unit;
+            (s.PosX, s.PosZ) = ((float)center.Real, (float)center.Imaginary);
+            s.Root.Position = new Godot.Vector3(s.PosX, 0, s.PosZ);
+            s.Root.Scale = new Godot.Vector3(s.Cell, 1, s.Cell);
+        }
+        Busy = !settled || _reshape;
+
+        for (int k = top; k >= _finest; k--)
+        {
+            var s = Slot(k);
+            if (!s.Shown) break;
+            var m = s.Material;
+            m.SetShaderParameter("cell_size", s.Cell);
+            m.SetShaderParameter("level_position", new Godot.Vector2(s.PosX, s.PosZ));
+            m.SetShaderParameter("base_fine", new Godot.Vector2(Lattice.Mod(s.X, Size), Lattice.Mod(s.Y, Size)));
+            m.SetShaderParameter("base_coarse", new Godot.Vector2(Lattice.Mod(s.X / 2, Size), Lattice.Mod(s.Y / 2, Size)));
+            m.SetShaderParameter("fade", s.Blend);
+            m.SetShaderParameter("outermost", k == top);
+
+            // The part covered by the next finer grid is cut out.
+            var hole = new Rect2();
+            if (k > _finest && Slot(k - 1) is { Shown: true } fine)
+            {
+                float half = (Half - 3) * fine.Cell; // overlap where both look the same, so no gaps show
+                hole = new Rect2(fine.PosX - half, fine.PosZ - half, 2 * half, 2 * half);
+            }
+            m.SetShaderParameter("hole", new Godot.Vector4(hole.Position.X, hole.Position.Y, hole.End.X, hole.End.Y));
+            foreach (var (node, x, z) in s.Chunks)
+            {
+                var area = new Rect2(s.PosX + x * s.Cell, s.PosZ + z * s.Cell, Chunk * s.Cell, Chunk * s.Cell);
+                node.Visible = !hole.Encloses(area);
+            }
+            if (s.BoundsDue || s.Cell > s.BoundsCell * 1.1f) UpdateBounds(s);
+        }
+        SetNoise();
+    }
+
+    /// <summary>
+    /// Keeps the culling bounds around the terrain. Heights change by a bounded amount per distance,
+    /// so the height at the centre limits the height everywhere else.
+    /// </summary>
+    private void UpdateBounds(Level s)
+    {
+        (s.BoundsDue, s.BoundsCell) = (false, s.Cell);
+        float reach = Math.Abs(GridHeight(s, 0, 0)) + 6 * (float)_shape.Steepness * Cells * s.Cell;
+        if (reach < s.Reach && reach > s.Reach / 2) return; // avoid needless updates
+        s.Reach = reach * 1.2f;
+        var bounds = new Aabb(-Chunk / 2f, -s.Reach, -Chunk / 2f, Chunk, 2 * s.Reach, Chunk);
+        foreach (var (node, _, _) in s.Chunks) node.CustomAabb = bounds;
+    }
+
+    /// <summary>Surface texture: noise octaves tied to the plane, faded in and out as the scale changes.</summary>
+    private void SetNoise()
+    {
+        const int octaves = 7, wrap = 1024;
+        const float smallest = 0.15f;
+        double exact = Math.Log2(smallest * _unit);
+        int first = (int)Math.Floor(exact);
+        var bases = new Godot.Vector2[octaves];
+        var sizes = new float[octaves];
+        var weights = new float[octaves];
+        for (int i = 0; i < octaves; i++)
+        {
+            double x = first + i - exact; // octaves above the smallest size, from -1 to octaves - 1
+            sizes[i] = smallest * MathF.Pow(2, (float)x);
+            weights[i] = Mathf.SmoothStep(-1, 0, (float)x) * (1 - Mathf.SmoothStep(octaves - 2, octaves - 1, (float)x)) * 0.2f;
+            bases[i] = new Godot.Vector2((float)Lattice.Modulo(_position.Re, Bits, first + i, wrap),
+                (float)Lattice.Modulo(_position.Im, Bits, first + i, wrap));
+        }
+        SetParameter("noise_base", bases);
+        SetParameter("noise_size", sizes);
+        SetParameter("noise_weight", weights);
     }
 
     /// <summary>
@@ -188,92 +357,120 @@ public partial class Terrain : Node3D
     /// </summary>
     public float GroundHeight(float x, float z)
     {
-        if (_shown is not { } v) return 0;
-        float r = Math.Max(Math.Abs(x), Math.Abs(z));
-        int level = 0;
-        while (level < Levels - 1 && r >= CellSize * (1 << level) * Cells / 2) level++;
-        float h = GridHeight(v, level, x, z);
-        if (level == Levels - 1) return h;
-        float t = Mathf.SmoothStep(0.75f, 0.98f, r / (CellSize * (1 << level) * Cells / 2));
-        return t <= 0 ? h : Mathf.Lerp(h, GridHeight(v, level + 1, x, z), t);
+        for (int k = _finest; k < _finest + Levels; k++)
+        {
+            var s = Slot(k);
+            if (s.K != k || !s.Shown) continue;
+            float u = (x - s.PosX) / s.Cell, w = (z - s.PosZ) / s.Cell, r = Math.Max(Math.Abs(u), Math.Abs(w)) / Half;
+            if (r >= 1) continue;
+            float h = GridHeight(s, u, w);
+            if (k == _finest + Levels - 1) return h;
+            float t = Math.Max(Mathf.SmoothStep(0.75f, 0.98f, r), 1 - s.Blend);
+            if (t <= 0) return h;
+            var c = Slot(k + 1);
+            return Mathf.Lerp(h, GridHeight(c, (x - c.PosX) / c.Cell, (z - c.PosZ) / c.Cell), t);
+        }
+        return 0;
     }
 
-    private float GridHeight(View v, int level, float x, float z)
+    private float GridHeight(Level s, float u, float w)
     {
-        float size = CellSize * (1 << level);
-        double cell = v.Cell * (1 << level);
-        float u = x / size, w = z / size;
+        double cell = s.PlaneCell;
+        int max = s.MaxIterations;
+        var center = Lattice.OffsetFrom(s.X, s.Y, s.K, _reference!.Point);
         int iu = (int)MathF.Floor(u), iw = (int)MathF.Floor(w);
-        float At(int a, int b) => (float)_shape.SmoothedHeight(
-            (i, j) => Fractal.Perturbed(v.Orbit, new Complex(a + i, b + j) * cell, cell, v.MaxIterations), cell);
+        int baseX = Lattice.Mod(s.X, Size) + Size, baseY = Lattice.Mod(s.Y, Size) + Size;
+        Sample Fetch(int a, int b)
+        {
+            ref var cached = ref s.Samples[(baseY + b) % Size * Size + (baseX + a) % Size];
+            if (cached.D < 0)
+            {
+                var q = _reference.Sample(center + new Complex(a, b) * cell, cell, max);
+                cached = ((float)q.D, (float)q.Nu);
+            }
+            return new Sample(cached.D, cached.Nu, 0);
+        }
+        float At(int a, int b) => (float)_shape.SmoothedHeight((i, j) => Fetch(a + i, b + j), cell);
         float near = Mathf.Lerp(At(iu, iw), At(iu + 1, iw), u - iu);
         float far = Mathf.Lerp(At(iu, iw + 1), At(iu + 1, iw + 1), u - iu);
-        return Mathf.Lerp(near, far, w - iw) * size;
+        return Mathf.Lerp(near, far, w - iw) * s.Cell;
     }
 
-    /// <summary>
-    /// Keeps the culling bounds around the terrain. Heights change by a bounded amount per distance,
-    /// so the height at the centre limits the height everywhere else.
-    /// </summary>
-    private void UpdateBounds()
-    {
-        float center = Math.Abs(GridHeight(_shown!, 0, 0, 0));
-        for (int i = 0; i < Levels; i++)
-        {
-            float reach = center + 6 * (float)_shape.Steepness * Cells * CellSize * (1 << i);
-            if (reach < _reach[i] && reach > _reach[i] / 2) continue; // avoid needless updates
-            _reach[i] = reach * 1.2f;
-            var bounds = new Aabb(-Chunk / 2f, -_reach[i], -Chunk / 2f, Chunk, 2 * _reach[i], Chunk);
-            foreach (var chunk in _chunks[i]) chunk.CustomAabb = bounds;
-        }
-    }
+    /// <summary>Test only: state of all levels.</summary>
+    public string Describe() => string.Join("; ", Enumerable.Range(_finest, Levels).Select(k => Slot(k)).Select(s =>
+        $"k {s.K} valid {s.Valid} row {s.Row} fade {s.Fade:0.00} limit {s.MaxIterations}")) + $"; budget {_budget:0.0e+0}";
 
-    public float Reach(int level) => _reach[level];
-
-    /// <summary>Test only: reads the drawn heights back from the GPU, one array per level, in render units.</summary>
-    public float[][] ReadDrawnHeights()
+    /// <summary>Test only: compares drawn heights, read back from the GPU, with the collision heights.</summary>
+    public (float Worst, int Invalid, bool OutOfBounds) CheckHeights(Random random, float waterLevel)
     {
         var rd = RenderingServer.GetRenderingDevice();
-        var result = new float[Levels][];
-        for (int i = 0; i < Levels; i++)
-        {
-            var data = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, float>(rd.TextureGetData(_shapes[i], 0));
-            var h = result[i] = new float[TextureSize * TextureSize];
-            for (int k = 0; k < h.Length; k++) h[k] = data[k * 4] * CellSize * (1 << i);
-        }
-        return result;
-    }
+        float worst = 0;
+        int invalid = 0;
+        bool outside = false;
+        var shown = Enumerable.Range(_finest, Levels).Select(Slot).Where(s => s.Shown).ToArray();
+        if (shown.Length == 0) return (0, 0, false); // just after a jump, before the first grid is ready
+        var data = shown.ToDictionary(s => s, s =>
+            System.Runtime.InteropServices.MemoryMarshal.Cast<byte, float>(rd.TextureGetData(s.Shape, 0)).ToArray());
 
-    /// <summary>Test only: the height the vertex shader produces at a grid vertex of the visible level.</summary>
-    public static float DrawnHeight(float[][] heights, float x, float z)
-    {
-        float Sample(int level, float px, float pz)
+        var bases = shown.ToDictionary(s => s, s => (X: Lattice.Mod(s.X, Size) + Size, Y: Lattice.Mod(s.Y, Size) + Size));
+        float Texel(Level s, int a, int b) =>
+            data[s][((bases[s].Y + b) % Size * Size + (bases[s].X + a) % Size) * 4] * s.Cell;
+        float Drawn(Level s, float x, float z)
         {
-            float cell = CellSize * (1 << level);
-            float u = px / cell + TextureSize / 2, v = pz / cell + TextureSize / 2;
-            int iu = (int)MathF.Floor(u), iv = (int)MathF.Floor(v);
-            float fu = u - iu, fv = v - iv;
-            float At(int a, int b) => heights[level][Math.Min(b, TextureSize - 1) * TextureSize + Math.Min(a, TextureSize - 1)];
-            return Mathf.Lerp(Mathf.Lerp(At(iu, iv), At(iu + 1, iv), fu), Mathf.Lerp(At(iu, iv + 1), At(iu + 1, iv + 1), fu), fv);
+            float u = (x - s.PosX) / s.Cell, w = (z - s.PosZ) / s.Cell;
+            int a = (int)MathF.Floor(u), b = (int)MathF.Floor(w);
+            return Mathf.Lerp(Mathf.Lerp(Texel(s, a, b), Texel(s, a + 1, b), u - a),
+                Mathf.Lerp(Texel(s, a, b + 1), Texel(s, a + 1, b + 1), u - a), w - b);
         }
-        float r = Math.Max(Math.Abs(x), Math.Abs(z));
-        int l = 0;
-        while (l < Levels - 1 && r >= CellSize * (1 << l) * Cells / 2) l++;
-        float h = Sample(l, x, z);
-        if (l == Levels - 1) return h;
-        float t = Math.Clamp((r / (CellSize * (1 << l) * Cells / 2) - 0.75f) / 0.23f, 0, 1);
-        return Mathf.Lerp(h, Sample(l + 1, x, z), t * t * (3 - 2 * t));
+        Parallel.ForEach(shown, s =>
+        {
+            int bad = 0;
+            float highest = 0;
+            for (int b = -Half; b <= Half; b++)
+            {
+                for (int a = -Half; a <= Half; a++)
+                {
+                    float h = Texel(s, a, b);
+                    if (!float.IsFinite(h)) bad++;
+                    else highest = Math.Max(highest, Math.Abs(h));
+                }
+            }
+            lock (data)
+            {
+                invalid += bad;
+                outside |= highest > s.Reach;
+            }
+        });
+        for (int i = 0; i < 300; i++)
+        {
+            // Mostly near the viewer, some far away
+            float range = 20 * MathF.Pow(2, random.Next(6));
+            float x = (random.NextSingle() - .5f) * range, z = (random.NextSingle() - .5f) * range;
+            var s = shown.First(l => Math.Max(Math.Abs(x - l.PosX), Math.Abs(z - l.PosZ)) < Half * l.Cell);
+            float drawn = Drawn(s, x, z);
+            if (s != shown[^1])
+            {
+                float r = Math.Max(Math.Abs(x - s.PosX), Math.Abs(z - s.PosZ)) / (Half * s.Cell);
+                float t = Math.Max(Mathf.SmoothStep(0.75f, 0.98f, r), 1 - s.Blend);
+                drawn = Mathf.Lerp(drawn, Drawn(shown[Array.IndexOf(shown, s) + 1], x, z), t);
+            }
+            // Relative to the cell size, as distant grids are coarse
+            float error = Math.Abs(Math.Max(drawn, waterLevel) - Math.Max(GroundHeight(x, z), waterLevel)) / Math.Max(s.Cell / FinestCell, 1);
+            if (!(error <= worst)) worst = error;
+        }
+        return (worst, invalid, outside);
     }
 
     public override void _ExitTree()
     {
         if (!_ready) return;
         _ready = false;
-        foreach (var t in _shapeTextures.Concat(_tintTextures)) t.TextureRdRid = new Rid();
+        foreach (var s in _slots) s.ShapeTexture.TextureRdRid = s.TintTexture.TextureRdRid = new Rid();
         RenderingServer.CallOnRenderThread(Callable.From(() =>
         {
             var rd = RenderingServer.GetRenderingDevice();
-            foreach (var t in _fields.Concat(_shapes).Concat(_tints)) rd.FreeRid(t);
+            foreach (var s in _slots)
+                foreach (var t in new[] { s.Field, s.Shape, s.Tint }) rd.FreeRid(t);
             _fractal!.Free();
             _shaper!.Free();
         }));

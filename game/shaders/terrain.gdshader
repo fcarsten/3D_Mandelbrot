@@ -1,13 +1,24 @@
 shader_type spatial;
 
 // Height data, see shape.glsl. The coarse pair belongs to the next larger grid.
-uniform sampler2D shape_fine : filter_linear, repeat_disable;
-uniform sampler2D tint_fine : filter_linear, repeat_disable;
-uniform sampler2D shape_coarse : filter_linear, repeat_disable;
-uniform sampler2D tint_coarse : filter_linear, repeat_disable;
+uniform sampler2D shape_fine : filter_linear, repeat_enable;
+uniform sampler2D tint_fine : filter_linear, repeat_enable;
+uniform sampler2D shape_coarse : filter_linear, repeat_enable;
+uniform sampler2D tint_coarse : filter_linear, repeat_enable;
 uniform float cell_size;
 uniform int half_cells;
 uniform bool outermost;
+uniform vec2 level_position;   // grid centre in render units
+uniform vec2 base_fine;        // texel of the grid centre, here and in the coarser grid
+uniform vec2 base_coarse;
+uniform float fade = 1.0;      // 0 looks like the coarser grid
+uniform vec4 hole;             // area drawn by the next finer grid: min x, min z, max x, max z
+
+// Noise octaves tied to the complex plane, see Terrain.SetNoise.
+const int OCTAVES = 7;
+uniform vec2 noise_base[OCTAVES];
+uniform float noise_size[OCTAVES];
+uniform float noise_weight[OCTAVES];
 
 uniform float water_level = 0.4;   // render units
 uniform bool ridge = false;
@@ -32,24 +43,25 @@ varying float height;
 varying float inside;
 varying float nu;
 
-vec4 at(sampler2D tex, vec2 xz, float cell) {
-    vec2 size = vec2(textureSize(tex, 0));
-    return textureLod(tex, (xz / cell + size * 0.5 + 0.5) / size, 0.0);
+vec4 at(sampler2D tex, vec2 texel) {
+    return textureLod(tex, (texel + 0.5) / vec2(textureSize(tex, 0)), 0.0);
 }
 
 void vertex() {
     world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-    vec4 s = at(shape_fine, world.xz, cell_size);
-    float n = at(tint_fine, world.xz, cell_size).r;
+    vec2 g = round((world.xz - level_position) / cell_size); // cells from the grid centre
+    vec4 s = at(shape_fine, g + base_fine);
+    float n = at(tint_fine, g + base_fine).r;
     s.r *= cell_size;
     if (!outermost) {
         // Blend into the coarser grid towards the edge, so that the edges match exactly.
-        vec2 a = abs(world.xz) / (cell_size * float(half_cells));
-        float k = smoothstep(0.75, 0.98, max(a.x, a.y));
-        vec4 c = at(shape_coarse, world.xz, cell_size * 2.0);
+        vec2 a = abs(g) / float(half_cells);
+        float k = max(smoothstep(0.75, 0.98, max(a.x, a.y)), 1.0 - fade);
+        vec2 q = g * 0.5 + base_coarse;
+        vec4 c = at(shape_coarse, q);
         c.r *= cell_size * 2.0;
         s = mix(s, c, k);
-        n = mix(n, at(tint_coarse, world.xz, cell_size * 2.0).r, k);
+        n = mix(n, at(tint_coarse, q).r, k);
     }
     height = s.r;
     slope = s.gb;
@@ -60,6 +72,7 @@ void vertex() {
 }
 
 float hash(vec2 p) {
+    p = mod(p, 1024.0); // same period as noise_base
     vec3 q = fract(vec3(p.xyx) * 0.1031);
     q += dot(q, q.yzx + 33.33);
     return fract((q.x + q.y) * q.z);
@@ -73,14 +86,15 @@ float noise(vec2 p) {
         mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
 }
 
-// Noise in -1..1 that fades out where it would be smaller than a pixel.
-float detail(vec2 p, float footprint) {
-    return (noise(p) * 2.0 - 1.0) * (1.0 - smoothstep(0.25, 0.9, footprint));
-}
-
-float grain(vec2 p, float px) {
-    return 0.4 * detail(p * 0.35, px * 0.35) + 0.35 * detail(p * 1.3 + 7.0, px * 1.3)
-        + 0.25 * detail(p * 5.0 + 3.0, px * 5.0);
+// Sum of octaves, each fading out where it would be smaller than a pixel. "plane" maps the horizontal base
+// offset to the projection in use.
+float grain(vec2 p, mat2 plane, float px) {
+    float sum = 0.0;
+    for (int i = 0; i < OCTAVES; i++) {
+        float w = noise_weight[i] * (1.0 - smoothstep(0.25, 0.9, px / noise_size[i]));
+        if (w > 0.001) sum += w * (noise(p / noise_size[i] + plane * noise_base[i]) * 2.0 - 1.0);
+    }
+    return sum * 1.6;
 }
 
 float contour_line(float value, float spacing, float width) {
@@ -89,6 +103,7 @@ float contour_line(float value, float spacing, float width) {
 }
 
 void fragment() {
+    if (all(greaterThan(world.xz, hole.xy)) && all(lessThan(world.xz, hole.zw))) discard;
     float px = max(length(dFdx(world.xz)), length(dFdy(world.xz)));
     vec3 n = vec3(slope.x, sqrt(max(1.0 - dot(slope, slope), 0.02)), slope.y);
     bool water = ridge ? inside > 0.5 : height < water_level;
@@ -98,9 +113,14 @@ void fragment() {
         ALBEDO = mix(shallow_color, deep_color, 1.0 - exp(-2.5 * depth));
         float foam = ridge ? 0.0 : (1.0 - smoothstep(0.0, 0.05, depth)) * (1.0 - smoothstep(0.02, 0.2, px));
         ALBEDO = mix(ALBEDO, vec3(0.9), foam * 0.6);
-        float t = TIME * 0.6;
-        vec2 wave = vec2(detail(world.xz * 1.7 + t, px * 1.7) + detail(world.xz * 4.1 - t * 1.3, px * 4.1),
-            detail(world.xz * 1.9 - t + 40.0, px * 1.9) + detail(world.xz * 3.7 + t * 1.1 + 9.0, px * 3.7));
+        vec2 wave = vec2(0.0);
+        for (int i = 0; i < 4; i++) {
+            float w = noise_weight[i] * (1.0 - smoothstep(0.25, 0.9, px / noise_size[i]));
+            if (w < 0.001) continue;
+            vec2 q = world.xz / noise_size[i] + noise_base[i];
+            float t = TIME * (0.9 - 0.15 * float(i));
+            wave += w * 5.0 * (vec2(noise(q + vec2(t, 0.4 * t)), noise(q + vec2(-0.5 * t, t) + 40.0)) * 2.0 - 1.0);
+        }
         n = normalize(vec3(wave.x * 0.035, 1.0, wave.y * 0.035));
         ROUGHNESS = 0.12;
         SPECULAR = 0.6;
@@ -109,9 +129,14 @@ void fragment() {
     } else {
         // On steep faces use a vertical projection, otherwise the pattern smears.
         float upright = smoothstep(0.80, 0.60, n.y);
-        float px3 = max(length(dFdx(world)), length(dFdy(world)));
-        float side = mix(grain(world.zy, px3), grain(world.xy, px3), smoothstep(-0.2, 0.2, abs(slope.y) - abs(slope.x)));
-        float g = mix(grain(world.xz, px), side, upright) * texture_strength;
+        float g = grain(world.xz, mat2(1.0), px);
+        if (upright > 0.0) {
+            float px3 = max(length(dFdx(world)), length(dFdy(world)));
+            float side = mix(grain(world.zy, mat2(vec2(0.0), vec2(1.0, 0.0)), px3), grain(world.xy, mat2(vec2(1.0, 0.0), vec2(0.0)), px3),
+                smoothstep(-0.2, 0.2, abs(slope.y) - abs(slope.x)));
+            g = mix(g, side, upright);
+        }
+        g *= texture_strength;
         float rise = ridge ? -height : height - water_level;
         float near_set = 1.0 - smoothstep(0.15, 0.9, abs(rise) + g * 0.25);
         float band = 0.5 + 0.5 * sin(TAU * nu / color_period + g * 0.8);
@@ -123,8 +148,6 @@ void fragment() {
         ALBEDO = col * (1.0 + 0.28 * g);
         ROUGHNESS = 0.92;
         SPECULAR = 0.25;
-        n = normalize(n + vec3(detail(world.xz * 2.3, px * 2.3), 0.0, detail(world.zx * 2.3 + 5.0, px * 2.3))
-            * 0.10 * texture_strength);
         // Glowing contour lines of the iteration count,
         // spaced so that they stay about 10 to 20 pixels apart at any distance and zoom.
         float w = max(fwidth(nu), 1e-5);

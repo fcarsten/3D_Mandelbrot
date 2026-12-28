@@ -17,11 +17,17 @@ layout(push_constant, std430) uniform Params {
     float terraces;
     float period;
     float limit;      // PlaneDistanceLimit in cells
+    ivec2 origin;     // first texel of this job
+    ivec2 pad;
 } p;
 
 const float TAU = 6.28318530718;
 
-vec4 fetch(ivec2 t) { return imageLoad(field, clamp(t, ivec2(0), imageSize(field) - 1)); }
+// The texture wraps around, see Terrain.cs.
+vec4 fetch(ivec2 t) {
+    ivec2 size = imageSize(field);
+    return imageLoad(field, (t + size) % size);
+}
 
 float height(vec4 s) {
     if (s.r <= 0.0) return 0.0;
@@ -50,7 +56,7 @@ vec2 smoothed(ivec2 t) {
 }
 
 void main() {
-    ivec2 t = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 t = p.origin + ivec2(gl_GlobalInvocationID.xy);
     vec4 s = fetch(t);
     vec2 c = smoothed(t);
     float dx = smoothed(t + ivec2(1, 0)).x - smoothed(t - ivec2(1, 0)).x;

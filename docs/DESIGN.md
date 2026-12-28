@@ -1,7 +1,8 @@
 # 3D Mandelbrot Flyer: solution design and implementation plan
 
 Status: agreed design, 2026-12-28. **M0 complete**; measurements in
-[M0-RESULTS.md](M0-RESULTS.md). **M1 built**, awaiting the owner's verdict on the look.
+[M0-RESULTS.md](M0-RESULTS.md). **M1 complete**. **M2 built**, awaiting the
+owner's verdict on how it flies.
 
 ## 1. Verdict
 
@@ -97,8 +98,9 @@ The simple snap favours sharp tips. M2 should also offer spirals and minibrots a
 
 ### Changing focus and cruising
 
-- **Acquire:** hold a heading towards a feature and it becomes the focus. The focus then stays put
-  when you turn, so flying away zooms out.
+- **Acquire:** fly forward for a third of a second with no focus within about 25° of the view, and a
+  new one is chosen ahead. Otherwise the focus stays, so flying backwards zooms out.
+- **Direct zoom:** the shoulder buttons move towards or away from the focus without steering.
 - **Lock / release button:** lock keeps the current focus. Release gives *cruise*: constant scale,
   for exploring sideways.
 - **No jumps:** s changes only through movement, `d(ln s)/dt = (rate of change of distance) / distance`,
@@ -115,10 +117,10 @@ These rules are a starting point to tune by playing in M2.
 
 ### Implementation
 
-The world is drawn in units of s rounded to a power of two, and render coordinates are rescaled
-in one frame when s crosses a boundary. This is invisible to the player. Position is stored
-as an integer grid coordinate (`BigInteger`) plus a small `double` offset, so deep zoom needs no
-later rewrite. P is also a natural reference point for perturbation (section 5).
+Grid levels have cell sizes that are powers of two in the complex plane, so their data stays valid
+while zooming: the grids are only stretched, and a finer level is added when needed. Nothing is rescaled
+in a jump. The viewer stays at the render origin and the world moves. Position is a 256-bit fixed-point
+number (`BigComplex`). P is also a natural reference point for perturbation (section 5).
 
 ## 4. Level of detail
 
@@ -229,15 +231,17 @@ Project, git repository, Vulkan. One compute shader (32-bit and 64-bit) feeding 
 Free camera at fixed scale, live sliders for k, a, p, palette, fog and valley/ridge. Water, normals,
 band-limiting. Check slopes at 10 or more varied locations.
 *Exit:* you like the look at three or more very different depths.
-*Status:* built. Slopes at 13 places, from width 3 to 10^-25: median 0.25 to 1.2, 99th percentile 1.6 to 2.7.
-At 1280×720 on the reference PC every place holds the monitor's 144 Hz. While zooming continuously, 99%
-of frames take under 8.3 ms; single frames reach 38 ms, most likely when a longer reference orbit is
-computed. M2 should move that to a background thread.
+*Status:* done, look approved. Slopes at 13 places, from width 3 to 10^-25: median 0.25 to 1.2, 99th percentile 1.6 to 2.7.
+At 1280×720 on the reference PC every place holds the monitor's 144 Hz.
 
 **M2. Focus zoom and clipmap**
 Focus snapping, lock and cruise, deep position, power-of-two rescaling, nested levels, strip updates, morphing, frame budget.
 *Exit:* continuous dive from the full set to 10^12× at 1440p on the reference PC, 60 fps or better, no visible seams or
 rescale jumps. 144 fps is the stretch target.
+*Status:* built. Automated dive from the full set to 10^12× in a 2560×1440 window: 50 s, median frame 6.9 ms
+(the monitor's 144 Hz), 99% under 7.1 ms, worst 14.8 ms, finest detail never late. Still to be judged
+by flying: smoothness of motion, seams, and how the focus is chosen.
+*Not done:* minibrots as focus targets. The finder prefers boundary points with intricate surroundings.
 
 **M3. Drone (first playable version)**
 Flight model, collision, gamepad and keyboard, chase and cockpit cameras, HUD.

@@ -21,9 +21,9 @@ layout(set = 0, binding = 1, std430) restrict readonly buffer Orbit { vec2 orbit
 
 layout(push_constant, std430) uniform Params {
 #ifdef KERNEL_F64
-    dvec2 center;
+    dvec2 first;   // position of the first sample
 #else
-    vec2 center;    // absolute for f32, offset from the reference point for perturb
+    vec2 first;     // position of the first sample; for perturb relative to the reference point
     vec2 absolute;  // perturb only: approximate absolute position of the reference point
 #endif
     ivec2 origin;  // first texel of this job
@@ -44,7 +44,7 @@ vec2 mul(vec2 a, vec2 b) { return vec2(a.x * b.x - a.y * b.y, a.x * b.y + a.y * 
 
 void main() {
     ivec2 texel = p.origin + ivec2(gl_GlobalInvocationID.xy);
-    vec2 offset = (vec2(texel) - vec2(imageSize(result)) * 0.5) * p.cell;
+    vec2 offset = vec2(gl_GlobalInvocationID.xy) * p.cell;
     vec2 z = vec2(0.0);
     vec2 dz = vec2(0.0);  // derivative times cell size
     int n = 0;
@@ -52,7 +52,7 @@ void main() {
 
 #ifdef KERNEL_PERTURB
     // Skip the main cardioid and period-2 disc. The margin covers 32-bit rounding.
-    vec2 a = p.absolute + p.center + offset;
+    vec2 a = p.absolute + p.first + offset;
     float q = (a.x - 0.25) * (a.x - 0.25) + a.y * a.y;
     if (q * (q + a.x - 0.25) < 0.25 * a.y * a.y - 1e-5
         || (a.x + 1.0) * (a.x + 1.0) + a.y * a.y < 0.0625 - 1e-5) {
@@ -62,7 +62,7 @@ void main() {
 #endif
 
 #if defined(KERNEL_PERTURB)
-    vec2 dc = p.center + offset;
+    vec2 dc = p.first + offset;
     vec2 d = vec2(0.0);
     int m = 0;
     while (n < p.max_iterations) {
@@ -77,7 +77,7 @@ void main() {
         if (r2 < dot(d, d) || m == p.orbit_length - 1) { d = z; m = 0; }
     }
 #elif defined(KERNEL_F64)
-    dvec2 c = p.center + dvec2(offset);
+    dvec2 c = p.first + dvec2(offset);
     dvec2 zd = dvec2(0.0);
     while (n < p.max_iterations) {
         dz = 2.0 * mul(z, dz) + vec2(p.cell, 0.0);
@@ -88,7 +88,7 @@ void main() {
         if (dot(z, z) > BAILOUT * BAILOUT) { escaped = true; break; }
     }
 #else
-    vec2 c = p.center + offset;
+    vec2 c = p.first + offset;
     while (n < p.max_iterations) {
         dz = 2.0 * mul(z, dz) + vec2(p.cell, 0.0);
         if (dot(dz, dz) > HOPELESS) break;
