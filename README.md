@@ -1,7 +1,8 @@
 # 3D Mandelbrot Flyer
 
 Fly a drone through an endlessly detailed 3D Mandelbrot landscape. Early development: the
-terrain can be explored by flying towards things to zoom into them (M2); the drone comes next. See [docs/DESIGN.md](docs/DESIGN.md) for the design and plan.
+terrain can be explored by flying towards things to zoom into them (M2); the drone comes next. See [docs/DESIGN.md](docs/DESIGN.md) for the design and plan,
+and [docs/GAME-IDEAS.md](docs/GAME-IDEAS.md) for where the game might go.
 
 ![Dive from the full set](docs/m2-dive.png)
 ![Terrain and looks](docs/m1-looks.png)

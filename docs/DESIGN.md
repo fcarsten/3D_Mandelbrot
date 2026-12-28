@@ -260,7 +260,7 @@ Bookmarks, guided tour, extra looks, quality presets, minimap, wind and motor au
 Perturbation exists since M0. Remaining: extended exponents below 10^-30, CPU collision at depth.
 *Exit:* matches high-precision CPU reference samples; smooth dive past 10^25×.
 
-**Later, in either order**
+**Later, in either order** (game concepts: [GAME-IDEAS.md](GAME-IDEAS.md))
 - **Game:** ring races, "find this minibrot" navigation, scale-based enemies (they shrink to follow
   you), depth limits as fuel or pressure. Fixed coordinates make challenges shareable as a short code.
 - **VR:** Quest 3 connected to the PC by Link or Virtual Desktop. Godot has OpenXR built in. Needs 90 fps in stereo, cockpit reference and comfort options.
