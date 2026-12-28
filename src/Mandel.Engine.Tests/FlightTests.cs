@@ -150,6 +150,25 @@ public class FlightTests
         }
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public void SportCarvesThroughTurns(float turn)
+    {
+        var ground = new TestGround((_, _) => 0, Home);
+        var s = Fly(Start(), Input(1, style: Sport), ground, 5);
+        float speed = s.Velocity.Length();
+        for (int i = 0; i < 90; i++)
+        {
+            float heading = s.Heading + turn * FlightStyle.All[Sport].TurnSpeed * World.TickSeconds;
+            s = Fly(s, Input(1, style: Sport) with { Heading = heading }, ground, World.TickSeconds);
+        }
+        var flat = new Vector2(s.Velocity.X, s.Velocity.Z);
+        double slip = Math.Acos(Vector2.Dot(Vector2.Normalize(flat), s.Forward)) * 180 / Math.PI;
+        Assert.InRange(slip, 0, 20);
+        Assert.InRange(flat.Length() / speed, 0.9f, 1.01f);
+    }
+
     [Fact]
     public void ZoomStopsForAReason()
     {

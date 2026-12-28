@@ -28,7 +28,11 @@ public static class Flight
         s.Tilt = Vector2.Lerp(s.Tilt, stick, Follow(style.TiltRate));
         float speed = style.Speed * (1 + s.Chosen / 30) * ((input.Buttons & Buttons.Boost) != 0 ? 2.5f : 1);
         var level = (s.Right * s.Tilt.X + s.Forward * s.Tilt.Y) * speed;
-        var flat = Vector2.Lerp(new Vector2(s.Velocity.X, s.Velocity.Z), level, Follow(style.Drag));
+        // Grip turns the path along with the nose, without losing speed. A flick of the mouse cannot turn it faster
+        // than the stick could.
+        float carve = Math.Clamp(turned, -style.TurnSpeed, style.TurnSpeed) * style.Grip * dt;
+        var path = Vector2.Transform(new Vector2(s.Velocity.X, s.Velocity.Z), Matrix3x2.CreateRotation(-carve));
+        var flat = Vector2.Lerp(path, level, Follow(style.Drag));
         s.Velocity = new Vector3(flat.X, s.Velocity.Y + (input.Climb * 0.7f * speed - s.Velocity.Y) * Follow(5), flat.Y);
 
         // Leans into turns, more with speed. Flying backwards, the same turn needs the opposite lean.
