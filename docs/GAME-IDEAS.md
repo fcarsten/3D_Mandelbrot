@@ -61,6 +61,8 @@ later be guarded.
 - Land looks similar at many depths. Layers need their own palette, light, water level and enemies to
   feel different.
 
+The current proposal for the next step is in [DESCENT-NEXT.md](DESCENT-NEXT.md).
+
 ### Open questions
 
 1. Does the player fly a drone, control a character on the ground, or both?

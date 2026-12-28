@@ -1,7 +1,7 @@
 # 3D Mandelbrot Flyer: design
 
 How the program works and why. Setup and commands are in the [README](../README.md), GPU speeds in
-[MEASUREMENTS](MEASUREMENTS.md), game concepts in [GAME-IDEAS](GAME-IDEAS.md).
+[MEASUREMENTS](MEASUREMENTS.md), game concepts in [GAME-IDEAS](GAME-IDEAS.md), open work in [TODO](TODO.md).
 
 ## 1. Decisions
 

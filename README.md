@@ -3,6 +3,7 @@
 Fly a drone through an endlessly detailed 3D Mandelbrot landscape. Early development: the
 drone flies with calm or sport handling, chase or cockpit camera, and practically endless zoom . See [docs/DESIGN.md](docs/DESIGN.md) for the design and plan,
 and [docs/GAME-IDEAS.md](docs/GAME-IDEAS.md) for where the game might go.
+Open work and parked ideas are in [docs/TODO.md](docs/TODO.md).
 
 ![Drone](docs/m3-drone.png)
 ![Dive from the full set](docs/m2-dive.png)
