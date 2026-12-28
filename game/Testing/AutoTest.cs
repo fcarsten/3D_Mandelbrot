@@ -1,23 +1,26 @@
 using Godot;
 using Mandel.Core;
+using Mandel.Engine;
+using Mandel.Games;
+using MandelbrotFlyer.Engine;
 
-namespace MandelbrotFlyer;
+namespace MandelbrotFlyer.Testing;
 
 /// <summary>
 /// Unattended runs: "shot=&lt;folder&gt;" captures every place and look, "dive=&lt;folder&gt;" flies from the full
 /// set to 10^12x, "mist=&lt;folder&gt;"
 /// captures mist settings, "smooth" looks for sudden changes of the picture while zooming, "steps=&lt;folder&gt;" captures one place at three zoom steps, "low=&lt;folder&gt;" does a shorter one
 /// from the seahorse valley, "deep=&lt;folder&gt;" one to the zoom limit, "sync=&lt;seed&gt;" compares drawn and collision heights after
-/// random actions. An exception fails the run.
+/// random actions, "trip=&lt;folder&gt;" and "sporttrip=&lt;folder&gt;" fly to a spiral and back using only the
+/// controls and the display, "players=&lt;folder&gt;" captures drones of other players at other scales. An exception fails the run.
 /// </summary>
 public abstract class AutoTest(Main main)
 {
     protected Main Main { get; } = main;
 
-    /// <summary>Position of the zoom button, -1 to 1.</summary>
-    public double Zoom { get; protected set; }
+    /// <summary>Replaces the pilot.</summary>
+    public virtual PilotInput NextInput() => new(0, 0, 0, 0, Main.Pilot.Heading, Main.Pilot.Pitch);
 
-    public virtual void BeforeFrame(double delta) { }
     public abstract void AfterFrame(double delta);
 
     public static AutoTest? Create(Main main, string[] args)
@@ -30,11 +33,30 @@ public abstract class AutoTest(Main main)
             if (a == "smooth") return new Smooth(main);
             if (a.StartsWith("steps=")) return new Steps(main, a[6..]);
             if (a.StartsWith("low=")) return new Dive(main, a[4..], 1, 1e-8);
-            if (a.StartsWith("deep=")) return new Dive(main, a[5..], 9, ZoomFlight.MinWidth * 1.01);
+            if (a.StartsWith("deep=")) return new Dive(main, a[5..], 9, Viewpoint.MinWidth * 1.01);
+            if (a.StartsWith("trip=")) return new Trip(main, a[5..], 0);
+            if (a.StartsWith("sporttrip=")) return new Trip(main, a[10..], 1);
+            if (a.StartsWith("players=")) return new Players(main, a[8..]);
             if (a.StartsWith("sync=")) return new Sync(main, int.Parse(a[5..]));
         }
         return null;
     }
+
+    /// <summary>Jumps to a place and hides everything but the land.</summary>
+    protected void GoTo(int place)
+    {
+        Main.World.Place(Main.Me, StartPoint.Facing(Places.All[place], Main.World.Rules));
+        Main.Pilot.Cockpit = true;
+    }
+
+    /// <summary>Moves or zooms at once, without the pilot.</summary>
+    protected void Shift(Func<Viewpoint, Viewpoint> change)
+    {
+        // Only the view: heights must go on blending from tick to tick.
+        Main.Me.State.View = Main.Me.Previous.View = change(Main.Me.State.View);
+    }
+
+    protected Viewpoint View => Main.Shown.View;
 
     protected void Quit(bool ok) => Main.GetTree().Quit(ok ? 0 : 1);
 
@@ -51,7 +73,7 @@ public abstract class AutoTest(Main main)
         float water = Main.Tuning.Ridge ? float.MinValue : (float)Main.Tuning.Water.Value;
         var (worst, invalid, outside) = Main.Terrain.CheckHeights(Random, water);
         bool ok = worst < 0.15f && invalid == 0 && !outside;
-        GD.Print($"{(ok ? "ok  " : "FAIL")} {name}: width {Main.Flight.Width:0.0e+0}, height mismatch {worst:0.000}, "
+        GD.Print($"{(ok ? "ok  " : "FAIL")} {name}: width {View.Width:0.0e+0}, height mismatch {worst:0.000}, "
             + $"invalid {invalid}{(outside ? ", outside drawing bounds" : "")}");
         return ok;
     }
@@ -72,7 +94,7 @@ public abstract class AutoTest(Main main)
                 if (++_settled > 15) _times.Add(delta * 1000);
                 if (_settled < 45) return;
                 string name = _index < places ? $"place{_index:00}" : $"look{_index - places}";
-                GD.Print($"{name} {Places.All[Main.PlaceIndex].Name}, {Look.All[Main.Tuning.Look].Name}: {Summary(_times)}");
+                GD.Print($"{name} {Places.All[Math.Min(_index, places) % places].Name}, {Look.All[Main.Tuning.Look].Name}: {Summary(_times)}");
                 Save($"{folder}/{name}.png");
             }
             Main.ShowOverlay(false);
@@ -87,7 +109,7 @@ public abstract class AutoTest(Main main)
             Main.Tuning.Look = Math.Max(0, _index - places);
             Main.Tuning.Ridge = _index == places; // the first look also serves as the ridge check
             Main.ApplyTuning();
-            Main.GoTo(_index < places ? _index : 1);
+            GoTo(_index < places ? _index : 1);
         }
     }
 
@@ -121,7 +143,7 @@ public abstract class AutoTest(Main main)
             var (amount, height, look) = Settings[_index % Settings.Length];
             (Main.Tuning.Mist.Value, Main.Tuning.MistHeight.Value, Main.Tuning.Look) = (amount, height, look);
             Main.ApplyTuning();
-            if (_index % Settings.Length == 0) Main.GoTo(Spots[_index / Settings.Length]);
+            if (_index % Settings.Length == 0) GoTo(Spots[_index / Settings.Length]);
         }
     }
 
@@ -151,11 +173,11 @@ public abstract class AutoTest(Main main)
             image.Convert(Image.Format.L8);
             image.Resize(320, 180, Image.Interpolation.Bilinear);
             var now = image.GetData();
-            if (_last != null) _changes.Add((now.Zip(_last, (a, b) => Math.Abs(a - b)).Average(), Main.Flight.Width));
+            if (_last != null) _changes.Add((now.Zip(_last, (a, b) => Math.Abs(a - b)).Average(), View.Width));
             _last = now;
             if (_step++ < 2 * Frames)
             {
-                Main.Flight.Zoom(Math.Pow(4, (_step <= Frames ? -1.0 : 1.0) / Frames));
+                Shift(v => v.Zoom(Math.Pow(4, (_step <= Frames ? -1.0 : 1.0) / Frames)));
                 return;
             }
             double worst = 0, at = 0;
@@ -181,7 +203,7 @@ public abstract class AutoTest(Main main)
             Main.ShowOverlay(false);
             Main.Tuning.Mist.Value = new[] { 0, 0.3, 0.7 }[_run];
             Main.ApplyTuning();
-            Main.GoTo(4);
+            GoTo(4);
             (_step, _settled, _last) = (0, 0, null);
             _changes.Clear();
         }
@@ -208,8 +230,8 @@ public abstract class AutoTest(Main main)
             }
             Main.Tuning.Flatten.Value = _index < 3 ? 0 : Main.Tuning.Flatten.Default;
             Main.ApplyTuning();
-            if (_index % 3 == 0) Main.GoTo(4);
-            else Main.Flight.Zoom(1 / 1.6);
+            if (_index % 3 == 0) GoTo(4);
+            else Shift(v => v.Zoom(1 / 1.6));
         }
     }
 
@@ -221,14 +243,15 @@ public abstract class AutoTest(Main main)
         private readonly List<float> _clearance = [];
         private int _skip, _frames, _incomplete, _failures, _wait = 100;
 
-        public override void BeforeFrame(double delta)
+        public override PilotInput NextInput()
         {
-            if (_wait > 0) return;
+            if (_wait > 0) return base.NextInput();
             // Fly to the target like a pilot, and zoom while it is close.
-            var o = Main.Flight.OffsetTo(_target) / Main.Camera.Heading;
-            float ahead = (float)o.Real, right = (float)o.Imaginary;
-            Main.Camera.Autopilot = new Vector2(right, ahead) / Math.Max(12, MathF.Sqrt(ahead * ahead + right * right)) * 1.6f;
-            Zoom = o.Magnitude < 12 ? 1 : 0;
+            var o = Main.Me.State.View.OffsetTo(_target);
+            float forward = (float)Math.Min(1, o.Magnitude / 8);
+            float heading = o.Magnitude > 2 ? Mathf.Atan2(-(float)o.Real, -(float)o.Imaginary) : Main.Pilot.Heading;
+            Main.Pilot.Face(heading, Main.Pilot.Pitch);
+            return new PilotInput(forward, 0, 0, o.Magnitude < 12 ? 1 : 0, heading, Main.Pilot.Pitch);
         }
 
         public override void AfterFrame(double delta)
@@ -237,32 +260,152 @@ public abstract class AutoTest(Main main)
             {
                 if (--_wait == 60)
                 {
-                    Main.GoTo(start);
-                    _next = Main.Flight.Width / 3;
+                    GoTo(start);
+                    _next = View.Width / 3;
                 }
                 return;
             }
             _elapsed += delta;
-            _clearance.Add(Main.Camera.Position.Y - Main.Surface(0, 0));
+            _clearance.Add(Main.Shown.Y - Main.Surface(0, 0));
             if (_skip > 0) _skip--; // the frame after a capture includes the capture itself
             else _times.Add(delta * 1000);
             _frames++;
             if (Main.Terrain.Missing > 0) _incomplete++;
-            if (Main.Flight.Width < _next)
+            if (View.Width < _next)
             {
                 _next /= 1000;
                 _skip = 2;
-                Save($"{folder}/dive{-Math.Log10(Main.Flight.Width):00}.png");
+                Save($"{folder}/dive{-Math.Log10(View.Width):00}.png");
                 if (!Check("in flight")) _failures++;
             }
-            if (Main.Flight.Width > goal && _elapsed < 90) return;
-            GD.Print($"dive to width {Main.Flight.Width:0.0e+0} in {_elapsed:0} s: {Summary(_times)}, "
+            if (View.Width > goal && _elapsed < 90) return;
+            GD.Print($"dive to width {View.Width:0.0e+0} in {_elapsed:0} s: {Summary(_times)}, "
                 + $"finest detail late in {100.0 * _incomplete / _frames:0.0}% of frames");
             float first = _clearance[0];
             _clearance.Sort();
             float At(double p) => _clearance[(int)(p * (_clearance.Count - 1))];
             GD.Print($"height above ground: start {first:0.0}, 5% {At(.05):0.0}, median {At(.5):0.0}, 95% {At(.95):0.0}");
-            Quit(_failures == 0 && Main.Flight.Width <= goal);
+            Quit(_failures == 0 && View.Width <= goal);
+        }
+    }
+
+    /// <summary>
+    /// Exit test of M3: from the whole set to a chosen spiral and back out, only with what a player has.
+    /// </summary>
+    private sealed class Trip(Main main, string folder, byte style) : AutoTest(main)
+    {
+        private const int Spiral = 7;
+        private readonly List<double> _times = [];
+        private int _presses = Spiral - 1, _wait = 100, _legs, _photos, _skip;
+        private double _elapsed, _legTime, _nextPhoto = 1;
+        private float _lowest = float.MaxValue, _jolt, _lastY = float.NaN;
+
+        private Guidance Guide => ((Explore)Main.World.Game).Guide(Main.Me)!.Value;
+
+        public override PilotInput NextInput()
+        {
+            var hover = base.NextInput() with { Style = style };
+            if (_wait > 0) return hover;
+            if (_presses != 0)
+            {
+                bool next = _presses > 0;
+                _presses -= Math.Sign(_presses);
+                return hover with { Buttons = next ? Buttons.Next : Buttons.Previous };
+            }
+            var s = Main.Me.State;
+            var g = Guide;
+            float distance = (float)g.Offset.Magnitude;
+            float wanted = distance > 3 ? Mathf.Atan2(-(float)g.Offset.Real, -(float)g.Offset.Imaginary) : s.Heading;
+            float turn = Mathf.AngleDifference(s.Heading, wanted);
+            float heading = s.Heading + Math.Clamp(turn, -1, 1) * FlightStyle.All[style].TurnSpeed * World.TickSeconds;
+            Main.Pilot.Face(heading, -0.25f);
+            // Slow down for the turn and near the target, or a fast drone circles around it.
+            float forward = g.Advice == Advice.ZoomOut ? 0 : Math.Min(1, distance / 30) * Math.Max(0, 1 - Math.Abs(turn));
+            // In sport nothing keeps the drone off the hills, so look ahead like a pilot.
+            float climb = style == 0 && s.Chosen > 6 ? -1 : 0; // low enough that hills are in the way
+            if (style == 1 && Main.Terrain.HasGround)
+            {
+                float above = float.MaxValue;
+                for (int i = 0; i <= 8; i++)
+                {
+                    var at = s.Forward * i * 4;
+                    above = Math.Min(above, s.Y - Main.Surface(at.X, at.Y));
+                }
+                climb = above < 4 ? 1 : above > 14 ? -0.6f : 0;
+            }
+            float zoom = g.Advice == Advice.ZoomIn ? 1 : g.Advice == Advice.ZoomOut ? -1 : 0;
+            return new PilotInput(forward, 0, climb, zoom, heading, -0.25f, style);
+        }
+
+        public override void AfterFrame(double delta)
+        {
+            if (_wait > 0)
+            {
+                _wait--;
+                return;
+            }
+            if (_skip > 0) _skip--;
+            else _times.Add(delta * 1000);
+            (_elapsed, _legTime) = (_elapsed + delta, _legTime + delta);
+            float above = Main.Shown.Y - Main.Surface(0, 0);
+            _lowest = Math.Min(_lowest, above);
+            float cameraAbove = Main.Camera.Position.Y - Main.Surface(Main.Camera.Position.X, Main.Camera.Position.Z);
+            if (cameraAbove < 0.1f) _lowest = Math.Min(_lowest, cameraAbove);
+            if (!float.IsNaN(_lastY)) _jolt = Math.Max(_jolt, Math.Abs(Main.Shown.Y - _lastY) / (float)Math.Max(delta, 0.004));
+            _lastY = Main.Shown.Y;
+            if (_legTime > _nextPhoto)
+            {
+                _nextPhoto = _legTime + 4;
+                _skip = 2;
+                Main.Pilot.Cockpit = _photos % 3 == 2; // both cameras get used
+                Save($"{folder}/trip{style}_{_photos++:00}.png");
+            }
+            bool there = _presses == 0 && Guide.Advice == Advice.Arrived && _legTime > 0.5;
+            if (!there && _legTime < 70) return;
+            GD.Print($"{(there ? "ok  " : "FAIL")} {(_legs == 0 ? "to" : "back to")} {Guide.Place.Name} in {_legTime:0} s, width {View.Width:0.0e+0}");
+            if (!there || ++_legs == 2)
+            {
+                bool clear = _lowest > 0;
+                GD.Print($"{(clear ? "ok  " : "FAIL")} {FlightStyle.All[style].Name}: lowest height {_lowest:0.00}, fastest height change {_jolt:0} m/s; {Summary(_times)}");
+                Quit(there && clear);
+                return;
+            }
+            (_presses, _legTime, _nextPhoto) = (-Spiral, 0, 1);
+        }
+    }
+
+    /// <summary>
+    /// Two drones flown elsewhere: one beside this one, one far away at 8 times the scale. Their positions in
+    /// the scene are checked, and a picture is taken.
+    /// </summary>
+    private sealed class Players(Main main, string folder) : AutoTest(main)
+    {
+        private int _settled;
+
+        public override void AfterFrame(double delta)
+        {
+            if (_settled++ == 0)
+            {
+                GoTo(4);
+                Main.Pilot.Cockpit = false;
+                var me = Main.Me.State;
+                Viewpoint At(float forward, float right)
+                {
+                    var o = me.Forward * forward + me.Right * right;
+                    return me.View.Move(o.X, o.Y);
+                }
+                Main.World.Place(Main.World.Add(2, "Same scale", null), new StartPoint(At(2, 3), 10, me.Heading + 1, 0));
+                var giant = At(60, -20);
+                Main.World.Place(Main.World.Add(3, "Giant", null), new StartPoint(giant with { Width = giant.Width * 8 }, 2.5f, me.Heading + 1, 0));
+                return;
+            }
+            if (Main.Terrain.Busy || _settled < 60) return;
+            var drones = Main.GetChildren().OfType<DroneModel>().OrderBy(d => d.Scale.X).ToArray();
+            bool ok = drones.Length == 3 && Math.Abs(drones[2].Scale.X - 8) < 0.01f && Math.Abs(drones[2].Position.Y - 20) < 0.01f
+                && Math.Abs(new Vector2(drones[2].Position.X, drones[2].Position.Z).Length() - MathF.Sqrt(4000)) < 0.1f;
+            GD.Print($"{(ok ? "ok  " : "FAIL")} {string.Join(", ", drones.Select(d => $"{d.Position} x{d.Scale.X:0.0}"))}");
+            Save($"{folder}/players.png");
+            Quit(ok);
         }
     }
 
@@ -294,15 +437,15 @@ public abstract class AutoTest(Main main)
             }
             switch (Random.Next(6))
             {
-                case 0: Main.GoTo(Random.Next(Places.All.Count)); break;
-                case 1: Main.Flight.Move(Random.Next(-60, 60), Random.Next(-60, 60)); break;
+                case 0: GoTo(Random.Next(Places.All.Count)); break;
+                case 1: Shift(v => v.Move(Random.Next(-60, 60), Random.Next(-60, 60))); break;
                 case 2:
                     Main.Tuning.Steepness.Value = 0.3 + Random.NextDouble();
                     Main.Tuning.Period.Value = Random.Next(1, 12);
                     Main.ApplyTuning();
                     break;
                 case 3: Main.Tuning.Ridge = !Main.Tuning.Ridge; Main.ApplyTuning(); break;
-                default: Main.Flight.Zoom(Math.Pow(10, Random.NextDouble() * 2 - 1.5)); break;
+                default: Shift(v => v.Zoom(Math.Pow(10, Random.NextDouble() * 2 - 1.5))); break;
             }
         }
     }

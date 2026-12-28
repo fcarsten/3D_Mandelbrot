@@ -1,0 +1,46 @@
+using Godot;
+using Mandel.Engine;
+
+namespace MandelbrotFlyer.Engine;
+
+/// <summary>Camera behind the drone, or in its cockpit. The drone is always at x = z = 0.</summary>
+public partial class DroneCamera : Camera3D
+{
+    private const float Distance = 5.5f, Above = 1.1f, Clearance = 0.5f;
+    private Vector2 _roll;    // smoothed tilt
+    private float _lag;       // the camera falls behind a little when the drone speeds up
+    private float _raise;     // extra height above land behind the drone
+
+    /// <param name="heading">Direction of the view; newer than the one in the state.</param>
+    /// <param name="surface">Drawn surface height at a position.</param>
+    public void Follow(in DroneState s, float heading, float pitch, bool cockpit, Func<float, float, float> surface, double delta)
+    {
+        float dt = (float)Math.Min(delta, 0.05);
+        var style = FlightStyle.All[s.Style];
+        _roll = _roll.Lerp(new Vector2(s.Tilt.X, s.Tilt.Y), 1 - MathF.Exp(-8 * dt));
+        float along = new Vector3(s.Velocity.X, 0, s.Velocity.Z).Dot(Vector3.Forward.Rotated(Vector3.Up, heading));
+        _lag = Mathf.Lerp(_lag, Math.Clamp(along / style.Speed, -1, 2), 1 - MathF.Exp(-4 * dt));
+        var drone = new Vector3(0, s.Y, 0);
+
+        // In the cockpit the horizon tilts, but less than the drone, which would be tiring.
+        float roll = -_roll.X * style.MaxTilt * (cockpit ? 0.5f : 0.15f);
+        var look = Basis.FromEuler(new Vector3(pitch - (cockpit ? _roll.Y * style.MaxTilt * 0.15f : 0), heading, roll));
+        Vector3 at;
+        if (cockpit)
+        {
+            at = drone + look * new Vector3(0, 0.05f, -0.4f);
+            _raise = 0;
+        }
+        else
+        {
+            at = drone + look * new Vector3(0, Above, Distance + _lag * 0.8f);
+            float missing = Math.Max(0, surface(at.X, at.Z) + Clearance - at.Y);
+            _raise = missing > _raise ? missing : Mathf.Lerp(_raise, missing, 1 - MathF.Exp(-3 * dt));
+            at.Y += _raise;
+            // Raised by land behind the drone, look down so that the drone stays in the picture.
+            look = Basis.FromEuler(new Vector3(pitch - MathF.Atan(_raise / Distance), heading, roll));
+        }
+        at.Y = Math.Max(at.Y, surface(at.X, at.Z) + 0.2f);
+        Transform = new Transform3D(look, at);
+    }
+}

@@ -1,7 +1,8 @@
 using Godot;
 using Mandel.Core;
+using Mandel.Engine;
 
-namespace MandelbrotFlyer;
+namespace MandelbrotFlyer.Engine;
 
 /// <summary>Values behind the sliders, stored in user://tuning.cfg.</summary>
 public sealed class Tuning
@@ -31,7 +32,8 @@ public sealed class Tuning
 
     public Slider[] Sliders => [Steepness, Flatten, Terraces, Period, Water, Mist, MistHeight, Snow, Colors, Haze, SunHeight, SunDirection];
 
-    public TerrainShape Shape => new(Steepness.Value, Terraces.Value, Period.Value, Ridge);
+    /// <summary>The part that affects where things can fly.</summary>
+    public Rules Rules => new(new TerrainShape(Steepness.Value, Terraces.Value, Period.Value, Ridge), (float)Water.Value, (float)Flatten.Value);
 
     public void Reset()
     {
@@ -45,7 +47,7 @@ public sealed class Tuning
         if (f.Load(File) != Error.Ok) return;
         foreach (var s in Sliders) s.Value = Math.Clamp(f.GetValue("terrain", s.Name, s.Default).AsDouble(), s.Min, s.Max);
         Ridge = f.GetValue("terrain", "Ridge", false).AsBool();
-        Look = Math.Clamp(f.GetValue("terrain", "Look", 0).AsInt32(), 0, MandelbrotFlyer.Look.All.Length - 1);
+        Look = Math.Clamp(f.GetValue("terrain", "Look", 0).AsInt32(), 0, Engine.Look.All.Length - 1);
     }
 
     public Error Save()

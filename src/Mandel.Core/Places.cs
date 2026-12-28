@@ -5,7 +5,7 @@ public sealed record Place(string Name, BigComplex Center, double Width);
 /// <summary>Hand-picked views, from the full set to far beyond double precision.</summary>
 public static class Places
 {
-    private const int Bits = 256;
+    public const int Bits = 256; // precision of every position in the program
 
     public static IReadOnlyList<Place> All { get; } = Build();
 

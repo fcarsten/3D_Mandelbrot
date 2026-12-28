@@ -1,6 +1,6 @@
 using Godot;
 
-namespace MandelbrotFlyer;
+namespace MandelbrotFlyer.Engine;
 
 /// <summary>Colours and light. Adding a look means adding an entry to <see cref="All"/>.</summary>
 public sealed record Look(string Name)

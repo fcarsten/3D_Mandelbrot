@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 using Godot;
 using Mandel.Core;
 
-namespace MandelbrotFlyer;
+namespace MandelbrotFlyer.Engine;
 
 /// <summary>Runs shaders/shape.glsl: fractal samples to height, normal and colour input.</summary>
 public sealed class ShapeCompute

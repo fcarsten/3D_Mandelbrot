@@ -2,7 +2,7 @@ using System.Numerics;
 using System.Runtime.InteropServices;
 using Godot;
 
-namespace MandelbrotFlyer;
+namespace MandelbrotFlyer.Engine;
 
 public enum Kernel { F32, F64, Perturb }
 

@@ -1,22 +1,23 @@
 using System.Numerics;
 using Godot;
 using Mandel.Core;
+using Mandel.Engine;
 
-namespace MandelbrotFlyer;
+namespace MandelbrotFlyer.Engine;
 
 /// <summary>
 /// Nested square grids that follow the viewer, who is always at x = z = 0. Level k has cells of 2^k in the
 /// complex plane. Its data stays valid while the scale changes: zooming only stretches the grids, adds a
 /// finer level or drops one. Textures wrap around, so moving computes just the newly exposed strips.
 /// </summary>
-public partial class Terrain : Node3D
+public partial class Terrain : Node3D, IGround
 {
     public const int Levels = 9;
     private const int Cells = 512, Half = Cells / 2;
     private const int Size = Cells + 16;        // texture size; the margin serves normals and movement
     private const int Snap = 8;                 // grids move in steps of the compute group size
     private const int Chunk = 64;
-    private const float FinestCell = (float)ZoomFlight.ViewUnits / Cells; // render units, at normal height
+    private const float FinestCell = (float)Viewpoint.ViewUnits / Cells; // render units, at normal height
     private const double FadeSeconds = 0.35;
 
     // Worst-case iterations per frame. The upper limit keeps a frame far below the ~2 s after which
@@ -48,27 +49,29 @@ public partial class Terrain : Node3D
     private FractalCompute? _fractal;
     private ShapeCompute? _shaper;
     private volatile bool _ready;
+    private ReferenceTracker? _tracker;
     private Reference? _reference;
-    private BigComplex _position;
-    private double _unit = 1, _budget = 2e9;
+    private Viewpoint _view = new(BigComplex.Zero(Places.Bits), 1);
+    private double _budget = 2e9;
     private int _finest = int.MinValue;
     private bool _reshape;
-    private TerrainShape _shape = TerrainShape.Default;
+    private Rules _rules = Rules.Default;
 
-    public TerrainShape Shape
+    /// <summary>Settings of the world that affect heights.</summary>
+    public Rules Rules
     {
-        get => _shape;
-        set { _reshape |= _shape != value; _shape = value; }
+        get => _rules;
+        set
+        {
+            _reshape |= _rules.Shape != value.Shape;
+            _rules = value;
+            SetParameter("water_level", value.Water);
+            SetParameter("flatten", value.Flatten);
+            SetParameter("ridge", value.Shape.Ridge);
+        }
     }
 
-    /// <summary>
-    /// How strongly tall hills are drawn lower. Endless zoom makes every hill grow from nothing; with this,
-    /// the growth slows down with size. Applied when drawing, twin of the code in terrain.gdshader.
-    /// </summary>
-    public float Flatten { get; set; }
-
-    public float Flattened(float h) =>
-        Flatten <= 0 ? h : Math.Sign(h) * MathF.Log(1 + Math.Abs(h) * Flatten / 12) * 12 / Flatten;
+    private double Unit => _view.Unit;
 
     /// <summary>True while any grid level is missing or still blending in.</summary>
     public bool Busy { get; private set; } = true;
@@ -149,19 +152,27 @@ public partial class Terrain : Node3D
         }));
     }
 
+    /// <summary>Call after a jump to another place.</summary>
+    public void Reset(Viewpoint view)
+    {
+        if (_tracker == null) _tracker = new ReferenceTracker(view);
+        else _tracker.Reset(view);
+    }
+
     /// <summary>Updates all grids for this frame.</summary>
     /// <param name="clearance">Height above ground; skimming low adds finer grids.</param>
-    public void Follow(ZoomFlight flight, float clearance, double delta)
+    public void Follow(Viewpoint view, float clearance, double delta)
     {
-        if (!_ready) return;
-        (_position, _unit) = (flight.Position, flight.Unit);
-        if (!ReferenceEquals(_reference, flight.Reference))
+        if (!_ready || _tracker == null) return;
+        _view = view;
+        _tracker.Update(view);
+        if (!ReferenceEquals(_reference, _tracker.Reference))
         {
-            var orbit = (_reference = flight.Reference).Orbit;
+            var orbit = (_reference = _tracker.Reference).Orbit;
             RenderingServer.CallOnRenderThread(Callable.From(() => _fractal!.SetOrbit(orbit)));
         }
         double detail = Math.Clamp(Math.Log2(7 / Math.Max(clearance, 0.1)), 0, 2);
-        double wanted = Math.Log2(FinestCell * _unit) - detail;
+        double wanted = Math.Log2(FinestCell * Unit) - detail;
         // The margin stops a level from being added and dropped in turn.
         if (Math.Ceiling(wanted) < _finest || Math.Ceiling(wanted - 0.2) > _finest) _finest = (int)Math.Ceiling(wanted);
 
@@ -186,8 +197,8 @@ public partial class Terrain : Node3D
         {
             var s = Slot(k);
             if (s.K != k) (s.K, s.Valid, s.Row, s.Fade) = (k, false, 0, 0);
-            var x = SnapCenter(_position.Re, k);
-            var y = SnapCenter(_position.Im, k);
+            var x = SnapCenter(_view.Point.Re, k);
+            var y = SnapCenter(_view.Point.Im, k);
             if (s.Valid)
             {
                 var (dx, dy) = (x - s.X, y - s.Y);
@@ -273,7 +284,7 @@ public partial class Terrain : Node3D
 
     private void ShapeRegion(Level s, int x, int y, int w, int h)
     {
-        var (field, shape, tint, settings, cell) = (s.Field, s.Shape, s.Tint, _shape, s.PlaneCell);
+        var (field, shape, tint, settings, cell) = (s.Field, s.Shape, s.Tint, _rules.Shape, s.PlaneCell);
         foreach (var p in Pieces(s, x, y, w, h))
             RenderingServer.CallOnRenderThread(Callable.From(() =>
                 _shaper!.Dispatch(field, shape, tint, p.Texel, p.Count, settings, cell)));
@@ -304,8 +315,8 @@ public partial class Terrain : Node3D
             // The finest grid blends out before it is dropped again.
             double size = k == _finest ? Math.Clamp((k - wanted) / 0.3, 0, 1) : 1;
             s.Blend = (float)(Mathf.SmoothStep(0, 1, s.Fade) * size);
-            s.Cell = (float)(s.PlaneCell / _unit);
-            var center = Lattice.OffsetFrom(s.X, s.Y, k, _position) / _unit;
+            s.Cell = (float)(s.PlaneCell / Unit);
+            var center = Lattice.OffsetFrom(s.X, s.Y, k, _view.Point) / Unit;
             (s.PosX, s.PosZ) = ((float)center.Real, (float)center.Imaginary);
             s.Root.Position = new Godot.Vector3(s.PosX, 0, s.PosZ);
             s.Root.Scale = new Godot.Vector3(s.Cell, 1, s.Cell);
@@ -349,7 +360,7 @@ public partial class Terrain : Node3D
     private void UpdateBounds(Level s)
     {
         (s.BoundsDue, s.BoundsCell) = (false, s.Cell);
-        float reach = Math.Abs(GridHeight(s, 0, 0)) + 6 * (float)_shape.Steepness * Cells * s.Cell;
+        float reach = Math.Abs(GridHeight(s, 0, 0)) + 6 * (float)_rules.Shape.Steepness * Cells * s.Cell;
         if (reach < s.Reach && reach > s.Reach / 2) return; // avoid needless updates
         s.Reach = reach * 1.2f;
         var bounds = new Aabb(-Chunk / 2f, -s.Reach, -Chunk / 2f, Chunk, 2 * s.Reach, Chunk);
@@ -361,7 +372,7 @@ public partial class Terrain : Node3D
     {
         const int octaves = 7, wrap = 1024;
         const float smallest = 0.15f;
-        double exact = Math.Log2(smallest * _unit);
+        double exact = Math.Log2(smallest * Unit);
         int first = (int)Math.Floor(exact);
         var bases = new Godot.Vector2[octaves];
         var sizes = new float[octaves];
@@ -371,8 +382,8 @@ public partial class Terrain : Node3D
             double x = first + i - exact; // octaves above the smallest size, from -1 to octaves - 1
             sizes[i] = smallest * MathF.Pow(2, (float)x);
             weights[i] = Mathf.SmoothStep(-1, 0, (float)x) * (1 - Mathf.SmoothStep(octaves - 2, octaves - 1, (float)x)) * 0.2f;
-            bases[i] = new Godot.Vector2((float)Lattice.Modulo(_position.Re, Bits, first + i, wrap),
-                (float)Lattice.Modulo(_position.Im, Bits, first + i, wrap));
+            bases[i] = new Godot.Vector2((float)Lattice.Modulo(_view.Point.Re, Bits, first + i, wrap),
+                (float)Lattice.Modulo(_view.Point.Im, Bits, first + i, wrap));
         }
         SetParameter("noise_base", bases);
         SetParameter("noise_size", sizes);
@@ -384,7 +395,39 @@ public partial class Terrain : Node3D
     /// Ground height at a render position, evaluated on the CPU. Follows the drawn surface: same grid
     /// level, same grid vertices and same blending as terrain.gdshader.
     /// </summary>
-    public float GroundHeight(float x, float z) => Flattened(BlendedHeight(x, z));
+    public float GroundHeight(float x, float z) => _rules.Flattened(BlendedHeight(x, z));
+
+    // Heights for the simulation. Its ticks fall between the frames, so its position and scale differ a
+    // little from those of the grids.
+
+    public bool Covers(Viewpoint view) => HasGround && view.OffsetTo(_view.Point).Magnitude < 5000 && view.Unit / Unit is > 0.25 and < 4;
+
+    public float Height(Viewpoint view, float x, float z)
+    {
+        var (gx, gz, scale) = ToGrids(view, x, z);
+        return _rules.Flattened(BlendedHeight(gx, gz) / scale);
+    }
+
+    /// <summary>The height on a coarse grid, about 3 units per cell.</summary>
+    public float Land(Viewpoint view, float x, float z)
+    {
+        var (gx, gz, scale) = ToGrids(view, x, z);
+        for (int k = _finest; k < _finest + Levels; k++)
+        {
+            var s = Slot(k);
+            if (s.K == k && s.Shown && s.Cell >= 2) return _rules.Flattened(GridHeight(s, (gx - s.PosX) / s.Cell, (gz - s.PosZ) / s.Cell) / scale);
+        }
+        return 0;
+    }
+
+    public bool CoastInReach(Viewpoint view) => _tracker!.CoastInReach(view);
+
+    private (float X, float Z, float Scale) ToGrids(Viewpoint view, float x, float z)
+    {
+        var o = _view.OffsetTo(view.Point);
+        double scale = view.Unit / Unit;
+        return ((float)(o.Real + x * scale), (float)(o.Imaginary + z * scale), (float)scale);
+    }
 
     private float BlendedHeight(float x, float z)
     {
@@ -400,17 +443,6 @@ public partial class Terrain : Node3D
             if (t <= 0) return h;
             var c = Slot(k + 1);
             return Mathf.Lerp(h, GridHeight(c, (x - c.PosX) / c.Cell, (z - c.PosZ) / c.Cell), t);
-        }
-        return 0;
-    }
-
-    /// <summary>Lie of the land: the height on a coarse grid, about 3 units per cell.</summary>
-    public float LandHeight(float x, float z)
-    {
-        for (int k = _finest; k < _finest + Levels; k++)
-        {
-            var s = Slot(k);
-            if (s.K == k && s.Shown && s.Cell >= 2) return Flattened(GridHeight(s, (x - s.PosX) / s.Cell, (z - s.PosZ) / s.Cell));
         }
         return 0;
     }
@@ -432,7 +464,7 @@ public partial class Terrain : Node3D
             }
             return new Sample(cached.D, cached.Nu, 0);
         }
-        float At(int a, int b) => (float)_shape.SmoothedHeight((i, j) => Fetch(a + i, b + j), cell);
+        float At(int a, int b) => (float)_rules.Shape.SmoothedHeight((i, j) => Fetch(a + i, b + j), cell);
         float near = Mathf.Lerp(At(iu, iw), At(iu + 1, iw), u - iu);
         float far = Mathf.Lerp(At(iu, iw + 1), At(iu + 1, iw + 1), u - iu);
         return Mathf.Lerp(near, far, w - iw) * s.Cell;
@@ -497,7 +529,7 @@ public partial class Terrain : Node3D
                 drawn = Mathf.Lerp(drawn, Drawn(shown[Array.IndexOf(shown, s) + 1], x, z), t);
             }
             // Relative to the cell size, as distant grids are coarse
-            float error = Math.Abs(Math.Max(Flattened(drawn), waterLevel) - Math.Max(GroundHeight(x, z), waterLevel)) / Math.Max(s.Cell / FinestCell, 1);
+            float error = Math.Abs(Math.Max(_rules.Flattened(drawn), waterLevel) - Math.Max(GroundHeight(x, z), waterLevel)) / Math.Max(s.Cell / FinestCell, 1);
             if (!(error <= worst)) worst = error;
         }
         return (worst, invalid, outside);

@@ -2,6 +2,7 @@
 
 Status: agreed design, 2026-12-28. **M0 complete**; measurements in
 [M0-RESULTS.md](M0-RESULTS.md). **M1 complete**. **M2 complete**.
+**M3 built**, waiting for the owner's test flight.
 
 ## 1. Verdict
 
@@ -156,24 +157,64 @@ offsets need an extended exponent; bilinear approximation, which skips iteration
 
 ## 6. Architecture
 
-    Input ─> Flight model ─> Deep position + scale ─> Clipmap manager ─> GPU compute jobs
-                  ^                                                          │
-                  └── CPU height query (collision)      Terrain shader <── texture arrays
+    Pilot ─> PilotInput ─> World.Step (60 per second) ─> state between two ticks ─> Terrain, camera, HUD
+                             │        ^                                                │
+                             v        └────────── CPU height query (collision) ────────┘
+                        GameMode (rules) ─────────── read by ───────────> GameView (display)
 
 | Component | Responsibility |
 |---|---|
-| `Mandel.Core` (plain C#, no Godot) | Deep position and scale, reference orbits, CPU evaluation, height formula, flight models |
-| `Clipmap` | Levels in use, dirty strips, job priority, frame budget |
+| `Mandel.Core` (plain C#, no Godot) | Deep position and scale, reference orbits, CPU evaluation, height formula |
+| `Mandel.Engine` (plain C#, no Godot) | `World`, players, `Flight`, ticks, reading and writing state, `GameMode` |
+| `Mandel.Games` (plain C#, no Godot) | Rules of each game |
+| `GameHost` | Runs a game on this computer and displays it; the same for all games |
+| `Terrain` | Levels in use, dirty strips, job priority, frame budget |
 | `fractal.glsl` | Writes `d` and ν on the main rendering device, with no read-back to the CPU |
 | `terrain.gdshader` | Vertex displacement, level morphing, normals, palette, water, fog |
-| `IFlightModel` | Drone first; plane or free-fly later |
-| UI | HUD, terrain tuning panel, bookmarks, settings |
+| `Pilot`, `DroneCamera`, `Hud` | Gamepad, keyboard and mouse; chase and cockpit view; flight data and markers |
 
 - **Collision** evaluates the height formula directly on the CPU at a few points around the
   aircraft. No Godot physics terrain is needed, and there is no GPU read-back delay.
 - **Drone model:** kinematic. Tilt gives acceleration, plus drag, yaw, climb and auto-level, with an
   altitude-hold assist. Gamepad first (an Xbox-type pad is connected
   and detected), keyboard and mouse supported.
+
+### Engine and games
+
+Single player first, with multiplayer kept possible, and one engine for trying several game ideas.
+
+- **Fixed ticks.** The world advances 60 times per second, whatever the display does. The display blends
+  between the last two ticks; only the view direction is newer, so that turning feels immediate.
+- **One entrance.** Players act only through `PilotInput`, a small value that can come from a gamepad,
+  a test or a network.
+- **State is data.** `World.Write` and `World.Read` cover everything. This serves for saved games and for
+  other computers. Unit tests check that a copy is identical and that damaged data is rejected.
+- **Absolute places.** Each player has their own deep position *and scale*. A player who zoomed out 8 times
+  further appears 8 times as large.
+- **Rules apart from display.** A game consists of a `GameMode` (rules, no graphics) and a `GameView`. The engine
+  refers to neither; a unit test enforces this.
+
+**Plan for several computers.** Each computer flies its own drones and sends their state; the host runs the
+rules and sends the world. The reason: drones collide with the ground exactly as drawn, and that
+depends on the grids around each viewer. It also makes flying free of network delay and does not require
+identical floating-point results. The price is that players could cheat, which is acceptable among friends.
+If the game moves a drone, its `Jumps` count rises and the host's state wins. A unit test runs two worlds
+that exchange only bytes, with a delay.
+
+**Not built yet:** network transport, joining a game, smoothing of late remote drones, sending only
+changes. `ComputedGround` gives heights without any graphics, for enemies or a server; it differs
+slightly from the drawn grids.
+
+### Flight
+
+| | Calm | Sport |
+|---|---|---|
+| Height | Held above the land; climbs over obstacles by itself | Level flight; land growing with the zoom lifts the drone along |
+| Obstacles | Cannot hit any | Slides along with a slight bounce, gamepad rumbles |
+| Top speed | 16 units per second, more with height | 32 |
+| Letting go | Stops soon | Coasts |
+
+The display calls a unit a metre: the view is 100 m wide at any depth.
 
 ### Looks
 
@@ -241,6 +282,8 @@ version gives 7.1 ms and 10.0 ms at 1280×720, and holds to 3·10^29×.
 Flight model, collision, gamepad and keyboard, chase and cockpit cameras, HUD.
 *Exit:* fly from orbit to a chosen spiral, clear the hills on the way, and
 back out again, without using any debug control.
+*Status:* built. An automated pilot passes this with both styles, using only the player's controls and
+guidance: 14 to 17 s to "Spiral, near" (20,000×) and 11 s back. Not yet confirmed by hand.
 
 **M4. Polish and package**
 Bookmarks, guided tour, extra looks, quality presets, minimap, wind and motor audio, settings, exported `.exe`.
@@ -287,6 +330,7 @@ for single grids only; frame-rate targets for the full clipmap are goals, not re
 | Look | Natural first, others as presets |
 | Input | Gamepad first, keyboard and mouse supported |
 | VR | Quest 3 through the PC, after the first playable version |
+| Players | Single player first; engine prepared for several, see "Engine and games" |
 | Audience | Shareable; Windows 11, dedicated GPU |
 
 ## Sources

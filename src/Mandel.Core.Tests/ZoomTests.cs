@@ -22,14 +22,13 @@ public class ZoomTests
     [Fact]
     public void FlyingKeepsTheScaleAndZoomingThePosition()
     {
-        var f = new ZoomFlight(Places.All[7].Center, Places.All[7].Width);
-        f.Move(3, -4);
-        Assert.Equal(Places.All[7].Width, f.Width);
-        Assert.Equal(5, f.OffsetTo(Places.All[7].Center).Magnitude, 1e-9);
-        var before = f.Position;
-        Assert.True(f.Zoom(0.5));
-        Assert.Equal(before, f.Position);
-        Assert.Equal(10, f.OffsetTo(Places.All[7].Center).Magnitude, 1e-9);
+        var place = Places.All[7];
+        var v = new Viewpoint(place.Center, place.Width).Move(3, -4);
+        Assert.Equal(place.Width, v.Width);
+        Assert.Equal(5, v.OffsetTo(place.Center).Magnitude, 1e-9);
+        var z = v.Zoom(0.5);
+        Assert.Equal(v.Point, z.Point);
+        Assert.Equal(10, z.OffsetTo(place.Center).Magnitude, 1e-9);
     }
 
     /// <summary>The reference must follow the viewer, or deep grids lose their precision.</summary>
@@ -37,35 +36,37 @@ public class ZoomTests
     public void ReferenceStaysNearDuringLongZoom()
     {
         var target = Places.All[7].Center;
-        var f = new ZoomFlight(target, 1e-4);
-        f.Move(5, 0);
-        while (f.Width > 1e-28)
+        var v = new Viewpoint(target, 1e-4).Move(5, 0);
+        var tracker = new ReferenceTracker(v);
+        while (v.Width > 1e-28)
         {
-            var o = f.OffsetTo(target);
-            f.Move(o.Real * 0.5, o.Imaginary * 0.5);
-            Assert.True(f.Zoom(0.7));
-            f.Update();
-            f.Wait();
-            f.Update();
-            Assert.InRange(f.OffsetTo(f.Reference.Point).Magnitude, 0, 200);
-            Assert.True(f.Reference.Orbit.Length > 1);
+            var o = v.OffsetTo(target);
+            v = v.Move(o.Real * 0.5, o.Imaginary * 0.5);
+            Assert.True(tracker.CoastInReach(v));
+            v = v.Zoom(0.7);
+            tracker.Update(v);
+            tracker.Wait();
+            tracker.Update(v);
+            Assert.InRange(v.OffsetTo(tracker.Reference.Point).Magnitude, 0, 200);
+            Assert.True(tracker.Reference.Orbit.Length > 1);
         }
     }
 
     [Theory]
     [InlineData(1.0, 1.0)]    // far outside, only smooth land
     [InlineData(-0.2, 0.0)]   // middle of the main lake
-    public void ZoomStopsWhereThereIsNoFinerDetail(double re, double im)
+    public void NoCoastWhereThereIsNoFinerDetail(double re, double im)
     {
-        var f = new ZoomFlight(BigComplex.From(re, im, 256), 3);
+        var v = new Viewpoint(BigComplex.From(re, im, Places.Bits), 3);
+        var tracker = new ReferenceTracker(v);
         int steps = 0;
-        while (f.Zoom(0.8) && steps < 1000)
+        while (tracker.CoastInReach(v) && steps < 1000)
         {
-            f.Update();
-            f.Wait();
+            v = v.Zoom(0.8);
+            tracker.Update(v);
+            tracker.Wait();
             steps++;
         }
         Assert.InRange(steps, 2, 60);
-        Assert.True(f.Zoom(1.25)); // out is always possible
     }
 }

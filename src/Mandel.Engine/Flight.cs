@@ -1,0 +1,99 @@
+using System.Numerics;
+
+namespace Mandel.Engine;
+
+/// <summary>
+/// Flight model. Tilt accelerates, drag limits the speed. It has no state of its own and depends only on
+/// its arguments, so it can run on any computer, or run again to correct a prediction.
+/// </summary>
+public static class Flight
+{
+    public const float Clearance = 0.6f, Ceiling = 150;
+    private const float ZoomSpeed = 0.8f, HardImpact = 4;
+
+    /// <param name="mayZoomIn">False if the rules of the game forbid zooming in here and now.</param>
+    /// <param name="impact">Speed of a collision in this tick, otherwise 0.</param>
+    public static DroneState Step(DroneState s, in PilotInput input, IGround ground, in Rules rules, bool mayZoomIn, out float impact)
+    {
+        const float dt = World.TickSeconds;
+        var style = FlightStyle.All[input.Style];
+        bool covered = ground.Covers(s.View);
+        impact = 0;
+        (s.Heading, s.Pitch, s.Style) = (input.Heading, input.Pitch, input.Style);
+
+        // Tilt and speed
+        var stick = new Vector2(input.Right, input.Forward);
+        if (stick.Length() > 1) stick = Vector2.Normalize(stick);
+        s.Tilt = Vector2.Lerp(s.Tilt, stick, Follow(style.TiltRate));
+        float speed = style.Speed * (1 + s.Chosen / 30) * ((input.Buttons & Buttons.Boost) != 0 ? 2.5f : 1);
+        var level = (s.Right * s.Tilt.X + s.Forward * s.Tilt.Y) * speed;
+        var flat = Vector2.Lerp(new Vector2(s.Velocity.X, s.Velocity.Z), level, Follow(style.Drag));
+        s.Velocity = new Vector3(flat.X, s.Velocity.Y + (input.Climb * 0.7f * speed - s.Velocity.Y) * Follow(5), flat.Y);
+        s.View = s.View.Move(s.Velocity.X * dt, s.Velocity.Z * dt);
+
+        // Zoom, with a soft start and stop
+        s.ZoomSpeed += (input.Zoom * ZoomSpeed - s.ZoomSpeed) * Follow(6);
+        s.ZoomStop = ZoomStop.None;
+        float growth = 0;
+        if (Math.Abs(s.ZoomSpeed) > 0.005f)
+        {
+            var next = s.View.Zoom(Math.Exp(-s.ZoomSpeed * dt));
+            bool inwards = s.ZoomSpeed > 0;
+            if (inwards && next == s.View) s.ZoomStop = ZoomStop.Deepest;
+            else if (inwards && !mayZoomIn) s.ZoomStop = ZoomStop.NotAllowed;
+            else if (inwards && covered && !ground.CoastInReach(s.View)) s.ZoomStop = ZoomStop.NothingFiner;
+            else if (covered)
+            {
+                growth = rules.Surface(ground.Land(next, 0, 0)) - rules.Surface(ground.Land(s.View, 0, 0));
+                s.View = next;
+            }
+        }
+
+        if (!covered) // nothing known about the ground yet
+        {
+            s.Chosen = Math.Clamp(s.Chosen + s.Velocity.Y * dt, Clearance, Ceiling);
+            return s;
+        }
+
+        // Height
+        var r = rules;
+        var view = s.View;
+        float Surface(float x, float z) => r.Surface(ground.Height(view, x, z));
+        float Land(Vector2 at) => r.Surface(ground.Land(view, at.X, at.Y));
+        var ahead = flat * 0.4f; // where the drone will be in 0.4 seconds
+        float land = (Land(Vector2.Zero) + Land(ahead)) / 2, floor = Surface(0, 0) + Clearance;
+        if (float.IsNaN(s.Land)) (s.Land, s.Lift, s.Y) = (land, 0, land + s.Chosen);
+        s.Land += (land - s.Land) * Follow(3);
+
+        if (style.FollowsLand)
+        {
+            // The height is held above the general lie of the land, so that ground growing with the zoom
+            // does not feel like sinking. Small bumps are ignored unless they come too close.
+            s.Chosen = Math.Clamp(s.Chosen + s.Velocity.Y * dt, Clearance, Ceiling);
+            float lowest = Math.Max(floor, Surface(ahead.X, ahead.Y) + Clearance);
+            s.Lift += (Math.Max(0, lowest - s.Land - s.Chosen) - s.Lift) * Follow(4);
+            s.Y = Math.Max(s.Land + s.Chosen + s.Lift, floor);
+        }
+        else
+        {
+            // Level flight, but land that grows with the zoom lifts the drone along.
+            s.Y = Math.Min(s.Y + s.Velocity.Y * dt + growth, s.Land + Ceiling);
+            if (s.Y < floor)
+            {
+                const float e = 0.5f;
+                var normal = Vector3.Normalize(new Vector3(Surface(-e, 0) - Surface(e, 0), 2 * e, Surface(0, -e) - Surface(0, e)));
+                float into = -Vector3.Dot(s.Velocity, normal);
+                if (into > 0) s.Velocity += normal * into * 1.3f; // slides along, with a slight bounce
+                if (into > HardImpact) impact = into;
+                s.Y = floor;
+            }
+            // Keeps the height hold up to date, so that the style can change in flight.
+            s.Chosen = Math.Clamp(s.Y - s.Land, Clearance, Ceiling);
+            s.Lift = s.Y - s.Land - s.Chosen;
+        }
+        return s;
+    }
+
+    /// <summary>Share of the way to a target covered in one tick.</summary>
+    private static float Follow(float rate) => 1 - MathF.Exp(-rate * World.TickSeconds);
+}

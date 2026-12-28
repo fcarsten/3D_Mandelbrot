@@ -1,0 +1,200 @@
+using Godot;
+using Mandel.Core;
+using Mandel.Engine;
+
+namespace MandelbrotFlyer.Engine;
+
+/// <summary>
+/// Runs a game on this computer: collects input, advances the <see cref="World"/> in ticks, and displays
+/// the result with terrain, drones, camera and HUD. The same for all games.
+/// </summary>
+public abstract partial class GameHost : Node3D
+{
+    private const int LocalPlayer = 1;
+
+    private readonly DirectionalLight3D _sun = new()
+    {
+        ShadowEnabled = true, DirectionalShadowMaxDistance = 350, ShadowNormalBias = 1.5f,
+    };
+    private readonly ProceduralSkyMaterial _sky = new() { SunAngleMax = 3 };
+    private readonly CanvasLayer _ui = new();
+    private readonly TickClock _clock = new();
+    private readonly Dictionary<int, DroneModel> _models = [];
+    private Godot.Environment _environment = null!;
+    private TuningPanel _panel = null!;
+    private GameView _view = null!;
+    private int _jumps = -1;      // of the local drone, as far as already handled
+    private float _surface;       // drawn surface below the local drone
+
+    public Terrain Terrain { get; } = new();
+    public DroneCamera Camera { get; } = new() { Fov = 65, Near = 0.1f, Far = 8000 };
+    public Tuning Tuning { get; } = new();
+    public Pilot Pilot { get; } = new();
+    public Hud Hud { get; } = new();
+    public World World { get; private set; } = null!;
+    public Player Me { get; private set; } = null!;
+
+    /// <summary>The local drone as displayed in this frame.</summary>
+    public DroneState Shown { get; private set; }
+
+    /// <param name="interactive">False for tests: no stored settings are read or written.</param>
+    protected void Run(GameEntry game, bool interactive)
+    {
+        AddChild(Terrain);
+        AddChild(Camera);
+        AddChild(_sun);
+        AddChild(Pilot);
+        _environment = new Godot.Environment
+        {
+            BackgroundMode = Godot.Environment.BGMode.Sky,
+            Sky = new Sky { SkyMaterial = _sky },
+            TonemapMode = Godot.Environment.ToneMapper.Aces,
+            AmbientLightSource = Godot.Environment.AmbientSource.Sky,
+            SsaoEnabled = true,
+            SsaoRadius = 2,
+            GlowEnabled = true,
+            GlowIntensity = 0.4f,
+            FogEnabled = true,
+            FogAerialPerspective = 0.6f,
+            FogSkyAffect = 0,
+        };
+        AddChild(new WorldEnvironment { Environment = _environment });
+        AddChild(_ui);
+        _ui.AddChild(Hud);
+        _panel = new TuningPanel(Tuning, ApplyTuning) { Position = new Vector2(14, 14), Visible = false };
+        _ui.AddChild(_panel);
+        if (interactive)
+        {
+            Tuning.Load();
+            Pilot.LoadPreferences();
+        }
+
+        World = new World(game.Rules()) { Rules = Tuning.Rules };
+        ApplyTuning();
+        Me = World.Add(LocalPlayer, "Player", Terrain);
+        _view = game.View();
+        _view.Attach(this);
+        AddChild(_view);
+        AfterJump();
+    }
+
+    public void ShowOverlay(bool visible) => _ui.Visible = _view.Visible = visible;
+
+    /// <summary>Applies the sliders to the world and its display.</summary>
+    public void ApplyTuning()
+    {
+        World.Rules = Terrain.Rules = Tuning.Rules;
+        var look = Look.All[Tuning.Look];
+        float haze = 0.0012f * (float)Tuning.Haze.Value;
+        Terrain.SetMist((float)Tuning.Mist.Value, (float)Tuning.MistHeight.Value, haze);
+        look.Apply(Terrain);
+        Terrain.SetParameter("snow", (float)Tuning.Snow.Value);
+        Terrain.SetParameter("color_period", (float)Tuning.Colors.Value);
+        _sun.RotationDegrees = new Vector3((float)-Tuning.SunHeight.Value, (float)Tuning.SunDirection.Value, 0);
+        _sun.LightColor = look.Sun;
+        _sun.LightEnergy = look.SunEnergy;
+        _sky.SkyTopColor = look.SkyTop;
+        _sky.SkyHorizonColor = _sky.GroundHorizonColor = _sky.GroundBottomColor = look.Horizon;
+        _environment.AmbientLightEnergy = look.Ambient;
+        _environment.FogLightColor = look.Horizon;
+        _environment.FogDensity = haze;
+        _panel.Refresh();
+    }
+
+    /// <summary>Drawn surface at a position relative to the local drone: land, or water where that is higher.</summary>
+    public float Surface(float x, float z) => World.Rules.Surface(Terrain.GroundHeight(x, z));
+
+    /// <summary>Position of something in the scene, given its place in the plane.</summary>
+    public Vector3 ToScene(BigComplex point, float y)
+    {
+        var o = Shown.View.OffsetTo(point);
+        return new Vector3((float)o.Real, y, (float)o.Imaginary);
+    }
+
+    /// <summary>Input for the next tick; tests replace it.</summary>
+    protected virtual PilotInput NextInput() => Pilot.Take();
+
+    private void AfterJump()
+    {
+        if (Me.State.Jumps == _jumps) return;
+        _jumps = Me.State.Jumps;
+        Terrain.Reset(Me.State.View);
+        Pilot.Face(Me.State.Heading, Me.State.Pitch);
+    }
+
+    protected void Advance(double delta)
+    {
+        Pilot.Look(delta);
+        for (int i = _clock.Advance(delta); i > 0; i--)
+        {
+            AfterJump();
+            World.Step(new Dictionary<int, PilotInput> { [Me.Id] = NextInput() });
+        }
+        AfterJump();
+
+        var s = DroneState.Between(Me.Previous, Me.State, _clock.Fraction);
+        Terrain.Follow(s.View, float.IsNaN(s.Land) ? s.Chosen : s.Y - _surface, delta);
+        _surface = Terrain.HasGround ? Surface(0, 0) : 0;
+        if (Terrain.HasGround) s.Y = Math.Max(s.Y, _surface + Flight.Clearance * 0.8f); // blending may dip a little
+        Shown = s;
+
+        Camera.Follow(s, Pilot.Heading, Pilot.Pitch, Pilot.Cockpit, (x, z) => Terrain.HasGround ? Surface(x, z) : 0, delta);
+        ShowDrones(delta);
+        Hud.Begin(s, _surface, delta);
+        foreach (var e in World.TakeEvents())
+        {
+            if (e is Bumped b && b.Player == Me.Id)
+                Input.StartJoyVibration(0, 0.3f, Math.Clamp(b.Speed / 30, 0.2f, 1), 0.2f);
+            _view.On(e);
+        }
+        _view.Show(s, delta);
+    }
+
+    /// <summary>Drones of other players may be at another scale; they appear larger or smaller accordingly.</summary>
+    private void ShowDrones(double delta)
+    {
+        foreach (int id in _models.Keys.Where(id => World.Find(id) == null).ToArray())
+        {
+            _models.Remove(id, out var gone);
+            gone!.QueueFree();
+        }
+        foreach (var p in World.Players)
+        {
+            if (!_models.TryGetValue(p.Id, out var model))
+            {
+                _models[p.Id] = model = new DroneModel { Accent = p == Me ? new Color("ff8a1f") : new Color("2f9bff") };
+                AddChild(model);
+            }
+            var s = p == Me ? Shown : DroneState.Between(p.Previous, p.State, _clock.Fraction);
+            double size = s.View.Unit / Shown.View.Unit;
+            model.Position = p == Me ? new Vector3(0, s.Y, 0) : ToScene(s.View.Point, (float)(s.Y * size));
+            bool visible = p == Me ? !Pilot.Cockpit : size is > 0.01 and < 1000 && model.Position.Length() < Camera.Far;
+            model.Visible = visible;
+            if (!visible) continue;
+            model.Pose(s, delta);
+            model.Scale = Vector3.One * (float)size;
+        }
+    }
+
+    public override void _UnhandledInput(InputEvent e)
+    {
+        if (!e.IsPressed() || e.IsEcho()) return;
+        Key key = e is InputEventKey k ? k.PhysicalKeycode : Key.None;
+        JoyButton button = e is InputEventJoypadButton b ? b.ButtonIndex : JoyButton.Invalid;
+        switch (key, button)
+        {
+            case (Key.Escape, _): GetTree().Quit(); break;
+            case (Key.L, _) or (_, JoyButton.DpadDown): NextLook(1); break;
+            case (_, JoyButton.DpadUp): NextLook(-1); break;
+            case (Key.R, _) or (_, JoyButton.Y): Tuning.Ridge = !Tuning.Ridge; ApplyTuning(); break;
+            case (Key.Tab, _) or (_, JoyButton.X): _panel.Visible = !_panel.Visible; break;
+            case (Key.H, _) or (_, JoyButton.Start): Hud.ToggleHelp(); break;
+        }
+    }
+
+    private void NextLook(int step)
+    {
+        Tuning.Look = Mathf.PosMod(Tuning.Look + step, Look.All.Length);
+        ApplyTuning();
+    }
+}

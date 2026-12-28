@@ -8,5 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../src/Mandel.Core/Mandel.Core.csproj" />
+    <ProjectReference Include="../src/Mandel.Engine/Mandel.Engine.csproj" />
+    <ProjectReference Include="../src/Mandel.Games/Mandel.Games.csproj" />
   </ItemGroup>
 </Project>

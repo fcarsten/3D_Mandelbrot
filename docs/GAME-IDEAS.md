@@ -1,6 +1,8 @@
 # Game ideas
 
-Brainstorm, 2026-12-28. Nothing here is decided. The leading candidate is **Descent**, the action RPG.
+Brainstorm, 2026-12-28. The leading candidate is **Descent**, the action RPG.
+Decided: single player first, but multiplayer stays possible. All games share one engine, so several
+ideas can be tried; see "Engine and games" in [DESIGN.md](DESIGN.md).
 
 ## What makes this world special
 

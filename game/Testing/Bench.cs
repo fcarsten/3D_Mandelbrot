@@ -1,9 +1,10 @@
+using MandelbrotFlyer.Engine;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Godot;
 using Mandel.Core;
 
-namespace MandelbrotFlyer;
+namespace MandelbrotFlyer.Testing;
 
 /// <summary>M0 measurements on a private rendering device: iteration rates and agreement with the CPU.</summary>
 public static class Bench

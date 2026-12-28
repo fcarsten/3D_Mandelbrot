@@ -1,0 +1,70 @@
+using System.Numerics;
+using Mandel.Core;
+
+namespace Mandel.Engine;
+
+/// <summary>Terrain settings that affect where things can fly. The same for all players of a world.</summary>
+/// <param name="Water">Water level in units.</param>
+/// <param name="Flatten">How strongly tall hills are lowered, see <see cref="Flattened"/>.</param>
+public readonly record struct Rules(TerrainShape Shape, float Water, float Flatten)
+{
+    public static readonly Rules Default = new(TerrainShape.Default, 0.4f, 0.5f);
+
+    /// <summary>
+    /// Endless zoom makes every hill grow from nothing; this slows the growth down with size.
+    /// Twin of the code in terrain.gdshader.
+    /// </summary>
+    public float Flattened(float h) =>
+        Flatten <= 0 ? h : Math.Sign(h) * MathF.Log(1 + Math.Abs(h) * Flatten / 12) * 12 / Flatten;
+
+    /// <summary>Lowest height that can be flown at: land, or water where that is higher.</summary>
+    public float Surface(float land) => Shape.Ridge ? land : Math.Max(land, Water);
+}
+
+/// <summary>Heights around a viewpoint, in units of that viewpoint.</summary>
+public interface IGround
+{
+    /// <summary>False while nothing is known about this place, for example just after a jump.</summary>
+    bool Covers(Viewpoint view);
+
+    float Height(Viewpoint view, float x, float z);
+
+    /// <summary>General lie of the land, without bumps smaller than a few units.</summary>
+    float Land(Viewpoint view, float x, float z);
+
+    /// <summary>False where zooming in would reveal nothing.</summary>
+    bool CoastInReach(Viewpoint view);
+}
+
+/// <summary>
+/// Ground computed directly from the formula, without any graphics. For tests, for things that move away
+/// from every camera, and for a possible server without a display.
+/// </summary>
+public sealed class ComputedGround(Viewpoint start, Func<Rules> rules) : IGround
+{
+    private readonly ReferenceTracker _tracker = new(start);
+
+    /// <summary>Call once per tick with the viewpoint that queries will be near to.</summary>
+    public void Follow(Viewpoint view)
+    {
+        if (view.OffsetTo(_tracker.Reference.Point).Magnitude > 1000) _tracker.Reset(view);
+        else _tracker.Update(view);
+    }
+
+    public bool Covers(Viewpoint view) => view.OffsetTo(_tracker.Reference.Point).Magnitude < 1e5;
+
+    public bool CoastInReach(Viewpoint view) => _tracker.CoastInReach(view);
+
+    public float Height(Viewpoint view, float x, float z) => At(view, x, z, 0.2);
+
+    public float Land(Viewpoint view, float x, float z) => At(view, x, z, 3);
+
+    private float At(Viewpoint view, float x, float z, double cellUnits)
+    {
+        var offset = (view.Point - _tracker.Reference.Point).ToComplex() + new Complex(x, z) * view.Unit;
+        double cell = cellUnits * view.Unit;
+        var s = _tracker.Reference.Sample(offset, cell, Reference.IterationsFor(view.Width));
+        var r = rules();
+        return r.Flattened((float)(r.Shape.Height(s, cell) * cellUnits));
+    }
+}

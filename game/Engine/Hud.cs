@@ -1,0 +1,133 @@
+using Godot;
+using Mandel.Core;
+using Mandel.Engine;
+
+namespace MandelbrotFlyer.Engine;
+
+/// <summary>Flight display. Games add text lines and markers through their <see cref="GameView"/>.</summary>
+public partial class Hud : Control
+{
+    private const string Help = """
+        Left stick   WASD    fly
+        Right stick  arrows  look (or right mouse)
+        LT RT        Q E     down, up
+        LB RB        Z X     zoom out, in
+        L3           Shift   boost
+        A            F       calm / sport
+        B            C       chase / cockpit
+        X            Tab     sliders
+        Y            R       ridge / valley
+        D-pad up/dn  L       colours
+        Start        H       hide or show this
+                     Esc     quit
+        """;
+
+    private readonly record struct Marker(Vector3 At, string Text, Color Color);
+
+    private readonly Label _flight = Text(20), _game = Text(20), _message = Text(26), _help = Text(14);
+    private readonly List<Marker> _markers = [];
+    private double _messageTime, _helpTime = 20;
+
+    /// <summary>The help also disappears by itself some time after the start.</summary>
+    public void ToggleHelp() => (_help.Visible, _helpTime) = (!_help.Visible, double.PositiveInfinity);
+
+    public override void _Ready()
+    {
+        SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        MouseFilter = MouseFilterEnum.Ignore;
+        Place(_flight, LayoutPreset.BottomLeft, HorizontalAlignment.Left);
+        Place(_game, LayoutPreset.CenterTop, HorizontalAlignment.Center);
+        Place(_message, LayoutPreset.Center, HorizontalAlignment.Center);
+        Place(_help, LayoutPreset.BottomRight, HorizontalAlignment.Left);
+        _help.AddThemeFontOverride("font", new SystemFont { FontNames = ["Consolas", "monospace"] });
+        _help.Text = Help;
+        _message.OffsetTop -= 190;
+        _message.OffsetBottom -= 190;
+    }
+
+    private void Place(Label l, LayoutPreset where, HorizontalAlignment align)
+    {
+        AddChild(l);
+        l.HorizontalAlignment = align;
+        l.SetAnchorsAndOffsetsPreset(where, LayoutPresetMode.Minsize, 18);
+        l.GrowHorizontal = where == LayoutPreset.BottomLeft ? GrowDirection.End
+            : where == LayoutPreset.BottomRight ? GrowDirection.Begin : GrowDirection.Both;
+        l.GrowVertical = where == LayoutPreset.CenterTop ? GrowDirection.End
+            : where == LayoutPreset.Center ? GrowDirection.Both : GrowDirection.Begin;
+    }
+
+    private static Label Text(int size)
+    {
+        var l = new Label { MouseFilter = MouseFilterEnum.Ignore };
+        l.AddThemeFontSizeOverride("font_size", size);
+        l.AddThemeColorOverride("font_shadow_color", new Color(0, 0, 0, 0.75f));
+        l.AddThemeConstantOverride("shadow_outline_size", 4);
+        return l;
+    }
+
+    /// <summary>Shows a message for a few seconds.</summary>
+    public void Say(string text, double seconds = 3) => (_message.Text, _messageTime) = (text, seconds);
+
+    /// <summary>Marks a position for this frame. Outside the picture, an arrow at the edge points to it.</summary>
+    public void Mark(Vector3 at, string text, Color color) => _markers.Add(new Marker(at, text, color));
+
+    /// <summary>Starts a frame: removes the markers and shows the flight data.</summary>
+    /// <param name="surface">Surface height below the drone.</param>
+    public void Begin(in DroneState s, float surface, double delta)
+    {
+        _markers.Clear();
+        _messageTime -= delta;
+        if (_helpTime > 0 && (_helpTime -= delta) <= 0) _help.Visible = false;
+        if (_messageTime <= 0) _message.Text = "";
+        string stop = s.ZoomStop switch
+        {
+            ZoomStop.Deepest => "deepest zoom reached",
+            ZoomStop.NothingFiner => "nothing finer here, fly to a coast",
+            ZoomStop.NotAllowed => "cannot zoom in here",
+            _ => "",
+        };
+        if (stop != "") Say(stop, 0.5);
+        double zoom = 3 / s.View.Width;
+        _flight.Text = $"{FlightStyle.All[s.Style].Name}   {Godot.Engine.GetFramesPerSecond()} fps\n"
+            + $"Speed {s.Velocity.Length():0} m/s\nHeight {Math.Max(0, s.Y - surface):0} m\n"
+            + $"Zoom {(zoom < 1e5 ? $"{zoom:#,0.#}x" : $"10^{Math.Log10(zoom):0.0}x")}";
+        QueueRedraw();
+    }
+
+    public void SetGameText(string text) => _game.Text = text;
+
+    public override void _Draw()
+    {
+        var camera = GetViewport().GetCamera3D();
+        if (camera == null) return;
+        var font = GetThemeDefaultFont();
+        foreach (var m in _markers)
+        {
+            const float side = 60, above = 100, below = 140; // keeps clear of the texts
+            var area = new Rect2(side, above, Size.X - 2 * side, Size.Y - above - below);
+            var local = camera.GlobalTransform.AffineInverse() * m.At;
+            var at = local.Z < 0 ? camera.UnprojectPosition(m.At) : Vector2.Zero;
+            if (local.Z < 0 && area.HasPoint(at))
+            {
+                const float r = 9;
+                Vector2[] diamond = [at + new Vector2(0, -r), at + new Vector2(r, 0), at + new Vector2(0, r), at + new Vector2(-r, 0), at + new Vector2(0, -r)];
+                DrawPolyline(diamond, new Color(0, 0, 0, 0.6f), 5, true);
+                DrawPolyline(diamond, m.Color, 2, true);
+            }
+            else
+            {
+                var way = new Vector2(local.X, -local.Y);
+                if (local.Z >= 0) way.Y = Math.Abs(way.X) * 0.3f; // behind: point sideways
+                way = way.LengthSquared() < 1e-6f ? Vector2.Down : way.Normalized();
+                var half = area.Size / 2;
+                at = area.GetCenter() + way * Math.Min(half.X / Math.Max(Math.Abs(way.X), 1e-3f), half.Y / Math.Max(Math.Abs(way.Y), 1e-3f));
+                var across = way.Orthogonal() * 9;
+                DrawColoredPolygon([at + way * 14, at + across - way * 6, at - across - way * 6], m.Color);
+            }
+            float width = font.GetStringSize(m.Text, HorizontalAlignment.Left, -1, 16).X;
+            var text = new Vector2(Math.Max(8, Math.Min(at.X - width / 2, Size.X - width - 8)), at.Y + 32);
+            DrawStringOutline(font, text, m.Text, HorizontalAlignment.Left, -1, 16, 5, new Color(0, 0, 0, 0.7f));
+            DrawString(font, text, m.Text, HorizontalAlignment.Left, -1, 16, m.Color);
+        }
+    }
+}

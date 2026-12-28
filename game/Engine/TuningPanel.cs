@@ -1,6 +1,6 @@
 using Godot;
 
-namespace MandelbrotFlyer;
+namespace MandelbrotFlyer.Engine;
 
 /// <summary>Mouse-operated sliders. Nothing takes keyboard or gamepad focus, so flying still works.</summary>
 public partial class TuningPanel : PanelContainer
