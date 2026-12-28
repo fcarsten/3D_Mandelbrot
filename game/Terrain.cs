@@ -377,6 +377,7 @@ public partial class Terrain : Node3D
         SetParameter("noise_base", bases);
         SetParameter("noise_size", sizes);
         SetParameter("noise_weight", weights);
+        SetParameter("octave_shift", (float)(first - exact));
     }
 
     /// <summary>

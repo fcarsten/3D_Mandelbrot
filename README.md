@@ -28,6 +28,7 @@ dotnet build game                          # build the game code
 & $godot --path game -- shot=<folder>      # captures all places and looks (absolute path)
 & $godot --path game -- dive=<folder>      # automated dive to 10^12x with frame times (absolute path)
 & $godot --path game -- mist=<folder>      # three places at six mist settings
+& $godot --path game -- smooth             # sudden changes of the picture while zooming; exit code 1 on failure
 & $godot --path game -- steps=<folder>     # one place at three zoom steps, tall and tamed hills
 & $godot --path game -- low=<folder>       # shorter dive, reports height above ground
 & $godot --path game -- deep=<folder>      # dive to the zoom limit

@@ -6,7 +6,7 @@ namespace MandelbrotFlyer;
 /// <summary>
 /// Unattended runs: "shot=&lt;folder&gt;" captures every place and look, "dive=&lt;folder&gt;" flies from the full
 /// set to 10^12x, "mist=&lt;folder&gt;"
-/// captures mist settings, "steps=&lt;folder&gt;" captures one place at three zoom steps, "low=&lt;folder&gt;" does a shorter one
+/// captures mist settings, "smooth" looks for sudden changes of the picture while zooming, "steps=&lt;folder&gt;" captures one place at three zoom steps, "low=&lt;folder&gt;" does a shorter one
 /// from the seahorse valley, "deep=&lt;folder&gt;" one to the zoom limit, "sync=&lt;seed&gt;" compares drawn and collision heights after
 /// random actions. An exception fails the run.
 /// </summary>
@@ -27,6 +27,7 @@ public abstract class AutoTest(Main main)
             if (a.StartsWith("shot=")) return new Shots(main, a[5..]);
             if (a.StartsWith("dive=")) return new Dive(main, a[5..]);
             if (a.StartsWith("mist=")) return new Mist(main, a[5..]);
+            if (a == "smooth") return new Smooth(main);
             if (a.StartsWith("steps=")) return new Steps(main, a[6..]);
             if (a.StartsWith("low=")) return new Dive(main, a[4..], 1, 1e-8);
             if (a.StartsWith("deep=")) return new Dive(main, a[5..], 9, ZoomFlight.MinWidth * 1.01);
@@ -121,6 +122,68 @@ public abstract class AutoTest(Main main)
             (Main.Tuning.Mist.Value, Main.Tuning.MistHeight.Value, Main.Tuning.Look) = (amount, height, look);
             Main.ApplyTuning();
             if (_index % Settings.Length == 0) Main.GoTo(Spots[_index / Settings.Length]);
+        }
+    }
+
+    /// <summary>
+    /// Zooms in and out slowly, with and without mist, and compares each picture with the one before. A
+    /// pattern that jumps shows up as one change much larger than those around it.
+    /// </summary>
+    private sealed class Smooth(Main main) : AutoTest(main)
+    {
+        private const int Frames = 280; // 4x in, then 4x out again: passes every noise octave change twice
+        private const double Limit = 2;
+        private readonly List<(double Change, double Width)> _changes = [];
+        private byte[]? _last;
+        private int _run = -1, _step, _settled;
+        private bool _failed;
+
+        public override void AfterFrame(double delta)
+        {
+            if (_run < 0)
+            {
+                Next();
+                return;
+            }
+            // Patterns that drift with time jump further the longer the program runs, so wait a while.
+            if (_step == 0 && (Main.Terrain.Busy || ++_settled < 600)) return;
+            var image = Main.GetViewport().GetTexture().GetImage();
+            image.Convert(Image.Format.L8);
+            image.Resize(320, 180, Image.Interpolation.Bilinear);
+            var now = image.GetData();
+            if (_last != null) _changes.Add((now.Zip(_last, (a, b) => Math.Abs(a - b)).Average(), Main.Flight.Width));
+            _last = now;
+            if (_step++ < 2 * Frames)
+            {
+                Main.Flight.Zoom(Math.Pow(4, (_step <= Frames ? -1.0 : 1.0) / Frames));
+                return;
+            }
+            double worst = 0, at = 0;
+            for (int i = 10; i < _changes.Count - 10; i++)
+            {
+                double usual = _changes.GetRange(i - 10, 21).Select(c => c.Change).Order().ElementAt(10);
+                double ratio = _changes[i].Change / Math.Max(usual, 0.05);
+                if (!(ratio <= worst)) (worst, at) = (ratio, _changes[i].Width);
+            }
+            bool ok = worst < Limit;
+            _failed |= !ok;
+            GD.Print($"{(ok ? "ok  " : "FAIL")} mist {Main.Tuning.Mist.Value:0.0}: largest change {worst:0.0} times the usual, at width {at:0.00e+0}");
+            Next();
+        }
+
+        private void Next()
+        {
+            if (++_run >= 3)
+            {
+                Quit(!_failed);
+                return;
+            }
+            Main.ShowOverlay(false);
+            Main.Tuning.Mist.Value = new[] { 0, 0.3, 0.7 }[_run];
+            Main.ApplyTuning();
+            Main.GoTo(4);
+            (_step, _settled, _last) = (0, 0, null);
+            _changes.Clear();
         }
     }
 

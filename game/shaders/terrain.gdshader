@@ -19,6 +19,7 @@ const int OCTAVES = 7;
 uniform vec2 noise_base[OCTAVES];
 uniform float noise_size[OCTAVES];
 uniform float noise_weight[OCTAVES];
+uniform float octave_shift;        // size of the first octave, -1 to 0
 
 uniform float water_level = 0.4;   // render units
 uniform bool ridge = false;
@@ -82,6 +83,13 @@ void vertex() {
     VERTEX.y = world.y;
 }
 
+// While zooming, an octave moves on to the next index each time the scale doubles. Whatever depends on the
+// octave must therefore follow its size, not its index, or the pattern jumps at that moment.
+// Size of an octave as a continuous number: index - 1 to index.
+float octave_level(int i) {
+    return float(i) + octave_shift;
+}
+
 float hash(vec2 p) {
     p = mod(p, 1024.0); // same period as noise_base
     vec3 q = fract(vec3(p.xyx) * 0.1031);
@@ -131,7 +139,8 @@ vec4 mist(vec3 eye, vec3 point) {
     float billow = 0.0;
     for (int i = 3; i < OCTAVES; i++) {
         float w = noise_weight[i] * 1.6 * (1.0 - smoothstep(0.25, 0.9, px / noise_size[i]));
-        vec2 drift = vec2(0.05, 0.03) * TIME * float(OCTAVES - i);
+        w *= smoothstep(2.0, 3.0, octave_level(i)); // the smallest octave fades in and out
+        vec2 drift = vec2(0.12, 0.07) * TIME; // the same for all octaves, see octave_level
         if (w > 0.001) billow += w * (noise(p / noise_size[i] + noise_base[i] + drift) * 2.0 - 1.0);
     }
 
@@ -168,9 +177,10 @@ void fragment() {
         vec2 wave = vec2(0.0);
         for (int i = 0; i < 4; i++) {
             float w = noise_weight[i] * (1.0 - smoothstep(0.25, 0.9, px / noise_size[i]));
+            w *= 1.0 - smoothstep(2.0, 3.0, octave_level(i)); // the largest octave fades in and out
             if (w < 0.001) continue;
             vec2 q = world.xz / noise_size[i] + noise_base[i];
-            float t = TIME * (0.9 - 0.15 * float(i));
+            float t = TIME * 0.7; // the same for all octaves, see octave_level
             wave += w * 5.0 * (vec2(noise(q + vec2(t, 0.4 * t)), noise(q + vec2(-0.5 * t, t) + 40.0)) * 2.0 - 1.0);
         }
         n = normalize(vec3(wave.x * 0.035, 1.0, wave.y * 0.035));
