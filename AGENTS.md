@@ -43,7 +43,7 @@ This is the user's main PC. **Operational stability comes first.**
 | `game/Games/` | Display of each game |
 | `game/Testing/` | Automated runs |
 | `game/Main.cs` | List of games, start-up |
-| `docs/` | Design and measurements |
+| `docs/` | Design, measurements, game ideas, and `TODO.md` with all open work |
 | `prototype/` | Early Python experiments; reference only, not shipped |
 
 ## Rules that are easy to break
@@ -73,6 +73,9 @@ This is the user's main PC. **Operational stability comes first.**
 
 - Documents describe the current state and the reasons that matter for it, not how it came about. Update them with
   every change of behaviour or decision.
+- **Keep `docs/TODO.md` up to date without being asked.** It is the one list of open work, open questions and parked
+  ideas. Add what is postponed, found on the way, or suggested and not rejected; remove what is done or rejected. Do it
+  in the same commit as the work, or at the end of a discussion. Longer ideas get their own document, linked from there.
 - Try uncertain ideas on a feature branch; merge when the user approves.
 - Report measured numbers, and label targets as targets.
 - Do not commit binaries, `.godot/`, `bin/`, `obj/` or `tools/`.
