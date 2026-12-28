@@ -26,5 +26,6 @@ dotnet build game                          # build the game code
 & $godot --path game -- bench              # GPU speed and accuracy tables
 & $godot --path game -- shot=<folder>      # captures all places and looks (absolute path)
 & $godot --path game -- dive=<folder>      # automated dive to 10^12x with frame times (absolute path)
+& $godot --path game -- low=<folder>       # shorter dive close to the ground, reports altitude
 & $godot --path game -- sync=<seed>        # drawn against collision heights; exit code 1 on failure
 ```

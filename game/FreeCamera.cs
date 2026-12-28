@@ -13,6 +13,7 @@ public partial class FreeCamera : Camera3D
 {
     private const float Clearance = 0.6f, Ceiling = 150, Speed = 16, LookSpeed = 1.8f;
     private float _yaw, _pitch;
+    private float _chosenHeight; // what the pilot set; terrain only lifts the camera temporarily
     private Vector3 _velocity;
 
     /// <summary>Set by tests to fly without a person: x = right, y = forward.</summary>
@@ -26,6 +27,7 @@ public partial class FreeCamera : Camera3D
     public void Reset(float height, float yaw, float pitch)
     {
         (Position, _yaw, _pitch, _velocity) = (new Vector3(0, height, 0), yaw, pitch, Vector3.Zero);
+        _chosenHeight = height;
         Rotation = new Vector3(_pitch, _yaw, 0);
     }
 
@@ -59,15 +61,20 @@ public partial class FreeCamera : Camera3D
         // Move level with the ground whatever the camera pitch.
         var target = (new Vector3(move.X, 0, move.Y).Rotated(Vector3.Up, _yaw) + Vector3.Up * climb * 0.7f) * speed;
         _velocity = _velocity.Lerp(target, 1 - MathF.Exp(-5 * dt));
-        Position = Position with { Y = Math.Min(Position.Y + _velocity.Y * dt, Ceiling) };
+        if (climb != 0 || Math.Abs(_velocity.Y) > 0.1f)
+            Position = Position with { Y = _chosenHeight = Math.Min(Position.Y + _velocity.Y * dt, Ceiling) };
         return new Vector2(_velocity.X, _velocity.Z) * dt;
     }
 
-    /// <summary>Lifts the camera over the ground, starting early for ground that rises ahead.</summary>
+    /// <summary>
+    /// Lifts the camera over the ground, starting early for ground that rises ahead, and returns it to
+    /// the height the pilot chose once the ground allows.
+    /// </summary>
     public void StayAbove(float ground, float groundAhead, double delta)
     {
-        float y = Position.Y, early = groundAhead + Clearance;
-        if (y < early) y = Mathf.Lerp(y, early, 1 - MathF.Exp(-4 * (float)delta));
+        float y = Position.Y, target = Math.Max(_chosenHeight, Math.Max(ground, groundAhead) + Clearance);
+        float rate = target > y ? 4 : 1; // down gently, to glide over a row of hills
+        y = Mathf.Lerp(y, target, 1 - MathF.Exp(-rate * (float)delta));
         Position = Position with { Y = Math.Max(y, ground + Clearance) };
     }
 
