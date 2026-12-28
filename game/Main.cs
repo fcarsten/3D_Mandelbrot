@@ -131,6 +131,7 @@ public partial class Main : Node3D
     public void ApplyTuning()
     {
         var look = Look.All[Tuning.Look];
+        Terrain.SetMist((float)Tuning.Mist.Value, (float)Tuning.MistHeight.Value, HazeDensity);
         look.Apply(Terrain);
         Terrain.Shape = Tuning.Shape;
         Terrain.SetParameter("water_level", (float)Tuning.Water.Value);
@@ -146,9 +147,11 @@ public partial class Main : Node3D
         _sky.SkyHorizonColor = _sky.GroundHorizonColor = _sky.GroundBottomColor = look.Horizon;
         _environment.AmbientLightEnergy = look.Ambient;
         _environment.FogLightColor = look.Horizon;
-        _environment.FogDensity = 0.0012f * (float)Tuning.Haze.Value;
+        _environment.FogDensity = HazeDensity;
         _panel.Refresh();
     }
+
+    private float HazeDensity => 0.0012f * (float)Tuning.Haze.Value;
 
     /// <summary>Lowest visible surface: ground, or water where that is higher.</summary>
     public float Surface(float x, float z)

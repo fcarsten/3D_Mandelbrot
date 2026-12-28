@@ -84,18 +84,34 @@ public partial class Terrain : Node3D
         foreach (var s in _slots) s.Material.SetShaderParameter(name, value);
     }
 
+    /// <summary>Switches between the shader with and without mist, so that no mist costs nothing.</summary>
+    public void SetMist(float amount, float height, float hazeDensity)
+    {
+        bool on = amount > 0;
+        if (on && _mistShader == null)
+        {
+            _mistShader = new Shader { Code = _shader!.Code.Replace("shader_type spatial;", "shader_type spatial;\n#define MIST") };
+        }
+        foreach (var s in _slots) s.Material.Shader = on ? _mistShader : _shader;
+        SetParameter("mist_amount", amount);
+        SetParameter("mist_height", height);
+        SetParameter("haze_density", hazeDensity);
+    }
+
+    private Shader? _shader, _mistShader;
+
     private Level Slot(int k) => _slots[((k % Levels) + Levels) % Levels];
 
     public override void _Ready()
     {
-        var shader = GD.Load<Shader>("res://shaders/terrain.gdshader");
+        _shader = GD.Load<Shader>("res://shaders/terrain.gdshader");
         var mesh = new PlaneMesh { Size = Godot.Vector2.One * Chunk, SubdivideWidth = Chunk - 1, SubdivideDepth = Chunk - 1 };
         for (int i = 0; i < Levels; i++)
         {
             var level = _slots[i];
             var next = _slots[(i + 1) % Levels];
             var m = level.Material;
-            m.Shader = shader;
+            m.Shader = _shader;
             m.SetShaderParameter("shape_fine", level.ShapeTexture);
             m.SetShaderParameter("tint_fine", level.TintTexture);
             m.SetShaderParameter("shape_coarse", next.ShapeTexture);
@@ -361,6 +377,7 @@ public partial class Terrain : Node3D
         SetParameter("noise_base", bases);
         SetParameter("noise_size", sizes);
         SetParameter("noise_weight", weights);
+        SetParameter("octave_shift", (float)(first - exact));
     }
 
     /// <summary>

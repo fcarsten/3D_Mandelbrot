@@ -19,6 +19,7 @@ const int OCTAVES = 7;
 uniform vec2 noise_base[OCTAVES];
 uniform float noise_size[OCTAVES];
 uniform float noise_weight[OCTAVES];
+uniform float octave_shift;        // size of the first octave, -1 to 0
 
 uniform float water_level = 0.4;   // render units
 uniform bool ridge = false;
@@ -82,6 +83,13 @@ void vertex() {
     VERTEX.y = world.y;
 }
 
+// While zooming, an octave moves on to the next index each time the scale doubles. Whatever depends on the
+// octave must therefore follow its size, not its index, or the pattern jumps at that moment.
+// Size of an octave as a continuous number: index - 1 to index.
+float octave_level(int i) {
+    return float(i) + octave_shift;
+}
+
 float hash(vec2 p) {
     p = mod(p, 1024.0); // same period as noise_base
     vec3 q = fract(vec3(p.xyx) * 0.1031);
@@ -108,6 +116,48 @@ float grain(vec2 p, mat2 plane, float px) {
     return sum * 1.6;
 }
 
+#ifdef MIST
+// A layer of mist over the sea. Its density falls off with height; the amount between the camera and a
+// point follows from the integral along the line of sight.
+uniform float mist_amount = 0.0;   // 0 to 1
+uniform float mist_height = 5.0;   // approximate top above the water, at full amount
+uniform vec3 mist_color : source_color;
+uniform vec3 haze_color : source_color;
+uniform float haze_density = 0.0;
+
+vec4 mist(vec3 eye, vec3 point) {
+    vec3 ray = point - eye;
+    float dist = length(ray);
+    float falloff = mist_height / 3.0;
+    float base = ridge ? 0.0 : water_level;
+    float top = base + mist_height;
+
+    // Billows: look up noise where the line of sight enters the layer.
+    float enter = eye.y > top && point.y < top ? (eye.y - top) / (eye.y - point.y) : (eye.y > top ? 1.0 : 0.0);
+    vec2 p = (eye + ray * enter).xz;
+    float px = dist * enter * 0.0015;
+    float billow = 0.0;
+    for (int i = 3; i < OCTAVES; i++) {
+        float w = noise_weight[i] * 1.6 * (1.0 - smoothstep(0.25, 0.9, px / noise_size[i]));
+        w *= smoothstep(2.0, 3.0, octave_level(i)); // the smallest octave fades in and out
+        vec2 drift = vec2(0.12, 0.07) * TIME; // the same for all octaves, see octave_level
+        if (w > 0.001) billow += w * (noise(p / noise_size[i] + noise_base[i] + drift) * 2.0 - 1.0);
+    }
+
+    float a = max(eye.y - base, 0.0) / falloff;
+    float b = max(point.y - base - billow * mist_height * 0.35, 0.0) / falloff;
+    float slope_ab = a - b;
+    float mean = abs(slope_ab) > 0.001 ? (exp(-b) - exp(-a)) / slope_ab : exp(-a);
+    // Distance is compressed, so that thin mist does not turn into a wall at the horizon.
+    float path = dist / (1.0 + dist / 150.0);
+    float strength = pow(mist_amount, 3.0) * exp(3.0) / falloff;
+    float opacity = 1.0 - exp(-strength * mean * path);
+    // Tops catch the light, hollows are darker and bluer.
+    float lit = clamp(0.5 + 0.9 * billow, 0.0, 1.0);
+    return vec4(mist_color * mix(vec3(0.62, 0.70, 0.80), vec3(1.0), lit), opacity);
+}
+#endif
+
 float contour_line(float value, float spacing, float width) {
     float d = abs(fract(value / spacing + 0.5) - 0.5) * spacing / width;
     return 1.0 - smoothstep(0.5, 1.6, d);
@@ -127,9 +177,10 @@ void fragment() {
         vec2 wave = vec2(0.0);
         for (int i = 0; i < 4; i++) {
             float w = noise_weight[i] * (1.0 - smoothstep(0.25, 0.9, px / noise_size[i]));
+            w *= 1.0 - smoothstep(2.0, 3.0, octave_level(i)); // the largest octave fades in and out
             if (w < 0.001) continue;
             vec2 q = world.xz / noise_size[i] + noise_base[i];
-            float t = TIME * (0.9 - 0.15 * float(i));
+            float t = TIME * 0.7; // the same for all octaves, see octave_level
             wave += w * 5.0 * (vec2(noise(q + vec2(t, 0.4 * t)), noise(q + vec2(-0.5 * t, t) + 40.0)) * 2.0 - 1.0);
         }
         n = normalize(vec3(wave.x * 0.035, 1.0, wave.y * 0.035));
@@ -173,4 +224,11 @@ void fragment() {
         EMISSION = glow * (neon * contour * 2.0 + shore_color * near_set * 0.5);
     }
     NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
+#ifdef MIST
+    // Writing FOG replaces the engine's haze, so it is added here again, in front of the mist.
+    vec4 m = mist(CAMERA_POSITION_WORLD, world);
+    float haze = 1.0 - exp(-distance(CAMERA_POSITION_WORLD, world) * haze_density);
+    float total = 1.0 - (1.0 - m.a) * (1.0 - haze);
+    FOG = vec4((m.rgb * m.a * (1.0 - haze) + haze_color * haze) / max(total, 1e-4), total);
+#endif
 }
