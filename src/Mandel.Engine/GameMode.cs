@@ -1,4 +1,12 @@
+using Mandel.Core;
+
 namespace Mandel.Engine;
+
+/// <summary>View widths allowed by the rules.</summary>
+public readonly record struct ZoomRange(double Min, double Max)
+{
+    public static readonly ZoomRange Free = new(Viewpoint.MinWidth, Viewpoint.MaxWidth);
+}
 
 /// <summary>
 /// Rules of one game. Games live in Mandel.Games and only this interface connects them to the engine.
@@ -18,11 +26,14 @@ public abstract class GameMode
     /// <summary>One tick, after all drones have moved.</summary>
     public virtual void Step(World world) { }
 
-    /// <summary>
-    /// Whether a player may zoom in now. Also evaluated where the drone is flown, not only on the host,
-    /// so it must depend only on state that is written.
-    /// </summary>
-    public virtual bool MayZoomIn(World world, Player player) => true;
+    // The next two are evaluated where the drone is flown, not only on the host, so they must depend only
+    // on state that is written.
+
+    /// <summary>View widths a player may zoom to now.</summary>
+    public virtual ZoomRange ZoomRange(World world, Player player) => Engine.ZoomRange.Free;
+
+    /// <summary>Lets the game take over the controls, for example during an automatic manoeuvre.</summary>
+    public virtual PilotInput Steer(World world, Player player, PilotInput input) => input;
 
     public virtual void Write(BinaryWriter w) { }
     public virtual void Read(BinaryReader r) { }

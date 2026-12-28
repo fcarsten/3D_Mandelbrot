@@ -22,4 +22,4 @@ public abstract partial class GameView : Node3D
 }
 
 /// <summary>A game that can be started: its rules and its display.</summary>
-public sealed record GameEntry(string Name, Func<GameMode> Rules, Func<GameView> View);
+public sealed record GameEntry(string Name, string Description, Func<GameMode> Rules, Func<GameView> View);

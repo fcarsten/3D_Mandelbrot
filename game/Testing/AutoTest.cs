@@ -12,12 +12,15 @@ namespace MandelbrotFlyer.Testing;
 /// captures mist settings, "smooth" looks for sudden changes of the picture while zooming, "steps=&lt;folder&gt;" captures one place at three zoom steps, "low=&lt;folder&gt;" does a shorter one
 /// from the seahorse valley, "deep=&lt;folder&gt;" one to the zoom limit, "sync=&lt;seed&gt;" compares drawn and collision heights after
 /// random actions, "trip=&lt;folder&gt;" and "sporttrip=&lt;folder&gt;" fly to a spiral and back using only the
-/// controls and the display, "turn=&lt;folder&gt;" captures
+/// controls and the display, "descent=&lt;folder&gt;" lets a bot play Descent, "turn=&lt;folder&gt;" captures
 /// right turns, "players=&lt;folder&gt;" captures drones of other players at other scales. An exception fails the run.
 /// </summary>
 public abstract class AutoTest(Main main)
 {
     protected Main Main { get; } = main;
+
+    /// <summary>Game to run the test in.</summary>
+    public virtual string Game => "explore";
 
     /// <summary>Replaces the pilot.</summary>
     public virtual PilotInput NextInput() => new(0, 0, 0, 0, Main.Pilot.Heading, Main.Pilot.Pitch);
@@ -37,6 +40,7 @@ public abstract class AutoTest(Main main)
             if (a.StartsWith("deep=")) return new Dive(main, a[5..], 9, Viewpoint.MinWidth * 1.01);
             if (a.StartsWith("trip=")) return new Trip(main, a[5..], 0);
             if (a.StartsWith("sporttrip=")) return new Trip(main, a[10..], 1);
+            if (a.StartsWith("descent=")) return new DescentRun(main, a[8..]);
             if (a.StartsWith("cycle=")) return new Cycle(main, a[6..]);
             if (a.StartsWith("turn=")) return new Turn(main, a[5..]);
             if (a.StartsWith("players=")) return new Players(main, a[8..]);
@@ -504,6 +508,44 @@ public abstract class AutoTest(Main main)
             GD.Print($"{(ok ? "ok  " : "FAIL")} {string.Join(", ", drones.Select(d => $"{d.Position} x{d.Scale.X:0.0}"))}");
             Save($"{folder}/players.png");
             Quit(ok);
+        }
+    }
+
+    /// <summary>A bot plays Descent for three layers, with calm and then sport handling.</summary>
+    private sealed class DescentRun(Main main, string folder) : AutoTest(main)
+    {
+        private readonly List<double> _times = [];
+        private double _elapsed, _nextPhoto = 2;
+        private int _photos, _skip, _depth;
+
+        public override string Game => "descent";
+
+        private Diver Diver => ((Descent)Main.World.Game).Find(Main.Me.Id)!;
+
+        public override PilotInput NextInput()
+        {
+            var input = DescentBot.Play(Main.World, Main.Me, (byte)(_depth % 2));
+            // Use the sonar now and then, as a player would.
+            if (Main.World.Tick % 900 == 200 && Diver.Energy > 30) input = input with { Buttons = Buttons.Special };
+            Main.Pilot.Face(input.Heading, input.Pitch);
+            return input;
+        }
+
+        public override void AfterFrame(double delta)
+        {
+            _elapsed += delta;
+            if (_skip > 0) _skip--;
+            else if (_elapsed > 1) _times.Add(delta * 1000);
+            if (_elapsed > _nextPhoto)
+            {
+                _nextPhoto = _elapsed + (Diver.Gate >= 0 ? 1.5 : 5);
+                _skip = 2;
+                Save($"{folder}/descent{_photos++:00}.png");
+            }
+            if (Diver.Deepest > _depth) GD.Print($"depth {_depth = Diver.Deepest} after {_elapsed:0} s, energy {Diver.Energy:0}, width {View.Width:0.0e+0}");
+            if (Diver.Deepest < 3 && _elapsed < 150) return;
+            GD.Print($"{(Diver.Deepest >= 3 ? "ok  " : "FAIL")} descent: {Summary(_times)}");
+            Quit(Diver.Deepest >= 3);
         }
     }
 

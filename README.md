@@ -1,9 +1,11 @@
 # 3D Mandelbrot Flyer
 
 Fly a drone through an endlessly detailed 3D Mandelbrot landscape. Early development: the
-drone flies with calm or sport handling, chase or cockpit camera, and practically endless zoom . See [docs/DESIGN.md](docs/DESIGN.md) for the design and plan,
+drone flies with calm or sport handling, chase or cockpit camera, and practically endless zoom. There is a
+first small game, **Descent**, and free flight. See [docs/DESIGN.md](docs/DESIGN.md) for the design and plan,
 and [docs/GAME-IDEAS.md](docs/GAME-IDEAS.md) for where the game might go.
 
+![Descent](docs/descent.png)
 ![Drone](docs/m3-drone.png)
 ![Dive from the full set](docs/m2-dive.png)
 ![Terrain and looks](docs/m1-looks.png)
@@ -25,8 +27,8 @@ dotnet test src/Mandel.Core.Tests          # maths tests
 dotnet test src/Mandel.Engine.Tests        # flight, world state and game rules
 dotnet build game                          # build the game code
 & $godot --path game --headless --import   # once, and after shader changes
-& $godot --path game                       # explore; controls are shown on screen
-& $godot --path game -- game=explore       # starts a certain game
+& $godot --path game                       # menu, then a game; controls are shown on screen
+& $godot --path game -- game=explore       # skips the menu; also game=descent
 & $godot --path game -- bench              # GPU speed and accuracy tables
 & $godot --path game -- shot=<folder>      # captures all places and looks (absolute path)
 & $godot --path game -- dive=<folder>      # automated dive to 10^12x with frame times (absolute path)
@@ -37,6 +39,8 @@ dotnet build game                          # build the game code
 & $godot --path game -- deep=<folder>      # dive to the zoom limit
 & $godot --path game -- trip=<folder>      # flies to a spiral and back with the calm drone
 & $godot --path game -- sporttrip=<folder> # the same with sport handling
+& $godot --path game -- descent=<folder>   # a bot plays Descent for three layers
+& $godot --path game -- menu=<folder>      # menu, game, and back, three times
 & $godot --path game -- cycle=<folder>     # zooming in and out again must not lower the drone
 & $godot --path game -- turn=<folder>      # banking in turns, both styles and cameras
 & $godot --path game -- players=<folder>   # drones of other players at other scales
@@ -45,6 +49,7 @@ dotnet build game                          # build the game code
 
 ## Adding a game
 
-1. Rules: a class derived from `GameMode` in `src/Mandel.Games/`, see `Explore.cs`.
+1. Rules: a class derived from `GameMode` in `src/Mandel.Games/`, see `Explore.cs` for a small and `Descent.cs` for a
+   larger example.
 2. Display: a class derived from `GameView` in `game/Games/`, see `ExploreView.cs`.
 3. An entry in the list in `game/Main.cs`.

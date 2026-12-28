@@ -98,7 +98,7 @@ public sealed class World(GameMode game, bool isHost = true)
                 : new PilotInput(0, 0, 0, 0, p.State.Heading, p.State.Pitch, p.State.Style);
             if (p.Ground == null) continue;
             p.Previous = p.State;
-            p.State = Flight.Step(p.State, p.Input, p.Ground, Rules, Game.MayZoomIn(this, p), out float impact);
+            p.State = Flight.Step(p.State, Game.Steer(this, p, p.Input).Clean(), p.Ground, Rules, Game.ZoomRange(this, p), out float impact);
             if (impact > 0) Raise(new Bumped(p.Id, impact));
         }
         if (IsHost) Game.Step(this);

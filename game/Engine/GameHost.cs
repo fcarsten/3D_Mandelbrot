@@ -24,6 +24,7 @@ public abstract partial class GameHost : Node3D
     private TuningPanel _panel = null!;
     private GameView _view = null!;
     private int _jumps = -1;      // of the local drone, as far as already handled
+    private int? _look;           // chosen by the game
     private float _surface;       // drawn surface below the local drone
 
     public Terrain Terrain { get; } = new();
@@ -31,6 +32,7 @@ public abstract partial class GameHost : Node3D
     public Tuning Tuning { get; } = new();
     public Pilot Pilot { get; } = new();
     public Hud Hud { get; } = new();
+    public Tones Tones { get; } = new();
     public World World { get; private set; } = null!;
     public Player Me { get; private set; } = null!;
 
@@ -44,6 +46,7 @@ public abstract partial class GameHost : Node3D
         AddChild(Camera);
         AddChild(_sun);
         AddChild(Pilot);
+        AddChild(Tones);
         _environment = new Godot.Environment
         {
             BackgroundMode = Godot.Environment.BGMode.Sky,
@@ -84,7 +87,7 @@ public abstract partial class GameHost : Node3D
     public void ApplyTuning()
     {
         World.Rules = Terrain.Rules = Tuning.Rules;
-        var look = Look.All[Tuning.Look];
+        var look = Look.All[_look ?? Tuning.Look];
         float haze = 0.0012f * (float)Tuning.Haze.Value;
         Terrain.SetMist((float)Tuning.Mist.Value, (float)Tuning.MistHeight.Value, haze);
         look.Apply(Terrain);
@@ -99,6 +102,13 @@ public abstract partial class GameHost : Node3D
         _environment.FogLightColor = look.Horizon;
         _environment.FogDensity = haze;
         _panel.Refresh();
+    }
+
+    /// <summary>Lets the game choose a look. The player's own choice stays stored and returns when they change it.</summary>
+    public void UseLook(int look)
+    {
+        _look = look;
+        ApplyTuning();
     }
 
     /// <summary>Drawn surface at a position relative to the local drone: land, or water where that is higher.</summary>
@@ -183,17 +193,18 @@ public abstract partial class GameHost : Node3D
         JoyButton button = e is InputEventJoypadButton b ? b.ButtonIndex : JoyButton.Invalid;
         switch (key, button)
         {
-            case (Key.Escape, _): GetTree().Quit(); break;
             case (Key.L, _) or (_, JoyButton.DpadDown): NextLook(1); break;
             case (_, JoyButton.DpadUp): NextLook(-1); break;
-            case (Key.R, _) or (_, JoyButton.Y): Tuning.Ridge = !Tuning.Ridge; ApplyTuning(); break;
+            case (Key.R, _): Tuning.Ridge = !Tuning.Ridge; ApplyTuning(); break;
             case (Key.Tab, _) or (_, JoyButton.X): _panel.Visible = !_panel.Visible; break;
+            case (Key.M, _): Tones.Muted = !Tones.Muted; break;
             case (Key.H, _) or (_, JoyButton.Start): Hud.ToggleHelp(); break;
         }
     }
 
     private void NextLook(int step)
     {
+        _look = null;
         Tuning.Look = Mathf.PosMod(Tuning.Look + step, Look.All.Length);
         ApplyTuning();
     }

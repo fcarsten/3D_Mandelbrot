@@ -1,4 +1,5 @@
 using System.Numerics;
+using Mandel.Core;
 
 namespace Mandel.Engine;
 
@@ -11,9 +12,9 @@ public static class Flight
     public const float Clearance = 0.6f, Ceiling = 150;
     private const float ZoomSpeed = 0.8f, HardImpact = 4;
 
-    /// <param name="mayZoomIn">False if the rules of the game forbid zooming in here and now.</param>
+    /// <param name="range">Scales allowed by the rules of the game.</param>
     /// <param name="impact">Speed of a collision in this tick, otherwise 0.</param>
-    public static DroneState Step(DroneState s, in PilotInput input, IGround ground, in Rules rules, bool mayZoomIn, out float impact)
+    public static DroneState Step(DroneState s, in PilotInput input, IGround ground, in Rules rules, ZoomRange range, out float impact)
     {
         const float dt = World.TickSeconds;
         var style = FlightStyle.All[input.Style];
@@ -49,10 +50,16 @@ public static class Flight
         float growth = 0;
         if (Math.Abs(s.ZoomSpeed) > 0.005f)
         {
-            var next = s.View.Zoom(Math.Exp(-s.ZoomSpeed * dt));
             bool inwards = s.ZoomSpeed > 0;
-            if (inwards && next == s.View) s.ZoomStop = ZoomStop.Deepest;
-            else if (inwards && !mayZoomIn) s.ZoomStop = ZoomStop.NotAllowed;
+            var next = s.View.Zoom(Math.Exp(-s.ZoomSpeed * dt));
+            bool deepest = inwards && next == s.View;
+            next = next with { Width = inwards ? Math.Max(next.Width, Math.Min(range.Min, s.View.Width)) : Math.Min(next.Width, Math.Max(range.Max, s.View.Width)) };
+            if (deepest) s.ZoomStop = ZoomStop.Deepest;
+            else if (next == s.View && s.View.Width < Viewpoint.MaxWidth)
+            {
+                s.ZoomSpeed = 0;
+                if (input.Zoom != 0) s.ZoomStop = ZoomStop.NotAllowed;
+            }
             else if (inwards && covered && !ground.CoastInReach(s.View)) s.ZoomStop = ZoomStop.NothingFiner;
             else if (covered)
             {

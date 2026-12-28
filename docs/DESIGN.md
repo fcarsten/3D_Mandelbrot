@@ -1,7 +1,7 @@
 # 3D Mandelbrot Flyer: design
 
 How the program works and why. Setup and commands are in the [README](../README.md), GPU speeds in
-[MEASUREMENTS](MEASUREMENTS.md), game concepts in [GAME-IDEAS](GAME-IDEAS.md).
+[MEASUREMENTS](MEASUREMENTS.md), ideas for games in [GAME-IDEAS](GAME-IDEAS.md).
 
 ## 1. Decisions
 
@@ -111,6 +111,9 @@ GPU.
 The three `Mandel.*` libraries do not refer to Godot, and the engine does not refer to any game. A unit test
 checks both.
 
+Besides `Step`, a `GameMode` can limit the scales a player may zoom to (`ZoomRange`) and take over the controls (`Steer`),
+for example for an automatic dive. Both run where the drone is flown.
+
 - **Fixed ticks.** The world advances 60 times per second, whatever the display does. The display blends
   between the last two ticks; only the view direction is newer, so that turning feels immediate.
 - **One entrance.** Players act only through `PilotInput`, a small value that can come from a gamepad,
@@ -151,7 +154,32 @@ The numbers are in `FlightStyle.cs`.
   shrinks into the sea. It stops at `Rules.SafeHeight`. Flying lower by choice remains possible.
 - **Banking** in turns is appearance only. It grows with speed and turn rate, and is reversed when flying backwards.
 
-## 7. Targets and measurements
+## 7. Descent
+
+The goal is to get as deep as possible. A game consists of **layers**, each a landscape at one fixed scale.
+
+| Element | Rule |
+|---|---|
+| Energy | At most 100, starts at 25. Drains by 0.5 per second, or 4 when more than 240 m from the entry |
+| Orbs | 5 energy each, in trails along the rivers, so collecting means flying low. Return after 90 seconds |
+| Gates | Up to three per layer, 50 to 240 m from the entry. Visible once a player has been within 60 m |
+| Sonar | Always pings, faster and higher near a gate. An active ping costs 5 energy and shows all gates for 6 seconds |
+| Dive | At a gate, holding zoom in. Costs 30 energy plus 5 per depth. About 6 seconds, up to 100 times deeper |
+| No energy | Back to the entry of the layer above, with 25 energy |
+| Bottom | After about 13 layers the number format ends. There are no more gates |
+
+- **Everything follows from the entry point** of a layer, so the same dive leads to the same place for everyone.
+  Players in the same layer share its orbs and gates.
+- **Gates are islands**, found by `Nucleus`. A step of 100 times passes them long before they fill the view:
+  islands within islands have periods that multiply and would soon need too many iterations.
+- Layers are computed in the background during the dive, in a few tenths of a second.
+- Each layer has its own look.
+- `DescentBot` plays through the normal controls, for tests.
+
+Not included yet: enemies, guardians, choice of start, saving a game, and a stored record. Orbs do not move if the
+terrain sliders are changed during a game.
+
+## 8. Targets and measurements
 
 | | |
 |---|---|
@@ -162,13 +190,13 @@ The numbers are in `FlightStyle.cs`.
 
 Only the reference PC has been measured. Integrated GPUs are best effort.
 
-## 8. Roadmap
+## 9. Roadmap
 
 | Step | Content | Status |
 |---|---|---|
 | M0 to M2 | Technology, look, endless zoom | Done |
 | M3 | Drone, cameras, HUD, engine for games | Done |
-| Game 1 | Descent, first step: energy, gates, sonar | In progress |
+| Game 1 | Descent, first step: energy, gates, sonar | Built, to be judged by playing |
 | M4 | Bookmarks, settings, quality presets, minimap, wind and motor sound, exported `.exe` | Later |
 | VR | Quest 3 by Link or Virtual Desktop; 90 fps in stereo, eye distance in units, comfort options | Later |
 
@@ -176,7 +204,7 @@ M4 is complete when the program runs on another Windows 11 PC without developmen
 triggers a SmartScreen warning; signing costs money, so the release will explain the warning. It must
 include the licence notices of Godot and its libraries.
 
-## 9. Risks
+## 10. Risks
 
 | Risk | Response |
 |---|---|

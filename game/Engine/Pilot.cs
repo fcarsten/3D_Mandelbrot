@@ -54,6 +54,7 @@ public partial class Pilot : Node
             case (Key.Period, _) or (_, JoyButton.DpadRight): _pressed |= Buttons.Next; break;
             case (Key.Comma, _) or (_, JoyButton.DpadLeft): _pressed |= Buttons.Previous; break;
             case (Key.Enter, _) or (_, JoyButton.Back): _pressed |= Buttons.Action; break;
+            case (Key.Space, _) or (_, JoyButton.Y): _pressed |= Buttons.Special; break;
             case (Key.F, _) or (_, JoyButton.A):
                 _style = (byte)((_style + 1) % FlightStyle.All.Length);
                 SavePreferences();

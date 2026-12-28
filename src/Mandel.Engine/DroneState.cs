@@ -56,9 +56,7 @@ public struct DroneState
 
     public readonly void Write(BinaryWriter w)
     {
-        WriteFixed(w, View.Point.Re);
-        WriteFixed(w, View.Point.Im);
-        w.Write(View.Width);
+        View.Write(w);
         foreach (float v in (ReadOnlySpan<float>)[Y, Velocity.X, Velocity.Y, Velocity.Z, Tilt.X, Tilt.Y, Bank, Heading, Pitch, ZoomSpeed, Chosen, Land, Lift])
             w.Write(v);
         w.Write((byte)ZoomStop);
@@ -68,9 +66,7 @@ public struct DroneState
 
     public static DroneState Read(BinaryReader r)
     {
-        var point = new BigComplex(ReadFixed(r), ReadFixed(r), Places.Bits);
-        double width = r.ReadDouble();
-        if (!(width >= Viewpoint.MinWidth && width <= Viewpoint.MaxWidth)) throw new InvalidDataException("Bad scale");
+        var view = Viewpoint.Read(r);
         float Next(bool mayBeNaN = false)
         {
             float v = r.ReadSingle();
@@ -78,26 +74,11 @@ public struct DroneState
         }
         var s = new DroneState
         {
-            View = new Viewpoint(point, width),
+            View = view,
             Y = Next(), Velocity = new Vector3(Next(), Next(), Next()), Tilt = new Vector2(Next(), Next()), Bank = Next(),
             Heading = Next(), Pitch = Next(), ZoomSpeed = Next(), Chosen = Next(), Land = Next(mayBeNaN: true), Lift = Next(),
             ZoomStop = (ZoomStop)r.ReadByte(), Style = r.ReadByte(), Jumps = r.ReadInt32(),
         };
         return s.Style < FlightStyle.All.Length ? s : throw new InvalidDataException("Bad flight style");
-    }
-
-    private static void WriteFixed(BinaryWriter w, BigInteger v)
-    {
-        var bytes = v.ToByteArray();
-        w.Write((byte)bytes.Length);
-        w.Write(bytes);
-    }
-
-    private static BigInteger ReadFixed(BinaryReader r)
-    {
-        int length = r.ReadByte();
-        if (length is 0 or > Places.Bits / 8 + 2) throw new InvalidDataException("Bad position");
-        var bytes = r.ReadBytes(length);
-        return bytes.Length == length ? new BigInteger(bytes) : throw new EndOfStreamException();
     }
 }

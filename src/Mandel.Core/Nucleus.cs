@@ -31,7 +31,9 @@ public static class Nucleus
             Complex dz = 0;
             for (int n = 0; n < period; n++)
             {
-                dz = 2 * zb.ToComplex() * dz + 1;
+                var z = zb.ToComplex();
+                if (z.Magnitude > 1e100) return null; // far outside the set; the number would grow without limit
+                dz = 2 * z * dz + 1;
                 zb = zb.Square() + c;
             }
             var delta = zb.ToComplex() / dz;

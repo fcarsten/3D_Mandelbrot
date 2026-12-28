@@ -31,7 +31,7 @@ public class FlightTests
     {
         for (int i = 0; i < seconds * World.TicksPerSecond; i++)
         {
-            s = Flight.Step(s, input, ground, Plain, true, out float impact);
+            s = Flight.Step(s, input, ground, Plain, ZoomRange.Free, out float impact);
             Assert.True(float.IsFinite(s.Y) && float.IsFinite(s.Velocity.LengthSquared()));
             check?.Invoke(s, impact);
         }
@@ -193,15 +193,20 @@ public class FlightTests
     {
         var ground = new TestGround((_, _) => 0, Home);
         var zoom = Input(zoom: 1);
-        Assert.Equal(ZoomStop.NotAllowed, Flight.Step(Start(), zoom, ground, Plain, false, out _).ZoomStop);
+        Assert.Equal(ZoomStop.NotAllowed, Flight.Step(Start(), zoom, ground, Plain, new ZoomRange(Home.Width, Home.Width), out _).ZoomStop);
         ground.Coast = false;
-        var s = Flight.Step(Start(), zoom, ground, Plain, true, out _);
+        var s = Flight.Step(Start(), zoom, ground, Plain, ZoomRange.Free, out _);
         Assert.Equal((ZoomStop.NothingFiner, Home.Width), (s.ZoomStop, s.View.Width));
         ground.Coast = true;
         s = Start() with { View = Home with { Width = Viewpoint.MinWidth } };
-        Assert.Equal(ZoomStop.Deepest, Flight.Step(s, zoom, ground, Plain, true, out _).ZoomStop);
-        ground.Coast = false; // out is always possible
-        Assert.True(Flight.Step(Start(), Input(zoom: -1), ground, Plain, false, out _).View.Width > Home.Width);
+        Assert.Equal(ZoomStop.Deepest, Flight.Step(s, zoom, ground, Plain, ZoomRange.Free, out _).ZoomStop);
+        ground.Coast = false; // out needs no coast
+        Assert.True(Flight.Step(Start(), Input(zoom: -1), ground, Plain, ZoomRange.Free, out _).View.Width > Home.Width);
+        // Allowed scales are reached exactly
+        s = Start();
+        ground.Coast = true;
+        for (int i = 0; i < 200; i++) s = Flight.Step(s, zoom, ground, Plain, new ZoomRange(Home.Width / 3, Home.Width), out _);
+        Assert.Equal(Home.Width / 3, s.View.Width);
     }
 
     [Fact]

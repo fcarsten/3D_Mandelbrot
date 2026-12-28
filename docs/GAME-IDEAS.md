@@ -1,8 +1,7 @@
 # Game ideas
 
-Brainstorm, 2026-12-28. The leading candidate is **Descent**, the action RPG.
-Decided: single player first, but multiplayer stays possible. All games share one engine, so several
-ideas can be tried; see "Engine and games" in [DESIGN.md](DESIGN.md).
+Ideas, not decisions. The leading one is **Descent**, an action RPG. Its first step, without combat, exists;
+its rules are in [DESIGN.md](DESIGN.md), section 7. This document holds what could come next.
 
 ## What makes this world special
 
@@ -42,20 +41,8 @@ later be guarded.
 | Level number | The island's period could set the theme, difficulty or guardian |
 | Returning | Zooming out is cheap or free, so the way back to a base is always open |
 
-### What already exists
-
-- Flying already keeps the scale fixed, which is how a layer would be played. Only the zoom buttons
-  would have to depend on gates and energy.
-- An automatic dive towards a point existed until commit f8e90a9 and could return for gates.
-- The island finder can place gates. Island Hunter's sonar would be a natural way to search for them.
-- Collision heights are available on the CPU, so enemies can move on the ground without extra GPU work.
-
 ### Consequences
 
-- Free zooming would be **switched off** in this mode, or limited to a small range. It should remain
-  as a separate free-flight mode.
-- A layer needs an edge, since the land goes on forever. Possible: energy drains with distance from
-  the entry gate, or haze and storms close in.
 - Combat needs enemies, effects, sound and balancing. It is by far the largest item here, and free
   artwork must be found or generated in code.
 - Land looks similar at many depths. Layers need their own palette, light, water level and enemies to
@@ -71,10 +58,10 @@ later be guarded.
 5. Does descending cost more with depth, and is there a goal at the bottom?
 6. Are enemies tied to one scale, or can some follow you through a gate?
 
-### Smallest useful test
+### Next steps
 
-No combat: energy orbs to collect, three gates per layer, a sonar to find them, and an energy cost to
-dive. If searching and diving are already fun, monsters will add to it. If not, they will not save it.
+The first step answers one question: are searching and diving already fun? If so, monsters will add to it.
+If not, they will not save it. After that: first enemies, then guardians, equipment and progress.
 
 ## Other ideas
 
@@ -117,14 +104,3 @@ Effort is a rough judgement relative to the other ideas.
 | Scale Combat | Core | High | Yes |
 | Rising Tide | Core | Medium | Yes |
 | Zen Flight | Core | Low | No |
-
-## How they combine
-
-Several ideas are building blocks of Descent, so it can grow in playable steps:
-
-1. **Island Hunter:** sonar and gates.
-2. **Expedition:** energy as the cost of depth. Together with step 1, this is the smallest useful test.
-3. **Scale Combat:** the first enemies.
-4. **Guardians, equipment and progress:** the full action RPG.
-
-Each step is a game in itself, and stopping after any of them still leaves something worth playing.

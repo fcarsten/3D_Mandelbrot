@@ -8,20 +8,28 @@ using MandelbrotFlyer.Testing;
 namespace MandelbrotFlyer;
 
 /// <summary>
-/// Starts a game. Arguments after "--": "game=&lt;id&gt;" selects one, others select a test, see
-/// <see cref="AutoTest"/>.
+/// Shows the menu and starts a game. Arguments after "--": "game=&lt;id&gt;" starts one directly, others select a
+/// test, see <see cref="AutoTest"/>.
 /// </summary>
 public partial class Main : GameHost
 {
     /// <summary>All games. A new one needs rules in Mandel.Games, a view in game/Games, and an entry here.</summary>
-    private static readonly GameEntry[] Games = [new("Explore", () => new Explore(), () => new ExploreView())];
+    private static readonly GameEntry[] Games = 
+    [
+        new("Descent", "Find gates by sonar, collect energy, dive as deep as you can", () => new Descent(), () => new DescentView()),
+        new("Free flight", "Fly and zoom wherever you like", () => new Explore(), () => new ExploreView()),
+    ];
 
     private AutoTest? _test;
+    private CanvasLayer? _menu;
 
     public override void _Ready()
     {
         try
         {
+            // After a game, its video memory is released only when the garbage collector gets to it.
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
             var args = OS.GetCmdlineUserArgs();
             if (args.Contains("bench"))
             {
@@ -32,7 +40,15 @@ public partial class Main : GameHost
             }
             _test = AutoTest.Create(this, args);
             string? id = args.FirstOrDefault(a => a.StartsWith("game="))?[5..];
-            var game = id == null ? Games[0] : Games.FirstOrDefault(g => g.Rules().Id == id)
+            if (id == null && _test == null)
+            {
+                _menu = new CanvasLayer();
+                AddChild(_menu);
+                _menu.AddChild(new GameMenu(Games, Choose));
+                return;
+            }
+            id ??= _test!.Game;
+            var game = Games.FirstOrDefault(g => g.Rules().Id == id)
                 ?? throw new ArgumentException($"Unknown game {id}. Available: {string.Join(", ", Games.Select(g => g.Rules().Id))}");
             Run(game, _test == null);
         }
@@ -45,12 +61,29 @@ public partial class Main : GameHost
         }
     }
 
+    /// <summary>For the menu test.</summary>
+    internal bool InMenu => _menu != null;
+
+    internal void ChooseFirst() => Choose(Games[0]);
+
+    /// <summary>Back to the menu by starting afresh.</summary>
+    internal void Leave() => Callable.From(() => GetTree().ReloadCurrentScene()).CallDeferred();
+
+    private void Choose(GameEntry game)
+    {
+        _menu!.QueueFree();
+        _menu = null;
+        Run(game, true);
+    }
+
     protected override PilotInput NextInput() => _test?.NextInput() ?? base.NextInput();
 
     public override void _Process(double delta)
     {
         try
         {
+            if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("menu=")) is { } m) MenuRun.Frame(this, m[5..]);
+            if (_menu != null) return;
             Advance(delta);
             _test?.AfterFrame(delta);
         }
@@ -64,6 +97,12 @@ public partial class Main : GameHost
 
     public override void _UnhandledInput(InputEvent e)
     {
-        if (_test == null) base._UnhandledInput(e);
+        if (_test != null) return;
+        if (e is InputEventKey { PhysicalKeycode: Key.Escape, Pressed: true, Echo: false })
+        {
+            if (_menu != null) GetTree().Quit();
+            else Leave();
+        }
+        else if (_menu == null) base._UnhandledInput(e);
     }
 }

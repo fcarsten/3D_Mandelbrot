@@ -8,6 +8,7 @@ public enum Buttons : byte
     Next = 2,           // the others are set for exactly one tick per press; games decide what they mean
     Previous = 4,
     Action = 8,
+    Special = 16,
 }
 
 /// <summary>

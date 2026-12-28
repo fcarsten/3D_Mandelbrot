@@ -16,16 +16,19 @@ public partial class Hud : Control
         A            F       calm / sport
         B            C       chase / cockpit
         X            Tab     sliders
-        Y            R       ridge / valley
+        Y            Space   special, see top
+                     R       ridge / valley
+                     M       sound on / off
         D-pad up/dn  L       colours
         Start        H       hide or show this
-                     Esc     quit
+                     Esc     menu
         """;
 
     private readonly record struct Marker(Vector3 At, string Text, Color Color);
 
-    private readonly Label _flight = Text(20), _game = Text(20), _message = Text(26), _help = Text(14);
+    private readonly Label _flight = Text(20), _game = Text(20), _hint = Text(14), _message = Text(26), _help = Text(14);
     private readonly List<Marker> _markers = [];
+    private (string Name, float Share, float? Goal, Color Color)? _gauge;
     private double _messageTime, _helpTime = 20;
 
     /// <summary>The help also disappears by itself some time after the start.</summary>
@@ -37,6 +40,7 @@ public partial class Hud : Control
         MouseFilter = MouseFilterEnum.Ignore;
         Place(_flight, LayoutPreset.BottomLeft, HorizontalAlignment.Left);
         Place(_game, LayoutPreset.CenterTop, HorizontalAlignment.Center);
+        Place(_hint, LayoutPreset.CenterBottom, HorizontalAlignment.Center);
         Place(_message, LayoutPreset.Center, HorizontalAlignment.Center);
         Place(_help, LayoutPreset.BottomRight, HorizontalAlignment.Left);
         _help.AddThemeFontOverride("font", new SystemFont { FontNames = ["Consolas", "monospace"] });
@@ -83,7 +87,7 @@ public partial class Hud : Control
         {
             ZoomStop.Deepest => "deepest zoom reached",
             ZoomStop.NothingFiner => "nothing finer here, fly to a coast",
-            ZoomStop.NotAllowed => "cannot zoom in here",
+            ZoomStop.NotAllowed => "cannot zoom here",
             _ => "",
         };
         if (stop != "") Say(stop, 0.5);
@@ -94,10 +98,28 @@ public partial class Hud : Control
         QueueRedraw();
     }
 
+    /// <summary>Text at the top, for example what to do next.</summary>
     public void SetGameText(string text) => _game.Text = text;
+
+    /// <summary>Small text at the bottom about the controls of the game.</summary>
+    public void SetHint(string text) => _hint.Text = text;
+
+    /// <summary>A bar below the text at the top.</summary>
+    /// <param name="share">0 to 1.</param>
+    /// <param name="goal">Position of a mark on the bar.</param>
+    public void SetGauge(string name, float share, float? goal, Color color) => _gauge = (name, Math.Clamp(share, 0, 1), goal, color);
 
     public override void _Draw()
     {
+        if (_gauge is { } g)
+        {
+            var bar = new Rect2(Size.X / 2 - 150, 84, 300, 14);
+            DrawRect(bar.Grow(3), new Color(0, 0, 0, 0.5f));
+            DrawRect(bar with { Size = new Vector2(bar.Size.X * g.Share, bar.Size.Y) }, g.Color);
+            if (g.Goal is { } goal) DrawRect(new Rect2(bar.Position.X + bar.Size.X * goal - 1, bar.Position.Y - 3, 3, bar.Size.Y + 6), Colors.White);
+            DrawString(GetThemeDefaultFont(), bar.Position + new Vector2(-70, 12), g.Name, HorizontalAlignment.Left, -1, 15);
+            DrawString(GetThemeDefaultFont(), bar.Position + new Vector2(bar.Size.X + 12, 12), $"{g.Share * 100:0}", HorizontalAlignment.Left, -1, 15);
+        }
         var camera = GetViewport().GetCamera3D();
         if (camera == null) return;
         var font = GetThemeDefaultFont();
