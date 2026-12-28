@@ -36,7 +36,7 @@ public sealed class World(GameMode game, bool isHost = true)
 {
     public const int TicksPerSecond = 60;
     public const float TickSeconds = 1f / TicksPerSecond;
-    private const int Version = 1, MaxPlayers = 64;
+    private const int Version = 2, MaxPlayers = 64;
 
     private readonly SortedDictionary<int, Player> _players = [];
     private readonly List<WorldEvent> _events = [];

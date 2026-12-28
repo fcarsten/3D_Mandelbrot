@@ -37,6 +37,7 @@ dotnet build game                          # build the game code
 & $godot --path game -- deep=<folder>      # dive to the zoom limit
 & $godot --path game -- trip=<folder>      # flies to a spiral and back with the calm drone
 & $godot --path game -- sporttrip=<folder> # the same with sport handling
+& $godot --path game -- turn=<folder>      # banking in turns, both styles and cameras
 & $godot --path game -- players=<folder>   # drones of other players at other scales
 & $godot --path game -- sync=<seed>        # drawn against collision heights; exit code 1 on failure
 ```

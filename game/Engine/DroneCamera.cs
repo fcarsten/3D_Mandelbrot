@@ -17,7 +17,7 @@ public partial class DroneCamera : Camera3D
     {
         float dt = (float)Math.Min(delta, 0.05);
         var style = FlightStyle.All[s.Style];
-        _roll = _roll.Lerp(new Vector2(s.Tilt.X, s.Tilt.Y), 1 - MathF.Exp(-8 * dt));
+        _roll = _roll.Lerp(new Vector2(s.Lean, s.Tilt.Y), 1 - MathF.Exp(-8 * dt));
         float along = new Vector3(s.Velocity.X, 0, s.Velocity.Z).Dot(Vector3.Forward.Rotated(Vector3.Up, heading));
         _lag = Mathf.Lerp(_lag, Math.Clamp(along / style.Speed, -1, 2), 1 - MathF.Exp(-4 * dt));
         var drone = new Vector3(0, s.Y, 0);

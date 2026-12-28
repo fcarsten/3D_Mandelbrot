@@ -15,6 +15,7 @@ public struct DroneState
     public float Y;              // height in units of the view
     public Vector3 Velocity;     // units per second
     public Vector2 Tilt;         // share of the largest tilt: x right, y forward
+    public float Bank;           // extra lean into a turn, as a share of the largest tilt: positive to the right
     public float Heading, Pitch; // where the pilot looks
     public float ZoomSpeed;
     public ZoomStop ZoomStop;
@@ -34,6 +35,9 @@ public struct DroneState
     public readonly Vector2 Forward => new(-MathF.Sin(Heading), -MathF.Cos(Heading));
     public readonly Vector2 Right => new(MathF.Cos(Heading), -MathF.Sin(Heading));
 
+    /// <summary>Visible sideways lean, from flying sideways and from turning.</summary>
+    public readonly float Lean => Math.Clamp(Tilt.X + Bank, -1.2f, 1.2f);
+
     /// <summary>State between two ticks, for a display that is faster than the simulation.</summary>
     public static DroneState Between(in DroneState a, in DroneState b, float t)
     {
@@ -44,6 +48,7 @@ public struct DroneState
         s.Y = a.Y + (b.Y - a.Y) * t;
         s.Velocity = Vector3.Lerp(a.Velocity, b.Velocity, t);
         s.Tilt = Vector2.Lerp(a.Tilt, b.Tilt, t);
+        s.Bank = a.Bank + (b.Bank - a.Bank) * t;
         s.Heading = a.Heading + MathF.IEEERemainder(b.Heading - a.Heading, MathF.Tau) * t;
         s.Pitch = a.Pitch + (b.Pitch - a.Pitch) * t;
         return s;
@@ -54,7 +59,7 @@ public struct DroneState
         WriteFixed(w, View.Point.Re);
         WriteFixed(w, View.Point.Im);
         w.Write(View.Width);
-        foreach (float v in (ReadOnlySpan<float>)[Y, Velocity.X, Velocity.Y, Velocity.Z, Tilt.X, Tilt.Y, Heading, Pitch, ZoomSpeed, Chosen, Land, Lift])
+        foreach (float v in (ReadOnlySpan<float>)[Y, Velocity.X, Velocity.Y, Velocity.Z, Tilt.X, Tilt.Y, Bank, Heading, Pitch, ZoomSpeed, Chosen, Land, Lift])
             w.Write(v);
         w.Write((byte)ZoomStop);
         w.Write(Style);
@@ -74,7 +79,7 @@ public struct DroneState
         var s = new DroneState
         {
             View = new Viewpoint(point, width),
-            Y = Next(), Velocity = new Vector3(Next(), Next(), Next()), Tilt = new Vector2(Next(), Next()),
+            Y = Next(), Velocity = new Vector3(Next(), Next(), Next()), Tilt = new Vector2(Next(), Next()), Bank = Next(),
             Heading = Next(), Pitch = Next(), ZoomSpeed = Next(), Chosen = Next(), Land = Next(mayBeNaN: true), Lift = Next(),
             ZoomStop = (ZoomStop)r.ReadByte(), Style = r.ReadByte(), Jumps = r.ReadInt32(),
         };

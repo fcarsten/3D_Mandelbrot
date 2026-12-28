@@ -48,7 +48,7 @@ public partial class DroneModel : Node3D
     public void Pose(in DroneState s, double delta)
     {
         float tilt = FlightStyle.All[s.Style].MaxTilt;
-        Rotation = new Vector3(-s.Tilt.Y * tilt, s.Heading, -s.Tilt.X * tilt);
+        Rotation = new Vector3(-s.Tilt.Y * tilt, s.Heading, -s.Lean * tilt);
         for (int i = 0; i < _rotors.Count; i++) _rotors[i].RotateY((i is 0 or 3 ? 1 : -1) * 47 * (float)delta);
     }
 

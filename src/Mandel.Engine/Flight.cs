@@ -19,6 +19,7 @@ public static class Flight
         var style = FlightStyle.All[input.Style];
         bool covered = ground.Covers(s.View);
         impact = 0;
+        float turned = MathF.IEEERemainder(input.Heading - s.Heading, MathF.Tau) / dt; // radians per second, left is positive
         (s.Heading, s.Pitch, s.Style) = (input.Heading, input.Pitch, input.Style);
 
         // Tilt and speed
@@ -29,6 +30,13 @@ public static class Flight
         var level = (s.Right * s.Tilt.X + s.Forward * s.Tilt.Y) * speed;
         var flat = Vector2.Lerp(new Vector2(s.Velocity.X, s.Velocity.Z), level, Follow(style.Drag));
         s.Velocity = new Vector3(flat.X, s.Velocity.Y + (input.Climb * 0.7f * speed - s.Velocity.Y) * Follow(5), flat.Y);
+
+        // Leans into turns, more with speed. Flying backwards, the same turn needs the opposite lean.
+        // The whole speed counts, as a coasting drone drifts sideways in a turn; from half speed on the lean is full.
+        float pace = flat.Length(), along = pace < 0.01f ? 0 : Math.Clamp(3 * Vector2.Dot(flat, s.Forward) / pace, -1, 1);
+        float bank = -turned / style.TurnSpeed * along * Math.Min(1, 2 * pace / style.Speed);
+        s.Bank += (Math.Clamp(bank, -1, 1) - s.Bank) * Follow(6);
+
         s.View = s.View.Move(s.Velocity.X * dt, s.Velocity.Z * dt);
 
         // Zoom, with a soft start and stop

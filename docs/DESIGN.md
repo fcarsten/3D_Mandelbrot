@@ -214,6 +214,9 @@ slightly from the drawn grids.
 | Top speed | 16 units per second, more with height | 32 |
 | Letting go | Stops soon | Coasts |
 
+The drone banks into turns, more with speed (up to half of top speed) and turn rate, and the other way when flying backwards.
+This is appearance only and does not change the path.
+
 The display calls a unit a metre: the view is 100 m wide at any depth.
 
 ### Looks

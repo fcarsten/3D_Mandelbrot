@@ -127,6 +127,29 @@ public class FlightTests
         }
     }
 
+    [Theory]
+    [InlineData(1, -1, 1)]    // forwards, turning right: leans right
+    [InlineData(1, 1, -1)]
+    [InlineData(-1, -1, -1)]  // backwards: the other way
+    [InlineData(0, -1, 0)]    // turning on the spot: level
+    [InlineData(1, 0, 0)]
+    public void BanksIntoTurns(float forward, float turn, float lean)
+    {
+        var ground = new TestGround((_, _) => 0, Home);
+        for (byte style = Calm; style <= Sport; style++)
+        {
+            var s = Fly(Start(), Input(forward, style: style), ground, 4);
+            for (int i = 0; i < 60; i++)
+            {
+                float heading = s.Heading + turn * FlightStyle.All[style].TurnSpeed * World.TickSeconds;
+                s = Fly(s, Input(forward, style: style) with { Heading = heading }, ground, World.TickSeconds);
+            }
+            Assert.Equal(lean, Math.Sign(MathF.Round(s.Lean, 1)));
+            if (lean != 0) Assert.InRange(Math.Abs(s.Lean), 0.3f, 1);
+            Assert.Equal(0, Fly(s, Input(forward, style: style) with { Heading = s.Heading }, ground, 2).Lean, 0.01f);
+        }
+    }
+
     [Fact]
     public void ZoomStopsForAReason()
     {

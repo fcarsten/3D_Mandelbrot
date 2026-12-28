@@ -12,7 +12,8 @@ namespace MandelbrotFlyer.Testing;
 /// captures mist settings, "smooth" looks for sudden changes of the picture while zooming, "steps=&lt;folder&gt;" captures one place at three zoom steps, "low=&lt;folder&gt;" does a shorter one
 /// from the seahorse valley, "deep=&lt;folder&gt;" one to the zoom limit, "sync=&lt;seed&gt;" compares drawn and collision heights after
 /// random actions, "trip=&lt;folder&gt;" and "sporttrip=&lt;folder&gt;" fly to a spiral and back using only the
-/// controls and the display, "players=&lt;folder&gt;" captures drones of other players at other scales. An exception fails the run.
+/// controls and the display, "turn=&lt;folder&gt;" captures
+/// right turns, "players=&lt;folder&gt;" captures drones of other players at other scales. An exception fails the run.
 /// </summary>
 public abstract class AutoTest(Main main)
 {
@@ -36,6 +37,7 @@ public abstract class AutoTest(Main main)
             if (a.StartsWith("deep=")) return new Dive(main, a[5..], 9, Viewpoint.MinWidth * 1.01);
             if (a.StartsWith("trip=")) return new Trip(main, a[5..], 0);
             if (a.StartsWith("sporttrip=")) return new Trip(main, a[10..], 1);
+            if (a.StartsWith("turn=")) return new Turn(main, a[5..]);
             if (a.StartsWith("players=")) return new Players(main, a[8..]);
             if (a.StartsWith("sync=")) return new Sync(main, int.Parse(a[5..]));
         }
@@ -371,6 +373,36 @@ public abstract class AutoTest(Main main)
                 return;
             }
             (_presses, _legTime, _nextPhoto) = (-Spiral, 0, 1);
+        }
+    }
+
+    /// <summary>Captures a right turn at full speed: both styles, each with both cameras, then flying backwards.</summary>
+    private sealed class Turn(Main main, string folder) : AutoTest(main)
+    {
+        private int _index;
+        private double _time;
+
+        private byte Style => (byte)(_index / 2 % 2);
+
+        public override PilotInput NextInput()
+        {
+            if (_time > 2.2) Main.Pilot.Face(Main.Pilot.Heading - FlightStyle.All[Style].TurnSpeed * World.TickSeconds, -0.25f);
+            return base.NextInput() with { Forward = _index < 4 ? 1 : -1, Style = Style };
+        }
+
+        public override void AfterFrame(double delta)
+        {
+            if (_time == 0)
+            {
+                GoTo(4);
+                Main.Pilot.Cockpit = _index % 2 == 1;
+            }
+            _time += delta;
+            if (_time < 3) return;
+            Save($"{folder}/turn{_index}.png");
+            GD.Print($"turn {_index}: lean {Main.Shown.Lean:0.00}");
+            _time = 0;
+            if (++_index == 5) Quit(true);
         }
     }
 
