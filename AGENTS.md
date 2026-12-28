@@ -8,6 +8,22 @@ A Windows 11 program for flying a drone through a 3D Mandelbrot landscape with n
 Read `docs/DESIGN.md` before making design decisions; it holds the reasoning, the milestones and
 their exit tests. `docs/M0-RESULTS.md`, once present, holds measured GPU speeds.
 
+## Safety rules for this PC (highest priority)
+
+This is the user's main PC. **Operational stability comes first.**
+
+- **Heavy load is fine.** Using a lot of RAM, CPU and GPU is acceptable, even if it slows other things
+  down.
+- **Risking a crash or reboot is not.** Do nothing that may crash or restart the computer. This includes
+  GPU jobs long enough to trigger a driver reset, exhausting memory, and driver or firmware
+  changes.
+- **No internet content without explicit user consent.** Do not download and install, or execute,
+  anything from the internet unless the user has agreed to it. This includes programs, scripts,
+  NuGet, pip and npm packages, and Godot add-ons. Ask before adding or updating a dependency.
+- **No system configuration changes without explicit user consent.** This includes the registry,
+  environment variables, services, drivers, power and display settings, global tool settings, and
+  anything needing administrator rights.
+
 ## Stack
 
 - Godot 4.8 **.NET** build, C# on .NET 10, GLSL compute shaders. Zero cost: add no paid tools,
