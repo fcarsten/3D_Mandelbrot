@@ -1,0 +1,92 @@
+#[versions]
+
+f32 = "#define KERNEL_F32";
+f64 = "#define KERNEL_F64";
+perturb = "#define KERNEL_PERTURB";
+
+#[compute]
+#version 450
+
+// GPU twin of src/Mandel.Core/Fractal.cs. Keep both in step.
+#VERSION_DEFINES
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+// r = distance estimate in cells (0 = did not escape), g = smooth iteration count, b = iterations
+layout(set = 0, binding = 0, rgba32f) uniform restrict writeonly image2D result;
+
+#ifdef KERNEL_PERTURB
+layout(set = 0, binding = 1, std430) restrict readonly buffer Orbit { vec2 orbit[]; };
+#endif
+
+layout(push_constant, std430) uniform Params {
+#ifdef KERNEL_F64
+    dvec2 center;
+#else
+    vec2 center;   // absolute for f32, offset from the reference point for perturb
+    vec2 pad0;
+#endif
+    ivec2 origin;  // first texel of this job
+    float cell;
+    int max_iterations;
+    int orbit_length;
+    int pad1;
+    int pad2;
+    int pad3;
+} p;
+
+const float BAILOUT = 1e6;
+
+vec2 mul(vec2 a, vec2 b) { return vec2(a.x * b.x - a.y * b.y, a.x * b.y + a.y * b.x); }
+
+void main() {
+    ivec2 texel = p.origin + ivec2(gl_GlobalInvocationID.xy);
+    vec2 offset = (vec2(texel) - vec2(imageSize(result)) * 0.5) * p.cell;
+    vec2 z = vec2(0.0);
+    vec2 dz = vec2(0.0);  // derivative times cell size
+    int n = 0;
+    bool escaped = false;
+
+#if defined(KERNEL_PERTURB)
+    vec2 dc = p.center + offset;
+    vec2 d = vec2(0.0);
+    int m = 0;
+    while (n < p.max_iterations) {
+        dz = 2.0 * mul(z, dz) + vec2(p.cell, 0.0);
+        d = mul(2.0 * orbit[m] + d, d) + dc;
+        m++;
+        n++;
+        z = orbit[m] + d;
+        float r2 = dot(z, z);
+        if (r2 > BAILOUT * BAILOUT) { escaped = true; break; }
+        if (r2 < dot(d, d) || m == p.orbit_length - 1) { d = z; m = 0; }
+    }
+#elif defined(KERNEL_F64)
+    dvec2 c = p.center + dvec2(offset);
+    dvec2 zd = dvec2(0.0);
+    while (n < p.max_iterations) {
+        dz = 2.0 * mul(z, dz) + vec2(p.cell, 0.0);
+        zd = dvec2(zd.x * zd.x - zd.y * zd.y, 2.0 * zd.x * zd.y) + c;
+        z = vec2(zd);
+        n++;
+        if (dot(z, z) > BAILOUT * BAILOUT) { escaped = true; break; }
+    }
+#else
+    vec2 c = p.center + offset;
+    while (n < p.max_iterations) {
+        dz = 2.0 * mul(z, dz) + vec2(p.cell, 0.0);
+        z = mul(z, z) + c;
+        n++;
+        if (dot(z, z) > BAILOUT * BAILOUT) { escaped = true; break; }
+    }
+#endif
+
+    vec4 o = vec4(0.0, float(n), float(n), 1.0);
+    if (escaped) {
+        float a = length(z);
+        float la = log(a);
+        o.r = 2.0 * a * la / length(dz);
+        o.g = float(n) - log2(la / log(BAILOUT));
+    }
+    imageStore(result, texel, o);
+}

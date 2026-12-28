@@ -1,0 +1,17 @@
+# Godot
+.godot/
+*.translation
+export_presets.cfg.bak
+# .NET
+bin/
+obj/
+*.user
+.vs/
+# Local tools and output
+tools/
+build/
+out/
+# Python
+__pycache__/
+venv/
+.venv/

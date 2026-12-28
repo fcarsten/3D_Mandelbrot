@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://0wfu82i4e3up"
+path="res://.godot/imported/fractal.glsl-c7442d43f619c0267e6ebef7c7f8a2b8.res"
+
+[deps]
+
+source_file="res://shaders/fractal.glsl"
+dest_files=["res://.godot/imported/fractal.glsl-c7442d43f619c0267e6ebef7c7f8a2b8.res"]
+
+[params]
+
