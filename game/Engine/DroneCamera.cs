@@ -33,12 +33,12 @@ public partial class DroneCamera : Camera3D
         }
         else
         {
-            at = drone + look * new Vector3(0, Above, Distance + _lag * 0.8f);
+            at = drone + look * new Vector3(0, Above, Distance + _lag * 0.8f) * style.CameraDistance;
             float missing = Math.Max(0, surface(at.X, at.Z) + Clearance - at.Y);
             _raise = missing > _raise ? missing : Mathf.Lerp(_raise, missing, 1 - MathF.Exp(-3 * dt));
             at.Y += _raise;
             // Raised by land behind the drone, look down so that the drone stays in the picture.
-            look = Basis.FromEuler(new Vector3(pitch - MathF.Atan(_raise / Distance), heading, roll));
+            look = Basis.FromEuler(new Vector3(pitch - MathF.Atan(_raise / (Distance * style.CameraDistance)), heading, roll));
         }
         at.Y = Math.Max(at.Y, surface(at.X, at.Z) + 0.2f);
         Transform = new Transform3D(look, at);

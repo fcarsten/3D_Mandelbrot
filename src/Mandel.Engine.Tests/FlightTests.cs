@@ -57,6 +57,42 @@ public class FlightTests
     }
 
     [Fact]
+    public void GroundStyleStaysOnTheGround()
+    {
+        // Hills of 8 units with slopes up to 1.2. Neither climbing nor zooming takes the player off the ground.
+        var ground = new TestGround((x, z) => 4 + 4 * Math.Sin(z * 0.3), Home);
+        void Near(DroneState s, float _) => Assert.InRange(s.Y - ground.Height(s.View, 0, 0), 0.5f, 2.5f);
+        var s = Fly(Start(), Input(forward: 1, climb: 1, style: FlightStyle.Ground), ground, 8, Near);
+        Assert.True(Moved(s) > 100);
+        s = Fly(s, Input(zoom: 1, style: FlightStyle.Ground), ground, 2, Near);
+        Assert.True(s.View.Width < Home.Width / 10);
+        Fly(s, Input(zoom: -1, style: FlightStyle.Ground), ground, 2, Near);
+    }
+
+    [Fact]
+    public void PlateausKeepTheirHeightWhileZooming()
+    {
+        var rules = Rules.Default with { Plateau = 12, Shape = TerrainShape.Default with { Steepness = 1.5 } };
+        var place = Places.All[7].Center;
+        var reference = new Reference(place, 5000);
+        int inland = 0;
+        for (int i = 0; i < 100; i++)
+        {
+            var offset = Complex.FromPolarCoordinates(3e-3 * (1 + i % 5), i); // seen from the place, in the plane
+            float Height(double width)
+            {
+                var view = new Viewpoint(place, width);
+                var at = offset / view.Unit;
+                return new ComputedGround(view, () => rules).Height(view, (float)at.Real, (float)at.Imaginary);
+            }
+            if (reference.Sample(offset, 1e-5, 5000).D < 64) continue; // close to the shore, land still rises
+            inland++;
+            Assert.InRange(Height(1e-5) - Height(1e-3), -3, 3); // 100 times larger, but not higher
+        }
+        Assert.True(inland > 20);
+    }
+
+    [Fact]
     public void SportCoastsFurtherThanCalm()
     {
         var ground = new TestGround((_, _) => 0, Home);

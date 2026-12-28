@@ -10,7 +10,7 @@ namespace Mandel.Engine;
 public static class Flight
 {
     public const float Clearance = 0.6f, Ceiling = 150;
-    private const float ZoomSpeed = 0.8f, HardImpact = 4;
+    private const float HardImpact = 4;
 
     /// <param name="range">Scales allowed by the rules of the game.</param>
     /// <param name="impact">Speed of a collision in this tick, otherwise 0.</param>
@@ -34,7 +34,7 @@ public static class Flight
         float carve = Math.Clamp(turned, -style.TurnSpeed, style.TurnSpeed) * style.Grip * dt;
         var path = Vector2.Transform(new Vector2(s.Velocity.X, s.Velocity.Z), Matrix3x2.CreateRotation(-carve));
         var flat = Vector2.Lerp(path, level, Follow(style.Drag));
-        s.Velocity = new Vector3(flat.X, s.Velocity.Y + (input.Climb * 0.7f * speed - s.Velocity.Y) * Follow(5), flat.Y);
+        s.Velocity = new Vector3(flat.X, s.Velocity.Y + ((style.Hover > 0 ? 0 : input.Climb) * 0.7f * speed - s.Velocity.Y) * Follow(5), flat.Y);
 
         // Leans into turns, more with speed. Flying backwards, the same turn needs the opposite lean.
         // The whole speed counts, as a coasting drone drifts sideways in a turn; from half speed on the lean is full.
@@ -45,7 +45,7 @@ public static class Flight
         s.View = s.View.Move(s.Velocity.X * dt, s.Velocity.Z * dt);
 
         // Zoom, with a soft start and stop
-        s.ZoomSpeed += (input.Zoom * ZoomSpeed - s.ZoomSpeed) * Follow(6);
+        s.ZoomSpeed += (input.Zoom * style.ZoomSpeed - s.ZoomSpeed) * Follow(6);
         s.ZoomStop = ZoomStop.None;
         float growth = 0;
         if (Math.Abs(s.ZoomSpeed) > 0.005f)
@@ -63,7 +63,8 @@ public static class Flight
             else if (inwards && covered && !ground.CoastInReach(s.View)) s.ZoomStop = ZoomStop.NothingFiner;
             else if (covered)
             {
-                growth = rules.Surface(ground.Land(next, 0, 0)) - rules.Surface(ground.Land(s.View, 0, 0));
+                growth = style.Hover > 0 ? rules.Surface(ground.Height(next, 0, 0)) - rules.Surface(ground.Height(s.View, 0, 0))
+                    : rules.Surface(ground.Land(next, 0, 0)) - rules.Surface(ground.Land(s.View, 0, 0));
                 s.View = next;
             }
         }
@@ -79,6 +80,17 @@ public static class Flight
         var view = s.View;
         float Surface(float x, float z) => r.Surface(ground.Height(view, x, z));
         float Land(Vector2 at) => r.Surface(ground.Land(view, at.X, at.Y));
+        if (style.Hover > 0)
+        {
+            const float rate = 10, foot = 0.8f;
+            var next = flat / rate; // looking ahead makes up for the smoothing, on slopes in both directions
+            float under = (2 * Surface(next.X, next.Y) + Surface(next.X - foot, next.Y) + Surface(next.X + foot, next.Y)
+                + Surface(next.X, next.Y - foot) + Surface(next.X, next.Y + foot)) / 6;
+            s.Y = float.IsNaN(s.Land) ? under + style.Hover : s.Y + growth;
+            s.Y = Math.Max(s.Y + (under + style.Hover - s.Y) * Follow(rate), Surface(0, 0) + Clearance);
+            (s.Chosen, s.Lift, s.Land) = (style.Hover, 0, s.Y - style.Hover);
+            return s;
+        }
         var ahead = flat * 0.4f; // where the drone will be in 0.4 seconds
         float land = (Land(Vector2.Zero) + Land(ahead)) / 2, floor = Surface(0, 0) + Clearance;
         if (float.IsNaN(s.Land)) (s.Land, s.Lift, s.Y) = (land, 0, land + s.Chosen);

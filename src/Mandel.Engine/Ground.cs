@@ -6,16 +6,32 @@ namespace Mandel.Engine;
 /// <summary>Terrain settings that affect where things can fly. The same for all players of a world.</summary>
 /// <param name="Water">Water level in units.</param>
 /// <param name="Flatten">How strongly tall hills are lowered, see <see cref="Flattened"/>.</param>
+/// <param name="Plateau">Above 0: land levels off at about this height instead, see <see cref="Flattened"/>.</param>
 /// <param name="SafeHeight">Zooming out does not lower a drone below this height above the water, so that it stays above the mist.</param>
-public readonly record struct Rules(TerrainShape Shape, float Water, float Flatten, float SafeHeight = 10)
+public readonly record struct Rules(TerrainShape Shape, float Water, float Flatten, float SafeHeight = 10, float Plateau = 0)
 {
     public static readonly Rules Default = new(TerrainShape.Default, 0.4f, 0.5f);
 
     /// <summary>
     /// Endless zoom makes every hill grow from nothing; this slows the growth down with size.
-    /// Twin of the code in terrain.gdshader.
+    /// With <see cref="Plateau"/>, land away from the shore has a height that depends only on the place, not on the scale:
+    /// zooming stretches it sideways only, and new relief appears at the shore. The iteration count, which is fixed for
+    /// each place, shapes the top. Twin of the code in terrain.gdshader.
     /// </summary>
-    public float Flattened(float h) =>
+    /// <param name="nu">Smooth iteration count.</param>
+    public float Flattened(float h, float nu)
+    {
+        if (Plateau > 0)
+        {
+            float q = h / (Plateau + Math.Abs(h));
+            return Plateau * q * (1 + PlateauRelief * Math.Abs(q) * MathF.Sin(MathF.Tau * nu / PlateauPeriod));
+        }
+        return Tamed(h);
+    }
+
+    private const float PlateauRelief = 0.35f, PlateauPeriod = 3;
+
+    private float Tamed(float h) =>
         Flatten <= 0 ? h : Math.Sign(h) * MathF.Log(1 + Math.Abs(h) * Flatten / 12) * 12 / Flatten;
 
     /// <summary>Lowest height that can be flown at: land, or water where that is higher.</summary>
@@ -66,6 +82,6 @@ public sealed class ComputedGround(Viewpoint start, Func<Rules> rules) : IGround
         double cell = cellUnits * view.Unit;
         var s = _tracker.Reference.Sample(offset, cell, Reference.IterationsFor(view.Width));
         var r = rules();
-        return r.Flattened((float)(r.Shape.Height(s, cell) * cellUnits));
+        return r.Flattened((float)(r.Shape.Height(s, cell) * cellUnits), (float)s.Nu);
     }
 }

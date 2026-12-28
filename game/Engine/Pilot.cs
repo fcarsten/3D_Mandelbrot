@@ -18,7 +18,9 @@ public partial class Pilot : Node
     public float Heading => _heading;
     public float Pitch => _pitch;
     public bool Cockpit { get; set; }
-    public FlightStyle Style => FlightStyle.All[_style];
+
+    /// <summary>False if the game decides about the style.</summary>
+    public bool CanChooseStyle { get; set; } = true;
 
     /// <summary>Reads the player's preferences, and saves later changes.</summary>
     public void LoadPreferences()
@@ -26,7 +28,7 @@ public partial class Pilot : Node
         _remember = true;
         var f = new ConfigFile();
         if (f.Load(File) != Error.Ok) return;
-        _style = (byte)Math.Clamp(f.GetValue("pilot", "style", 0).AsInt32(), 0, FlightStyle.All.Length - 1);
+        _style = (byte)Math.Clamp(f.GetValue("pilot", "style", 0).AsInt32(), 0, FlightStyle.Choices - 1);
         Cockpit = f.GetValue("pilot", "cockpit", false).AsBool();
     }
 
@@ -55,8 +57,8 @@ public partial class Pilot : Node
             case (Key.Comma, _) or (_, JoyButton.DpadLeft): _pressed |= Buttons.Previous; break;
             case (Key.Enter, _) or (_, JoyButton.Back): _pressed |= Buttons.Action; break;
             case (Key.Space, _) or (_, JoyButton.Y): _pressed |= Buttons.Special; break;
-            case (Key.F, _) or (_, JoyButton.A):
-                _style = (byte)((_style + 1) % FlightStyle.All.Length);
+            case (Key.F, _) or (_, JoyButton.A) when CanChooseStyle:
+                _style = (byte)((_style + 1) % FlightStyle.Choices);
                 SavePreferences();
                 break;
             case (Key.C, _) or (_, JoyButton.B):
@@ -73,11 +75,12 @@ public partial class Pilot : Node
     }
 
     /// <summary>Applies the look controls. Call once per frame.</summary>
-    public void Look(double delta)
+    /// <param name="turnSpeed">Radians per second at full stick.</param>
+    public void Look(double delta, float turnSpeed)
     {
         var look = Stick(JoyAxis.RightX, JoyAxis.RightY)
             + new Vector2(Held(Key.Right) - Held(Key.Left), Held(Key.Down) - Held(Key.Up));
-        float speed = Style.TurnSpeed * (float)Math.Min(delta, 0.05);
+        float speed = turnSpeed * (float)Math.Min(delta, 0.05);
         Turn(-look.X * speed, -look.Y * speed);
     }
 

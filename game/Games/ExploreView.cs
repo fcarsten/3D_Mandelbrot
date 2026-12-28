@@ -27,7 +27,7 @@ public partial class ExploreView : GameView
         {
             Advice.ZoomIn => "Zoom in  (RB / X)",
             Advice.ZoomOut => "Zoom out  (LB / Z)",
-            Advice.Fly => "Fly to the marker",
+            Advice.Fly => "Go to the marker",
             _ => "You are here",
         };
         Host.Hud.SetGameText($"{g.Place.Name}\n{advice}");

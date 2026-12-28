@@ -67,6 +67,7 @@ public partial class Terrain : Node3D, IGround
             _rules = value;
             SetParameter("water_level", value.Water);
             SetParameter("flatten", value.Flatten);
+            SetParameter("plateau", value.Plateau);
             SetParameter("ridge", value.Shape.Ridge);
         }
     }
@@ -360,7 +361,7 @@ public partial class Terrain : Node3D, IGround
     private void UpdateBounds(Level s)
     {
         (s.BoundsDue, s.BoundsCell) = (false, s.Cell);
-        float reach = Math.Abs(GridHeight(s, 0, 0)) + 6 * (float)_rules.Shape.Steepness * Cells * s.Cell;
+        float reach = Math.Abs(GridHeight(s, 0, 0).X) + 6 * (float)_rules.Shape.Steepness * Cells * s.Cell;
         if (reach < s.Reach && reach > s.Reach / 2) return; // avoid needless updates
         s.Reach = reach * 1.2f;
         var bounds = new Aabb(-Chunk / 2f, -s.Reach, -Chunk / 2f, Chunk, 2 * s.Reach, Chunk);
@@ -395,7 +396,7 @@ public partial class Terrain : Node3D, IGround
     /// Ground height at a render position, evaluated on the CPU. Follows the drawn surface: same grid
     /// level, same grid vertices and same blending as terrain.gdshader.
     /// </summary>
-    public float GroundHeight(float x, float z) => _rules.Flattened(BlendedHeight(x, z));
+    public float GroundHeight(float x, float z) => BlendedHeight(x, z) is var h ? _rules.Flattened(h.X, h.Y) : 0;
 
     // Heights for the simulation. Its ticks fall between the frames, so its position and scale differ a
     // little from those of the grids.
@@ -405,7 +406,8 @@ public partial class Terrain : Node3D, IGround
     public float Height(Viewpoint view, float x, float z)
     {
         var (gx, gz, scale) = ToGrids(view, x, z);
-        return _rules.Flattened(BlendedHeight(gx, gz) / scale);
+        var h = BlendedHeight(gx, gz);
+        return _rules.Flattened(h.X / scale, h.Y);
     }
 
     /// <summary>The height on a coarse grid, about 3 units per cell.</summary>
@@ -415,7 +417,9 @@ public partial class Terrain : Node3D, IGround
         for (int k = _finest; k < _finest + Levels; k++)
         {
             var s = Slot(k);
-            if (s.K == k && s.Shown && s.Cell >= 2) return _rules.Flattened(GridHeight(s, (gx - s.PosX) / s.Cell, (gz - s.PosZ) / s.Cell) / scale);
+            if (s.K != k || !s.Shown || s.Cell < 2) continue;
+            var h = GridHeight(s, (gx - s.PosX) / s.Cell, (gz - s.PosZ) / s.Cell);
+            return _rules.Flattened(h.X / scale, h.Y);
         }
         return 0;
     }
@@ -429,7 +433,8 @@ public partial class Terrain : Node3D, IGround
         return ((float)(o.Real + x * scale), (float)(o.Imaginary + z * scale), (float)scale);
     }
 
-    private float BlendedHeight(float x, float z)
+    /// <summary>x = height before flattening, y = iteration count.</summary>
+    private Godot.Vector2 BlendedHeight(float x, float z)
     {
         for (int k = _finest; k < _finest + Levels; k++)
         {
@@ -437,17 +442,17 @@ public partial class Terrain : Node3D, IGround
             if (s.K != k || !s.Shown) continue;
             float u = (x - s.PosX) / s.Cell, w = (z - s.PosZ) / s.Cell, r = Math.Max(Math.Abs(u), Math.Abs(w)) / Half;
             if (r >= 1) continue;
-            float h = GridHeight(s, u, w);
+            var h = GridHeight(s, u, w);
             if (k == _finest + Levels - 1) return h;
             float t = Math.Max(Mathf.SmoothStep(0.75f, 0.98f, r), 1 - s.Blend);
             if (t <= 0) return h;
             var c = Slot(k + 1);
-            return Mathf.Lerp(h, GridHeight(c, (x - c.PosX) / c.Cell, (z - c.PosZ) / c.Cell), t);
+            return h.Lerp(GridHeight(c, (x - c.PosX) / c.Cell, (z - c.PosZ) / c.Cell), t);
         }
-        return 0;
+        return Godot.Vector2.Zero;
     }
 
-    private float GridHeight(Level s, float u, float w)
+    private Godot.Vector2 GridHeight(Level s, float u, float w)
     {
         double cell = s.PlaneCell;
         int max = s.MaxIterations;
@@ -464,10 +469,9 @@ public partial class Terrain : Node3D, IGround
             }
             return new Sample(cached.D, cached.Nu, 0);
         }
-        float At(int a, int b) => (float)_rules.Shape.SmoothedHeight((i, j) => Fetch(a + i, b + j), cell);
-        float near = Mathf.Lerp(At(iu, iw), At(iu + 1, iw), u - iu);
-        float far = Mathf.Lerp(At(iu, iw + 1), At(iu + 1, iw + 1), u - iu);
-        return Mathf.Lerp(near, far, w - iw) * s.Cell;
+        Godot.Vector2 At(int a, int b) =>
+            new((float)_rules.Shape.SmoothedHeight((i, j) => Fetch(a + i, b + j), cell) * s.Cell, (float)Fetch(a, b).Nu);
+        return At(iu, iw).Lerp(At(iu + 1, iw), u - iu).Lerp(At(iu, iw + 1).Lerp(At(iu + 1, iw + 1), u - iu), w - iw);
     }
 
     /// <summary>Test only: state of all levels.</summary>
@@ -521,7 +525,7 @@ public partial class Terrain : Node3D, IGround
             float range = 20 * MathF.Pow(2, random.Next(6));
             float x = (random.NextSingle() - .5f) * range, z = (random.NextSingle() - .5f) * range;
             var s = shown.First(l => Math.Max(Math.Abs(x - l.PosX), Math.Abs(z - l.PosZ)) < Half * l.Cell);
-            float drawn = Drawn(s, x, z);
+            float drawn = Drawn(s, x, z), nu = BlendedHeight(x, z).Y;
             if (s != shown[^1])
             {
                 float r = Math.Max(Math.Abs(x - s.PosX), Math.Abs(z - s.PosZ)) / (Half * s.Cell);
@@ -529,7 +533,7 @@ public partial class Terrain : Node3D, IGround
                 drawn = Mathf.Lerp(drawn, Drawn(shown[Array.IndexOf(shown, s) + 1], x, z), t);
             }
             // Relative to the cell size, as distant grids are coarse
-            float error = Math.Abs(Math.Max(_rules.Flattened(drawn), waterLevel) - Math.Max(GroundHeight(x, z), waterLevel)) / Math.Max(s.Cell / FinestCell, 1);
+            float error = Math.Abs(Math.Max(_rules.Flattened(drawn, nu), waterLevel) - Math.Max(GroundHeight(x, z), waterLevel)) / Math.Max(s.Cell / FinestCell, 1);
             if (!(error <= worst)) worst = error;
         }
         return (worst, invalid, outside);

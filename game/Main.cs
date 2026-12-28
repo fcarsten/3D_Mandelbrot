@@ -18,7 +18,18 @@ public partial class Main : GameHost
     [
         new("Descent", "Find gates by sonar, collect energy, dive as deep as you can", () => new Descent(), () => new DescentView()),
         new("Free flight", "Fly and zoom wherever you like", () => new Explore(), () => new ExploreView()),
+        new("Roam", "Stay on the ground: zoom out to travel, zoom in to explore", () => new Roam(), () => new ExploreView(), RoamTerrain),
     ];
+
+    /// <summary>Zooming stretches the land only sideways, see <see cref="Rules.Flattened"/>.</summary>
+    private static void RoamTerrain(Tuning t)
+    {
+        t.Profile = "roam";
+        t.Plateau.SetDefault(12);
+        t.Steepness.SetDefault(1.5);
+        t.Mist.SetDefault(0.15); // the player is in it when near the water
+        t.MistHeight.SetDefault(2);
+    }
 
     private AutoTest? _test;
     private CanvasLayer? _menu;

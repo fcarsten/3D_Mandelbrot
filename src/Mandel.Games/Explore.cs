@@ -15,16 +15,19 @@ public sealed record Arrived(int Player, Place Place) : WorldEvent(Player);
 /// Free flight without any goal. Each player can choose a destination and is guided there: Next and
 /// Previous choose, Action jumps there directly.
 /// </summary>
-public sealed class Explore : GameMode
+public class Explore : GameMode
 {
     private readonly SortedDictionary<int, (int Destination, bool Arrived)> _players = [];
 
     public override string Id => "explore";
 
+    /// <summary>Place where players appear.</summary>
+    protected virtual int Start => 0;
+
     public override void Joined(World world, Player player)
     {
-        _players[player.Id] = (1, false);
-        world.Place(player, StartPoint.Facing(Places.All[0], world.Rules));
+        _players[player.Id] = (Start + 1, false);
+        world.Place(player, StartPoint.Facing(Places.All[Start], world.Rules));
     }
 
     public override void Left(World world, Player player) => _players.Remove(player.Id);

@@ -4,6 +4,7 @@ Open work and parked ideas. Finished and rejected items are removed; git keeps t
 
 ## Waiting for the owner
 
+- [ ] Roam (`feature/ground-zoom`, branched off `feature/descent`): is zoom as fast travel fun? Keep, change or drop?
 - [ ] Merge `feature/descent` into `main`?
 - [ ] Descent: the four questions in [DESCENT-NEXT.md](DESCENT-NEXT.md)
 - [ ] Descent: drone only, with no character on the ground to begin with? (Suggested: yes)
@@ -18,6 +19,12 @@ Open work and parked ideas. Finished and rejected items are removed; git keeps t
 - [ ] Choice of the starting place
 - [ ] Hide the layer below in mist that clears during the dive
 - [ ] Later: enemies, guardians at gates, equipment and character progress
+
+## Roam (experiment)
+
+- [ ] Something to find or do when zoomed in, so that there is a reason to stop and explore
+- [ ] Crossing open water is dull and takes most of a trip. Ideas: higher camera when zoomed out, faster at large scale
+- [ ] Zooming in inland ends after a while, as nothing finer is there. Idea: point to the nearest shore
 
 ## Program (M4)
 
@@ -38,7 +45,7 @@ Open work and parked ideas. Finished and rejected items are removed; git keeps t
 - [ ] Multiplayer: network connection and joining a game. The engine is prepared for it
 - [ ] VR with Quest 3 through the PC
 - [ ] Zoom beyond 3·10^29. Limited by 32-bit numbers on the graphics card; probably no game needs it
-- [ ] Experiment: zoom only in the plane, with iteration count as height, for an endless climb or descent
+- [ ] Experiment: iteration count alone as height, for an endless climb or descent while zooming in
 - [ ] Other flight models besides the drone
 - [ ] Other games, described in [GAME-IDEAS.md](GAME-IDEAS.md): Island Hunter, Postcards, Expedition, Dive Racing,
       Canyon Run, Scale Combat, Rising Tide, Zen Flight

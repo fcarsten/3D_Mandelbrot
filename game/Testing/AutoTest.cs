@@ -44,6 +44,7 @@ public abstract class AutoTest(Main main)
             if (a.StartsWith("cycle=")) return new Cycle(main, a[6..]);
             if (a.StartsWith("turn=")) return new Turn(main, a[5..]);
             if (a.StartsWith("players=")) return new Players(main, a[8..]);
+            if (a.StartsWith("roam=")) return new RoamRun(main, a[5..]);
             if (a.StartsWith("sync=")) return new Sync(main, int.Parse(a[5..]));
         }
         return null;
@@ -547,6 +548,111 @@ public abstract class AutoTest(Main main)
             GD.Print($"{(Diver.Deepest >= 3 ? "ok  " : "FAIL")} descent: {Summary(_times)}");
             Quit(Diver.Deepest >= 3);
         }
+    }
+
+    /// <summary>
+    /// Zooms in while standing still, and compares the heights of the hills around before and after. Then travels to a
+    /// place and to the next one like a player. The avatar must stay close to the ground all the time.
+    /// </summary>
+    private sealed class RoamRun(Main main, string folder) : AutoTest(main)
+    {
+        private readonly List<double> _times = [];
+        private readonly List<float> _above = [];
+        private readonly List<(BigComplex Point, float Height)> _hills = [];
+        private int _wait = 100, _photos, _skip, _legs, _missing;
+        private double _legTime, _nextPhoto = 1;
+        private bool _failed, _press;
+        private float _zoom;
+
+        public override string Game => "roam";
+
+        private Guidance Guide => ((Explore)Main.World.Game).Guide(Main.Me)!.Value;
+
+        public override PilotInput NextInput()
+        {
+            var still = base.NextInput() with { Zoom = _zoom };
+            if (_legs == 0 || _wait > 0) return still;
+            if (_press)
+            {
+                _press = false;
+                return still with { Buttons = Buttons.Next };
+            }
+            var s = Main.Me.State;
+            var g = Guide;
+            float distance = (float)g.Offset.Magnitude;
+            float turn = distance > 3 ? Mathf.AngleDifference(s.Heading, Mathf.Atan2(-(float)g.Offset.Real, -(float)g.Offset.Imaginary)) : 0;
+            float heading = s.Heading + Math.Clamp(turn, -1, 1) * FlightStyle.All[s.Style].TurnSpeed * World.TickSeconds;
+            Main.Pilot.Face(heading, -0.25f);
+            float forward = g.Advice == Advice.ZoomOut ? 0 : Math.Min(1, distance / 15) * Math.Max(0, 1 - Math.Abs(turn));
+            return new PilotInput(forward, 0, 0, g.Advice == Advice.ZoomIn ? 1 : g.Advice == Advice.ZoomOut ? -1 : 0, heading, -0.25f);
+        }
+
+        private void Photo(string name)
+        {
+            _skip = 2;
+            Save($"{folder}/roam-{name}.png");
+        }
+
+        public override void AfterFrame(double delta)
+        {
+            if (_wait > 0)
+            {
+                if (!Main.Terrain.Busy) _wait--;
+                return;
+            }
+            if (_skip > 0) _skip--;
+            else _times.Add(delta * 1000);
+            _above.Add(Main.Shown.Y - Main.Surface(0, 0));
+            if (Main.Terrain.Missing > 0) _missing++;
+            _legTime += delta;
+            if (_legs == 0)
+            {
+                StandingZoom();
+                return;
+            }
+            if (_legTime > _nextPhoto)
+            {
+                _nextPhoto = _legTime + 2.5;
+                Photo($"trip{_photos++:00}");
+            }
+            bool there = !_press && Guide.Advice == Advice.Arrived && _legTime > 0.5;
+            if (!there && _legTime < 60) return;
+            _failed |= !there;
+            GD.Print($"{(there ? "ok  " : "FAIL")} to {Guide.Place.Name} in {_legTime:0} s, width {View.Width:0.0e+0}");
+            Photo($"there{_legs}");
+            (_press, _legTime, _nextPhoto) = (true, 0, 1);
+            if (there && ++_legs <= 2) return;
+            _above.Sort();
+            bool low = _above[0] > 0.3f && _above[^1] < 6;
+            GD.Print($"{(low ? "ok  " : "FAIL")} above ground: lowest {_above[0]:0.0}, median {_above[_above.Count / 2]:0.0}, 99% {_above[_above.Count * 99 / 100]:0.0}, highest {_above[^1]:0.0}");
+            GD.Print($"{Summary(_times)}, detail late in {100.0 * _missing / _above.Count:0.0}% of frames");
+            Quit(low && !_failed);
+        }
+
+        private void StandingZoom()
+        {
+            const float factor = 8;
+            if (_zoom == 0)
+            {
+                Photo("before");
+                for (int i = 0; i < 4000 && _hills.Count < 200; i++)
+                {
+                    float x = Random.Next(-60, 60), z = Random.Next(-60, 60), h = Main.Surface(x, z);
+                    if (h > 5) _hills.Add((View.Move(x, z).Point, h));
+                }
+                (_zoom, _legTime) = (1, 0);
+                _start = View.Width;
+                return;
+            }
+            if (View.Width > _start / factor) return;
+            var changes = _hills.Select(h => Main.ToScene(h.Point, 0) is var at ? Main.Surface(at.X, at.Z) - h.Height : 0).Order().ToArray();
+            float typical = changes[changes.Length / 2];
+            GD.Print($"zoom {factor}x in {_legTime:0.0} s: {changes.Length} hills changed their height by {changes[changes.Length / 10]:0.0} to {changes[changes.Length * 9 / 10]:0.0}, median {typical:0.0}");
+            Photo("after");
+            (_zoom, _legs, _legTime, _press) = (0, 1, 0, false);
+        }
+
+        private double _start;
     }
 
     private sealed class Sync : AutoTest

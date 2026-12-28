@@ -179,7 +179,23 @@ The goal is to get as deep as possible. A game consists of **layers**, each a la
 Not included yet: enemies, guardians, choice of start, saving a game, and a stored record. Orbs do not move if the
 terrain sliders are changed during a game.
 
-## 8. Targets and measurements
+## 8. Roam
+
+An experiment: the player stays on the ground, and zoom is the way to travel. Zoomed out, a few steps cover great
+distances; zoomed in, there is detail to explore. There is no goal yet, only the destinations of free flight.
+
+- **Zooming stretches the land only sideways** (`Rules.Plateau`): `H' = P · q · (1 + 0.35 · q · sin(2πν / 3))` with
+  `q = H / (H + P)`. Away from the shore, this depends only on the place, not on the scale.
+- **Near the shore, land still rises** up to the plateau. Without new relief there, the world would become an empty
+  plain after a few zoom steps. Zooming in 100 times changes land more than about 60 m from the shore by less than
+  3 m, land beside it by up to the height of the plateau.
+- **Style "Ground"** (`FlightStyle.Hover`): 1.2 m above land or water, no climbing, zoom 1.75 times as fast as in flight.
+  The game fixes the style (`GameMode.FixedStyle`).
+- **The sliders have their own defaults and file** (`Tuning.Profile`), so other games keep their terrain.
+
+![Before and after zooming in 8 times](roam.png)
+
+## 9. Targets and measurements
 
 | | |
 |---|---|
@@ -190,13 +206,14 @@ terrain sliders are changed during a game.
 
 Only the reference PC has been measured. Integrated GPUs are best effort.
 
-## 9. Roadmap
+## 10. Roadmap
 
 | Step | Content | Status |
 |---|---|---|
 | M0 to M2 | Technology, look, endless zoom | Done |
 | M3 | Drone, cameras, HUD, engine for games | Done |
 | Game 1 | Descent, first step: energy, gates, sonar | Built, to be judged by playing |
+| Roam | Ground-bound, zoom as fast travel | Experiment on `feature/ground-zoom`, to be judged by playing |
 | M4 | Bookmarks, settings, quality presets, minimap, wind and motor sound, exported `.exe` | Later |
 | VR | Quest 3 by Link or Virtual Desktop; 90 fps in stereo, eye distance in units, comfort options | Later |
 
@@ -204,7 +221,7 @@ M4 is complete when the program runs on another Windows 11 PC without developmen
 triggers a SmartScreen warning; signing costs money, so the release will explain the warning. It must
 include the licence notices of Godot and its libraries.
 
-## 10. Risks
+## 11. Risks
 
 | Risk | Response |
 |---|---|

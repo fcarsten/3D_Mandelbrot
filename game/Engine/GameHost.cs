@@ -66,6 +66,7 @@ public abstract partial class GameHost : Node3D
         _ui.AddChild(Hud);
         _panel = new TuningPanel(Tuning, ApplyTuning) { Position = new Vector2(14, 14), Visible = false };
         _ui.AddChild(_panel);
+        game.Settings?.Invoke(Tuning);
         if (interactive)
         {
             Tuning.Load();
@@ -73,6 +74,8 @@ public abstract partial class GameHost : Node3D
         }
 
         World = new World(game.Rules()) { Rules = Tuning.Rules };
+        Pilot.CanChooseStyle = World.Game.FixedStyle == null;
+        if (World.Game.FixedStyle == FlightStyle.Ground) Hud.HelpForGround();
         ApplyTuning();
         Me = World.Add(LocalPlayer, "Player", Terrain);
         _view = game.View();
@@ -134,7 +137,7 @@ public abstract partial class GameHost : Node3D
 
     protected void Advance(double delta)
     {
-        Pilot.Look(delta);
+        Pilot.Look(delta, FlightStyle.All[Me.State.Style].TurnSpeed);
         for (int i = _clock.Advance(delta); i > 0; i--)
         {
             AfterJump();

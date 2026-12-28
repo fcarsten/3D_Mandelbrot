@@ -24,6 +24,7 @@ uniform float octave_shift;        // size of the first octave, -1 to 0
 uniform float water_level = 0.4;   // render units
 uniform bool ridge = false;
 uniform float flatten = 0.0;       // see Terrain.Flatten
+uniform float plateau = 0.0;       // above 0: replaces flatten, see Rules.Flattened
 uniform float color_period = 24.0;
 
 // Look
@@ -55,6 +56,7 @@ void vertex() {
     vec2 g = round((world.xz - level_position) / cell_size); // cells from the grid centre
     vec4 s = at(shape_fine, g + base_fine);
     float n = at(tint_fine, g + base_fine).r;
+    float blend = 0.0;     // share of the coarser grid
     s.r *= cell_size;
     if (!outermost) {
         // Blend into the coarser grid towards the edge, so that the edges match exactly.
@@ -65,17 +67,35 @@ void vertex() {
         c.r *= cell_size * 2.0;
         s = mix(s, c, k);
         n = mix(n, at(tint_coarse, q).r, k);
+        blend = k;
     }
     // Tall hills are drawn lower, so that they grow less while zooming in.
     float steep = 1.0;
     height = s.r;
-    if (flatten > 0.0) {
+    vec2 relief = vec2(0.0); // slope from the iteration count
+    if (plateau > 0.0) {
+        const float strength = 0.35, period = 3.0;
+        float q = s.r / (plateau + abs(s.r));
+        float turn = TAU * n / period;
+        height = plateau * q * (1.0 + strength * abs(q) * sin(turn));
+        float k = 1.0 - abs(q);
+        steep = k * k * (1.0 + 2.0 * strength * abs(q) * sin(turn));
+        vec2 t = g + base_fine;
+        vec2 rise = vec2(at(tint_fine, t + vec2(1, 0)).r - at(tint_fine, t - vec2(1, 0)).r,
+            at(tint_fine, t + vec2(0, 1)).r - at(tint_fine, t - vec2(0, 1)).r);
+        if (blend > 0.0) {
+            vec2 c = g * 0.5 + base_coarse;
+            rise = mix(rise, 0.5 * vec2(at(tint_coarse, c + vec2(1, 0)).r - at(tint_coarse, c - vec2(1, 0)).r,
+                at(tint_coarse, c + vec2(0, 1)).r - at(tint_coarse, c - vec2(0, 1)).r), blend);
+        }
+        relief = plateau * strength * q * abs(q) * cos(turn) * TAU / period * rise / (2.0 * cell_size);
+    } else if (flatten > 0.0) {
         float q = 1.0 + abs(s.r) * flatten / 12.0;
         height = sign(s.r) * log(q) * 12.0 / flatten;
         steep = 1.0 / q;
     }
     level_ground = sqrt(max(1.0 - dot(s.gb, s.gb), 0.02));
-    vec3 n3 = normalize(vec3(s.g * steep, level_ground, s.b * steep));
+    vec3 n3 = normalize(vec3(s.g * steep - relief.x * level_ground, level_ground, s.b * steep - relief.y * level_ground));
     slope = n3.xz;
     inside = s.a;
     nu = n;

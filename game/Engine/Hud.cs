@@ -31,6 +31,10 @@ public partial class Hud : Control
     private (string Name, float Share, float? Goal, Color Color)? _gauge;
     private double _messageTime, _helpTime = 20;
 
+    /// <summary>Leaves out controls that have no use on the ground.</summary>
+    public void HelpForGround() => _help.Text = string.Join('\n',
+        Help.Split('\n').Where(l => !l.StartsWith("LT RT") && !l.StartsWith("A ") && !l.StartsWith("Y "))).Replace("   fly", "   move");
+
     /// <summary>The help also disappears by itself some time after the start.</summary>
     public void ToggleHelp() => (_help.Visible, _helpTime) = (!_help.Visible, double.PositiveInfinity);
 

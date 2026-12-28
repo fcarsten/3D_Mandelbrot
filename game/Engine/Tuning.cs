@@ -4,15 +4,25 @@ using Mandel.Engine;
 
 namespace MandelbrotFlyer.Engine;
 
-/// <summary>Values behind the sliders, stored in user://tuning.cfg.</summary>
+/// <summary>Values behind the sliders, stored in user://tuning.cfg, or in a file of its own for a <see cref="Profile"/>.</summary>
 public sealed class Tuning
 {
-    public sealed record Slider(string Name, double Min, double Max, double Step, double Default)
+    public sealed class Slider(string name, double min, double max, double step, double normal)
     {
-        public double Value { get; set; } = Default;
+        public string Name => name;
+        public double Min => min;
+        public double Max => max;
+        public double Step => step;
+        public double Default { get; private set; } = normal;
+        public double Value { get; set; } = normal;
+
+        public void SetDefault(double value) => Default = Value = value;
     }
 
-    private const string File = "user://tuning.cfg";
+    /// <summary>Set by games whose terrain has nothing to do with that of the others.</summary>
+    public string? Profile { get; set; }
+
+    private string File => Profile == null ? "user://tuning.cfg" : $"user://tuning-{Profile}.cfg";
 
     public readonly Slider Steepness = new("Steepness", 0.1, 1.5, 0.05, 0.6);
     public readonly Slider Terraces = new("Terraces", 0, 0.8, 0.05, 0.35);
@@ -22,6 +32,7 @@ public sealed class Tuning
     public readonly Slider MistHeight = new("Mist height", 1, 30, 0.5, 5);
     public readonly Slider Snow = new("Snow", 0, 1, 0.05, 0.2);
     public readonly Slider Flatten = new("Tame tall hills", 0, 2, 0.1, 0.5);
+    public readonly Slider Plateau = new("Plateau height", 0, 40, 1, 0);
     public readonly Slider Colors = new("Colour spacing", 2, 100, 1, 24);
     public readonly Slider Haze = new("Haze", 0, 3, 0.05, 1);
     public readonly Slider SunHeight = new("Sun height", 3, 85, 1, 32);
@@ -30,11 +41,11 @@ public sealed class Tuning
     public bool Ridge { get; set; }
     public int Look { get; set; }
 
-    public Slider[] Sliders => [Steepness, Flatten, Terraces, Period, Water, Mist, MistHeight, Snow, Colors, Haze, SunHeight, SunDirection];
+    public Slider[] Sliders => [Steepness, Flatten, Plateau, Terraces, Period, Water, Mist, MistHeight, Snow, Colors, Haze, SunHeight, SunDirection];
 
     /// <summary>The part that affects where things can fly.</summary>
     public Rules Rules => new(new TerrainShape(Steepness.Value, Terraces.Value, Period.Value, Ridge), (float)Water.Value, (float)Flatten.Value,
-        SafeHeight: Mist.Value > 0 ? Math.Max(10, 2 * (float)MistHeight.Value) : 10);
+        SafeHeight: Mist.Value > 0 ? Math.Max(10, 2 * (float)MistHeight.Value) : 10, Plateau: (float)Plateau.Value);
 
     public void Reset()
     {

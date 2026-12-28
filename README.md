@@ -29,7 +29,7 @@ dotnet test src/Mandel.Engine.Tests        # flight, world state and game rules
 dotnet build game                          # build the game code
 & $godot --path game --headless --import   # once, and after shader changes
 & $godot --path game                       # menu, then a game; controls are shown on screen
-& $godot --path game -- game=explore       # skips the menu; also game=descent
+& $godot --path game -- game=explore       # skips the menu; also game=descent, game=roam
 & $godot --path game -- bench              # GPU speed and accuracy tables
 & $godot --path game -- shot=<folder>      # captures all places and looks (absolute path)
 & $godot --path game -- dive=<folder>      # automated dive to 10^12x with frame times (absolute path)
@@ -45,7 +45,8 @@ dotnet build game                          # build the game code
 & $godot --path game -- cycle=<folder>     # zooming in and out again must not lower the drone
 & $godot --path game -- turn=<folder>      # banking in turns, both styles and cameras
 & $godot --path game -- players=<folder>   # drones of other players at other scales
-& $godot --path game -- sync=<seed>        # drawn against collision heights; exit code 1 on failure
+& $godot --path game -- roam=<folder>      # Roam: heights while zooming, and two trips along the ground
+& $godot --path game -- sync=<seed>        # drawn against collision heights; exit code 1 on failure. With game=roam: plateaus
 ```
 
 ## Adding a game

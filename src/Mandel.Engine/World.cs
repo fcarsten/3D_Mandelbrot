@@ -36,7 +36,7 @@ public sealed class World(GameMode game, bool isHost = true)
 {
     public const int TicksPerSecond = 60;
     public const float TickSeconds = 1f / TicksPerSecond;
-    private const int Version = 3, MaxPlayers = 64;
+    private const int Version = 4, MaxPlayers = 64;
 
     private readonly SortedDictionary<int, Player> _players = [];
     private readonly List<WorldEvent> _events = [];
@@ -73,7 +73,7 @@ public sealed class World(GameMode game, bool isHost = true)
         p.State = p.Previous = new DroneState
         {
             View = start.View, Y = start.Height, Chosen = start.Height, Heading = start.Heading, Pitch = start.Pitch,
-            Land = float.NaN, Style = p.State.Style, Jumps = p.State.Jumps + 1,
+            Land = float.NaN, Style = Game.FixedStyle ?? p.State.Style, Jumps = p.State.Jumps + 1,
         };
     }
 
@@ -96,6 +96,7 @@ public sealed class World(GameMode game, bool isHost = true)
         {
             p.Input = input.TryGetValue(p.Id, out var given) ? given.Clean()
                 : new PilotInput(0, 0, 0, 0, p.State.Heading, p.State.Pitch, p.State.Style);
+            if (Game.FixedStyle is { } style) p.Input = p.Input with { Style = style };
             if (p.Ground == null) continue;
             p.Previous = p.State;
             p.State = Flight.Step(p.State, Game.Steer(this, p, p.Input).Clean(), p.Ground, Rules, Game.ZoomRange(this, p), out float impact);
@@ -130,6 +131,7 @@ public sealed class World(GameMode game, bool isHost = true)
         w.Write(Rules.Water);
         w.Write(Rules.Flatten);
         w.Write(Rules.SafeHeight);
+        w.Write(Rules.Plateau);
         w.Write(_players.Count);
         foreach (var p in _players.Values)
         {
@@ -149,7 +151,7 @@ public sealed class World(GameMode game, bool isHost = true)
         if (r.ReadInt32() != Version) throw new InvalidDataException("Written by another version");
         if (r.ReadString() != Game.Id) throw new InvalidDataException("State of another game");
         Tick = r.ReadInt32();
-        Rules = new Rules(new TerrainShape(r.ReadDouble(), r.ReadDouble(), r.ReadDouble(), r.ReadBoolean()), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+        Rules = new Rules(new TerrainShape(r.ReadDouble(), r.ReadDouble(), r.ReadDouble(), r.ReadBoolean()), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
         int count = r.ReadInt32();
         if (count is < 0 or > MaxPlayers) throw new InvalidDataException("Too many players");
         var present = new HashSet<int>();

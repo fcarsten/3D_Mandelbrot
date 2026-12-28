@@ -64,7 +64,7 @@ This is the user's main PC. **Operational stability comes first.**
 - **No GPU read-back in the frame loop.** Collision uses the CPU implementation in `Mandel.Core`.
 - **Two formulas exist twice**, in C# and GLSL: `Fractal.cs` with `fractal.glsl` (compared by `bench`)
   and `TerrainShape.cs` with `shape.glsl` (compared by `sync`). Change both together. The blending in
-  `terrain.gdshader` is mirrored by `Terrain.GroundHeight`, also covered by `sync`.
+  `terrain.gdshader` is mirrored by `Terrain.GroundHeight` and `Rules.Flattened`, also covered by `sync`.
 - **Keep GPU jobs short.** Windows resets the driver after about 2 seconds in one job. `Terrain.cs`
   caps the iterations per frame; do not raise `MaxBudget` without measuring.
 - Never store a world position in a single `float` or `double` once deep zoom is involved.
@@ -91,6 +91,7 @@ Commands are in `README.md`. After changing a shader or a `.glsl` file, run the 
 | shaders, mist, water | also `smooth` |
 | flight or camera | `trip=`, `sporttrip=`, `cycle=`, `turn=` |
 | Descent or the engine hooks for games | `descent=`, `menu=` |
+| Roam, plateaus or the ground style | `roam=`, `game=roam sync=8`, `game=roam smooth` |
 | `fractal.glsl`, `Fractal.cs` | also `bench` |
 | anything that may cost speed | `dive=` |
 
