@@ -22,6 +22,7 @@ uniform float noise_weight[OCTAVES];
 
 uniform float water_level = 0.4;   // render units
 uniform bool ridge = false;
+uniform float flatten = 0.0;       // see Terrain.Flatten
 uniform float color_period = 24.0;
 
 // Look
@@ -32,7 +33,7 @@ uniform vec3 shore_color : source_color;
 uniform vec3 shallow_color : source_color;
 uniform vec3 deep_color : source_color;
 uniform vec3 peak_color : source_color;
-uniform float peak_height = 28.0;
+uniform float snow = 0.35;         // share of the land that is snowy
 uniform float rainbow = 0.0;
 uniform float glow = 0.0;
 uniform float texture_strength = 1.0;
@@ -40,6 +41,7 @@ uniform float texture_strength = 1.0;
 varying vec3 world;
 varying vec2 slope;    // normal x/z
 varying float height;
+varying float level_ground; // upward part of the normal before flattening, so that materials stay in place
 varying float inside;
 varying float nu;
 
@@ -63,8 +65,17 @@ void vertex() {
         s = mix(s, c, k);
         n = mix(n, at(tint_coarse, q).r, k);
     }
+    // Tall hills are drawn lower, so that they grow less while zooming in.
+    float steep = 1.0;
     height = s.r;
-    slope = s.gb;
+    if (flatten > 0.0) {
+        float q = 1.0 + abs(s.r) * flatten / 12.0;
+        height = sign(s.r) * log(q) * 12.0 / flatten;
+        steep = 1.0 / q;
+    }
+    level_ground = sqrt(max(1.0 - dot(s.gb, s.gb), 0.02));
+    vec3 n3 = normalize(vec3(s.g * steep, level_ground, s.b * steep));
+    slope = n3.xz;
     inside = s.a;
     nu = n;
     world.y = ridge ? height : max(height, water_level);
@@ -142,8 +153,11 @@ void fragment() {
         float band = 0.5 + 0.5 * sin(TAU * nu / color_period + g * 0.8);
         vec3 col = mix(low_color, high_color, band);
         col = mix(col, 0.5 + 0.45 * cos(TAU * (nu / color_period + vec3(0.0, 0.33, 0.67))), rainbow);
-        col = mix(col, peak_color, smoothstep(0.0, 6.0, rise - peak_height + g * 6.0) * smoothstep(0.6, 0.85, n.y));
-        col = mix(col, rock_color, (1.0 - smoothstep(0.62, 0.78, n.y + g * 0.08)) * (1.0 - rainbow));
+        // Snow follows the iteration count, so it stays in place on a hill while zooming.
+        float cold = 0.5 + 0.5 * sin(TAU * nu / (color_period * 0.7) + 1.0) + g * 0.12;
+        float snowy = smoothstep(1.0 - snow, 1.12 - snow, cold) * step(0.001, snow) * smoothstep(1.0, 4.0, rise);
+        col = mix(col, peak_color, snowy * smoothstep(0.6, 0.85, level_ground));
+        col = mix(col, rock_color, (1.0 - smoothstep(0.62, 0.78, level_ground + g * 0.08)) * (1.0 - rainbow));
         col = mix(col, shore_color, near_set);
         ALBEDO = col * (1.0 + 0.28 * g);
         ROUGHNESS = 0.92;

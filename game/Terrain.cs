@@ -61,6 +61,15 @@ public partial class Terrain : Node3D
         set { _reshape |= _shape != value; _shape = value; }
     }
 
+    /// <summary>
+    /// How strongly tall hills are drawn lower. Endless zoom makes every hill grow from nothing; with this,
+    /// the growth slows down with size. Applied when drawing, twin of the code in terrain.gdshader.
+    /// </summary>
+    public float Flatten { get; set; }
+
+    public float Flattened(float h) =>
+        Flatten <= 0 ? h : Math.Sign(h) * MathF.Log(1 + Math.Abs(h) * Flatten / 12) * 12 / Flatten;
+
     /// <summary>True while any grid level is missing or still blending in.</summary>
     public bool Busy { get; private set; } = true;
 
@@ -358,7 +367,9 @@ public partial class Terrain : Node3D
     /// Ground height at a render position, evaluated on the CPU. Follows the drawn surface: same grid
     /// level, same grid vertices and same blending as terrain.gdshader.
     /// </summary>
-    public float GroundHeight(float x, float z)
+    public float GroundHeight(float x, float z) => Flattened(BlendedHeight(x, z));
+
+    private float BlendedHeight(float x, float z)
     {
         for (int k = _finest; k < _finest + Levels; k++)
         {
@@ -382,7 +393,7 @@ public partial class Terrain : Node3D
         for (int k = _finest; k < _finest + Levels; k++)
         {
             var s = Slot(k);
-            if (s.K == k && s.Shown && s.Cell >= 2) return GridHeight(s, (x - s.PosX) / s.Cell, (z - s.PosZ) / s.Cell);
+            if (s.K == k && s.Shown && s.Cell >= 2) return Flattened(GridHeight(s, (x - s.PosX) / s.Cell, (z - s.PosZ) / s.Cell));
         }
         return 0;
     }
@@ -469,7 +480,7 @@ public partial class Terrain : Node3D
                 drawn = Mathf.Lerp(drawn, Drawn(shown[Array.IndexOf(shown, s) + 1], x, z), t);
             }
             // Relative to the cell size, as distant grids are coarse
-            float error = Math.Abs(Math.Max(drawn, waterLevel) - Math.Max(GroundHeight(x, z), waterLevel)) / Math.Max(s.Cell / FinestCell, 1);
+            float error = Math.Abs(Math.Max(Flattened(drawn), waterLevel) - Math.Max(GroundHeight(x, z), waterLevel)) / Math.Max(s.Cell / FinestCell, 1);
             if (!(error <= worst)) worst = error;
         }
         return (worst, invalid, outside);

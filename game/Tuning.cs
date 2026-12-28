@@ -17,7 +17,8 @@ public sealed class Tuning
     public readonly Slider Terraces = new("Terraces", 0, 0.8, 0.05, 0.35);
     public readonly Slider Period = new("Terrace spacing", 1, 16, 0.5, 4);
     public readonly Slider Water = new("Water level", 0, 4, 0.05, 0.4);
-    public readonly Slider Snow = new("Snow line", 5, 100, 1, 28);
+    public readonly Slider Snow = new("Snow", 0, 1, 0.05, 0.2);
+    public readonly Slider Flatten = new("Tame tall hills", 0, 2, 0.1, 0.5);
     public readonly Slider Colors = new("Colour spacing", 2, 100, 1, 24);
     public readonly Slider Haze = new("Haze", 0, 3, 0.05, 1);
     public readonly Slider SunHeight = new("Sun height", 3, 85, 1, 32);
@@ -26,7 +27,7 @@ public sealed class Tuning
     public bool Ridge { get; set; }
     public int Look { get; set; }
 
-    public Slider[] Sliders => [Steepness, Terraces, Period, Water, Snow, Colors, Haze, SunHeight, SunDirection];
+    public Slider[] Sliders => [Steepness, Flatten, Terraces, Period, Water, Snow, Colors, Haze, SunHeight, SunDirection];
 
     public TerrainShape Shape => new(Steepness.Value, Terraces.Value, Period.Value, Ridge);
 

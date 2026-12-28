@@ -127,7 +127,7 @@ public partial class Main : Node3D
                 {
                     var at = back * distance * f + back.Orthogonal() * side * (1 - f) * distance * 0.5f;
                     var s = Flight.Reference.Sample(new Complex(at.X, at.Y) * Flight.Unit, Flight.Unit, max);
-                    cost += Math.Max(0, (float)Terrain.Shape.Height(s, Flight.Unit) - height * f + 2) * (side == 0 ? 2 : 1);
+                    cost += Math.Max(0, Terrain.Flattened((float)Terrain.Shape.Height(s, Flight.Unit)) - height * f + 2) * (side == 0 ? 2 : 1);
                 }
             }
             if (cost < best) (best, bestAngle) = (cost, angle);
@@ -142,7 +142,9 @@ public partial class Main : Node3D
         look.Apply(Terrain);
         Terrain.Shape = Tuning.Shape;
         Terrain.SetParameter("water_level", (float)Tuning.Water.Value);
-        Terrain.SetParameter("peak_height", (float)Tuning.Snow.Value);
+        Terrain.SetParameter("snow", (float)Tuning.Snow.Value);
+        Terrain.Flatten = (float)Tuning.Flatten.Value;
+        Terrain.SetParameter("flatten", Terrain.Flatten);
         Terrain.SetParameter("color_period", (float)Tuning.Colors.Value);
         Terrain.SetParameter("ridge", Tuning.Ridge);
         _sun.RotationDegrees = new Vector3((float)-Tuning.SunHeight.Value, (float)Tuning.SunDirection.Value, 0);

@@ -85,6 +85,10 @@ Zoom depends on **horizontal distance to a focus point**, not on altitude.
 - **Altitude** is a free control for clearing hills and choosing a view. It never changes the zoom.
   It is held above the general lie of the land, not above sea level: hills grow while zooming, and a
   fixed height above the sea felt like sinking.
+- **Growing hills:** endless zoom means every hill starts as nothing and grows, which cannot be avoided.
+  Tall hills are drawn lower (`Terrain.Flatten`, slider "Tame tall hills"), so growth slows with size and
+  the skyline stays calm. Snow and rock follow properties of the terrain, not height in the view, so they
+  stay in place ([comparison](hill-growth.png), top without, bottom with). Water and beaches still follow the view: new land rises from the sea near the focus.
 - **Limits:** the full set down to a view width of 10^-29, a magnification of 3·10^29. Beyond that the
   exponent range of 32-bit GPU floats runs out (see M5).
 
