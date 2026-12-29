@@ -19,6 +19,8 @@ public partial class Main : GameHost
         new("Descent", "Find gates by sonar, collect energy, dive as deep as you can", () => new Descent(), () => new DescentView()),
         new("Free flight", "Fly and zoom wherever you like", () => new Explore(), () => new ExploreView()),
         new("Roam", "Stay on the ground: zoom out to travel, zoom in to explore", () => new Roam(), () => new ExploreView(), RoamTerrain),
+        new("Tunnels, on the ground", "Below an upside-down landscape; zooming in opens new tunnels", () => new Tunnels(true), () => new ExploreView(), TunnelTerrain),
+        new("Tunnels, flying", "The same with the drone", () => new Tunnels(false), () => new ExploreView(), TunnelTerrain),
     ];
 
     /// <summary>Zooming stretches the land only sideways, see <see cref="Rules.Flattened"/>.</summary>
@@ -30,6 +32,14 @@ public partial class Main : GameHost
         t.Snow.SetDefault(0); // would cover whole regions, see terrain.gdshader
         t.Mist.SetDefault(0.15); // the player is in it when near the water
         t.MistHeight.SetDefault(2);
+    }
+
+    private static void TunnelTerrain(Tuning t)
+    {
+        t.Profile = "tunnels";
+        t.Cave.SetDefault(9);
+        t.Steepness.SetDefault(1);
+        t.Mist.SetDefault(0);
     }
 
     private AutoTest? _test;

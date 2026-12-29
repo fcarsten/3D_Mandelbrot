@@ -92,6 +92,32 @@ public class FlightTests
         Assert.True(inland > 20);
     }
 
+    [Theory]
+    [InlineData(Calm)]
+    [InlineData(Sport)]
+    [InlineData(FlightStyle.Ground)]
+    public void StaysInsideTheTunnels(byte style)
+    {
+        var rules = Rules.Default with { Cave = 9, Shape = TerrainShape.Default with { Steepness = 1 } };
+        double travelled = 0;
+        for (int place = 1; place < 5; place++)
+        {
+            var start = StartPoint.Facing(Places.All[place], rules);
+            var ground = new ComputedGround(start.View, () => rules);
+            var s = new DroneState { View = start.View, Chosen = start.Height, Land = float.NaN };
+            for (int i = 0; i < 20 * World.TicksPerSecond; i++)
+            {
+                float time = i * World.TickSeconds, zoom = (time % 8) switch { < 2 => 0, < 4 => 1, < 6 => 0, _ => -1 };
+                var before = s.View;
+                s = Flight.Step(s, new PilotInput(1, 0, MathF.Sin(time), zoom, start.Heading + time * 0.7f, 0, style), ground, rules, ZoomRange.Free, out _);
+                float top = ground.Height(s.View, 0, 0);
+                Assert.True(top > 1.5f && s.Y >= 0.5f && s.Y <= top - 0.5f, $"place {place}, {time:0.0} s: height {s.Y}, ceiling {top}");
+                travelled += before.OffsetTo(s.View.Point).Magnitude;
+            }
+        }
+        Assert.True(travelled > 4 * 60, $"stuck: only {travelled:0} units");
+    }
+
     [Fact]
     public void SportCoastsFurtherThanCalm()
     {

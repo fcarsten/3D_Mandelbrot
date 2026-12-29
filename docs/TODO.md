@@ -4,7 +4,9 @@ Open work and parked ideas. Finished and rejected items are removed; git keeps t
 
 ## Waiting for the owner
 
-- [ ] Roam (`feature/ground-zoom`, branched off `feature/descent`): is zoom as fast travel fun? Keep, change or drop?
+- [ ] Tunnels (`feature/tunnels`, branched off `feature/ground-zoom`): does flying through tunnels have promise?
+- [ ] Tunnels: should the wide halls inside the set stay, or be filled with rock, so that there are only tunnels?
+- [ ] Roam (`feature/ground-zoom`, branched off `feature/descent`): first impression "quite nice". Develop it further?
 - [ ] Free flight and Descent still colour the land by iteration count, so snow and grass around the player change with
       depth. Change it there too? Hills grow in those games, so it needs another solution than in Roam
 - [ ] Merge `feature/descent` into `main`?
@@ -27,6 +29,15 @@ Open work and parked ideas. Finished and rejected items are removed; git keeps t
 - [ ] Something to find or do when zoomed in, so that there is a reason to stop and explore
 - [ ] Crossing open water is dull and takes most of a trip. Ideas: higher camera when zoomed out, faster at large scale
 - [ ] Zooming in inland ends after a while, as nothing finer is there. Idea: point to the nearest shore
+
+- [ ] Ridge mode and snow above 0 were not looked at since the last change of materials
+
+## Tunnels (experiment)
+
+- [ ] Fancier look: shadows, crystals, water, fog in the tunnels, sound. Only if the idea has promise
+- [ ] Very close to a wall, the camera sometimes shows black behind the edge of the rock
+- [ ] Guidance to destinations points straight through the rock. Idea: a way along the tunnels
+- [ ] Ridge / valley and the mist, water and snow sliders do nothing here; hide them
 
 ## Program (M4)
 

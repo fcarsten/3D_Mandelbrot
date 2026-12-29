@@ -10,7 +10,7 @@ namespace Mandel.Engine;
 public static class Flight
 {
     public const float Clearance = 0.6f, Ceiling = 150;
-    private const float HardImpact = 4;
+    private const float HardImpact = 4, Headroom = 1.9f;
 
     /// <param name="range">Scales allowed by the rules of the game.</param>
     /// <param name="impact">Speed of a collision in this tick, otherwise 0.</param>
@@ -18,6 +18,7 @@ public static class Flight
     {
         const float dt = World.TickSeconds;
         var style = FlightStyle.All[input.Style];
+        var start = s.View;
         bool covered = ground.Covers(s.View);
         impact = 0;
         float turned = MathF.IEEERemainder(input.Heading - s.Heading, MathF.Tau) / dt; // radians per second, left is positive
@@ -75,6 +76,12 @@ public static class Flight
             return s;
         }
 
+        if (rules.Cave > 0)
+        {
+            KeepInTunnel(ref s, start, style, ground, ref impact);
+            flat = new Vector2(s.Velocity.X, s.Velocity.Z);
+        }
+
         // Height
         var r = rules;
         var view = s.View;
@@ -93,6 +100,7 @@ public static class Flight
         }
         var ahead = flat * 0.4f; // where the drone will be in 0.4 seconds
         float land = (Land(Vector2.Zero) + Land(ahead)) / 2, floor = Surface(0, 0) + Clearance;
+        float top = r.Top(ground.Height(view, 0, 0)) - Clearance, topAhead = r.Top(ground.Height(view, ahead.X, ahead.Y)) - Clearance;
         if (float.IsNaN(s.Land)) (s.Land, s.Lift, s.Y) = (land, 0, land + s.Chosen);
 
         // Land that grows or shrinks with the zoom takes the drone along. But where a hill shrinks into the sea,
@@ -113,10 +121,11 @@ public static class Flight
         {
             // The height is held above the general lie of the land, so that ground growing with the zoom
             // does not feel like sinking. Small bumps are ignored unless they come too close.
-            s.Chosen = Math.Clamp(s.Chosen + s.Velocity.Y * dt, Clearance, Ceiling);
+            s.Chosen = Math.Clamp(s.Chosen + s.Velocity.Y * dt, Clearance, r.Cave > 0 ? r.Cave : Ceiling);
             float lowest = Math.Max(floor, Surface(ahead.X, ahead.Y) + Clearance);
-            s.Lift += (Math.Max(0, lowest - s.Land - s.Chosen) - s.Lift) * Follow(4);
-            s.Y = Math.Max(s.Land + s.Chosen + s.Lift, floor);
+            float change = Math.Max(0, lowest - s.Land - s.Chosen) + Math.Min(0, Math.Min(top, topAhead) - s.Land - s.Chosen);
+            s.Lift += (change - s.Lift) * Follow(4);
+            s.Y = Math.Max(Math.Min(s.Land + s.Chosen + s.Lift, top), floor);
         }
         else
         {
@@ -131,11 +140,50 @@ public static class Flight
                 if (into > HardImpact) impact = into;
                 s.Y = floor;
             }
+            else if (s.Y > top)
+            {
+                s.Velocity.Y = Math.Min(s.Velocity.Y, 0);
+                s.Y = top;
+            }
             // Keeps the height hold up to date, so that the style can change in flight.
             s.Chosen = Math.Clamp(s.Y - s.Land, Clearance, Ceiling);
             s.Lift = s.Y - s.Land - s.Chosen;
         }
         return s;
+    }
+
+    /// <summary>
+    /// Where the ceiling comes too low, moves the drone back towards the middle of the tunnel. This also carries it along
+    /// with the tunnel when zooming in would leave it inside the rock.
+    /// </summary>
+    private static void KeepInTunnel(ref DroneState s, Viewpoint start, FlightStyle style, IGround ground, ref float impact)
+    {
+        bool jumped = float.IsNaN(s.Land); // may have ended far inside the rock
+        var wall = Vector2.Zero;
+        for (int i = 0; i < (jumped ? 300 : 8); i++)
+        {
+            float missing = Headroom - ground.Height(s.View, 0, 0);
+            if (missing <= 0) break;
+            const float e = 0.5f;
+            var up = new Vector2(ground.Height(s.View, e, 0) - ground.Height(s.View, -e, 0),
+                ground.Height(s.View, 0, e) - ground.Height(s.View, 0, -e)) / (2 * e);
+            float steep = up.Length();
+            if (!(steep > 1e-4f)) break;
+            wall = up / steep;
+            var step = wall * Math.Min(missing / steep + 0.01f, jumped ? 5 : 2);
+            s.View = s.View.Move(step.X, step.Y);
+        }
+        if (wall == Vector2.Zero) return;
+        if (!jumped && ground.Height(s.View, 0, 0) < Headroom - 0.3f) // no way out, so rather not move at all
+        {
+            (s.View, s.Velocity, s.ZoomSpeed) = (start, Vector3.Zero, 0);
+            return;
+        }
+        float into = -(s.Velocity.X * wall.X + s.Velocity.Z * wall.Y);
+        if (into <= 0) return;
+        float push = into * (style.FollowsLand ? 1 : 1.3f); // slides along, in sport with a slight bounce
+        s.Velocity += new Vector3(wall.X * push, 0, wall.Y * push);
+        if (into > HardImpact && !jumped) impact = into;
     }
 
     /// <summary>Share of the way to a target covered in one tick.</summary>

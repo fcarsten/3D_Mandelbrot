@@ -33,6 +33,8 @@ public sealed class Tuning
     public readonly Slider Snow = new("Snow", 0, 1, 0.05, 0.2);
     public readonly Slider Flatten = new("Tame tall hills", 0, 2, 0.1, 0.5);
     public readonly Slider Plateau = new("Plateau height", 0, 40, 1, 0);
+    public readonly Slider Cave = new("Tunnel height", 0, 30, 0.5, 0);
+    public readonly Slider TunnelWidth = new("Tunnel width", 3, 40, 0.5, 10);
     public readonly Slider Colors = new("Colour spacing", 2, 100, 1, 24);
     public readonly Slider Haze = new("Haze", 0, 3, 0.05, 1);
     public readonly Slider SunHeight = new("Sun height", 3, 85, 1, 32);
@@ -41,11 +43,12 @@ public sealed class Tuning
     public bool Ridge { get; set; }
     public int Look { get; set; }
 
-    public Slider[] Sliders => [Steepness, Flatten, Plateau, Terraces, Period, Water, Mist, MistHeight, Snow, Colors, Haze, SunHeight, SunDirection];
+    public Slider[] Sliders => [Steepness, Flatten, Plateau, Cave, TunnelWidth, Terraces, Period, Water, Mist, MistHeight, Snow, Colors, Haze, SunHeight, SunDirection];
 
     /// <summary>The part that affects where things can fly.</summary>
     public Rules Rules => new(new TerrainShape(Steepness.Value, Terraces.Value, Period.Value, Ridge), (float)Water.Value, (float)Flatten.Value,
-        SafeHeight: Mist.Value > 0 ? Math.Max(10, 2 * (float)MistHeight.Value) : 10, Plateau: (float)Plateau.Value);
+        SafeHeight: Mist.Value > 0 ? Math.Max(10, 2 * (float)MistHeight.Value) : 10, Plateau: (float)Plateau.Value,
+        Cave: (float)Cave.Value, TunnelWidth: (float)TunnelWidth.Value);
 
     public void Reset()
     {

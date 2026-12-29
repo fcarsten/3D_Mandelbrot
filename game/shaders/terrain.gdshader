@@ -14,17 +14,14 @@ uniform vec2 base_coarse;
 uniform float fade = 1.0;      // 0 looks like the coarser grid
 uniform vec4 hole;             // area drawn by the next finer grid: min x, min z, max x, max z
 
-// Noise octaves tied to the complex plane, see Terrain.SetNoise.
-const int OCTAVES = 7;
-uniform vec2 noise_base[OCTAVES];
-uniform float noise_size[OCTAVES];
-uniform float noise_weight[OCTAVES];
-uniform float octave_shift;        // size of the first octave, -1 to 0
+#include "res://shaders/noise.gdshaderinc"
 
 uniform float water_level = 0.4;   // render units
 uniform bool ridge = false;
 uniform float flatten = 0.0;       // see Terrain.Flatten
 uniform float plateau = 0.0;       // above 0: replaces flatten, see Rules.Flattened
+uniform float cave = 0.0;          // with CAVE: height of the tunnels, see Rules.Cave
+uniform float tunnel = 10.0;       // raw height at which the ceiling reaches the floor
 uniform float color_period = 24.0;
 
 // Look
@@ -76,6 +73,11 @@ void vertex() {
     float steep = 1.0;
     height = s.r;
     vec2 relief = vec2(0.0); // slope from the iteration count
+#ifdef CAVE
+    float u = s.r / tunnel;
+    height = max(cave * (1.0 - u * u), -3.0); // deeper inside the rock nothing is visible
+    steep = -2.0 * cave * u / tunnel;
+#else
     if (plateau > 0.0) {
         float q = s.r / (plateau + abs(s.r));
         risen = abs(q);
@@ -97,46 +99,18 @@ void vertex() {
         height = sign(s.r) * log(q) * 12.0 / flatten;
         steep = 1.0 / q;
     }
+#endif
     level_ground = sqrt(max(1.0 - dot(s.gb, s.gb), 0.02));
     vec3 n3 = normalize(vec3(s.g * steep - relief.x * level_ground, level_ground, s.b * steep - relief.y * level_ground));
     slope = n3.xz;
     inside = s.a;
     nu = n;
+#ifdef CAVE
+    world.y = height;
+#else
     world.y = ridge ? height : max(height, water_level);
+#endif
     VERTEX.y = world.y;
-}
-
-// While zooming, an octave moves on to the next index each time the scale doubles. Whatever depends on the
-// octave must therefore follow its size, not its index, or the pattern jumps at that moment.
-// Size of an octave as a continuous number: index - 1 to index.
-float octave_level(int i) {
-    return float(i) + octave_shift;
-}
-
-float hash(vec2 p) {
-    p = mod(p, 1024.0); // same period as noise_base
-    vec3 q = fract(vec3(p.xyx) * 0.1031);
-    q += dot(q, q.yzx + 33.33);
-    return fract((q.x + q.y) * q.z);
-}
-
-float noise(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x),
-        mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
-}
-
-// Sum of octaves, each fading out where it would be smaller than a pixel. "plane" maps the horizontal base
-// offset to the projection in use.
-float grain(vec2 p, mat2 plane, float px) {
-    float sum = 0.0;
-    for (int i = 0; i < OCTAVES; i++) {
-        float w = noise_weight[i] * (1.0 - smoothstep(0.25, 0.9, px / noise_size[i]));
-        if (w > 0.001) sum += w * (noise(p / noise_size[i] + plane * noise_base[i]) * 2.0 - 1.0);
-    }
-    return sum * 1.6;
 }
 
 #ifdef MIST
@@ -190,6 +164,25 @@ void fragment() {
     if (all(greaterThan(world.xz, hole.xy)) && all(lessThan(world.xz, hole.zw))) discard;
     float px = max(length(dFdx(world.xz)), length(dFdy(world.xz)));
     vec3 n = vec3(slope.x, sqrt(max(1.0 - dot(slope, slope), 0.02)), slope.y);
+#ifdef CAVE
+    n = -n; // seen from below
+    float upright = smoothstep(0.80, 0.60, -n.y);
+    float g = grain(world.xz, mat2(1.0), px);
+    if (upright > 0.0) {
+        float px3 = max(length(dFdx(world)), length(dFdy(world)));
+        g = mix(g, mix(grain(world.zy, mat2(vec2(0.0), vec2(1.0, 0.0)), px3), grain(world.xy, mat2(vec2(1.0, 0.0), vec2(0.0)), px3),
+            smoothstep(-0.2, 0.2, abs(slope.y) - abs(slope.x))), upright);
+    }
+    float w = max(fwidth(nu), 1e-5);
+    // Neither inside the set, where there is no count, nor where it changes too much from one grid point to the next.
+    float clear = (1.0 - smoothstep(0.0, 0.5, inside)) * (1.0 - smoothstep(0.4, 1.0, w / px * cell_size));
+    ALBEDO = mix(rock_color, shore_color, 0.35 + 0.3 * clear * sin(TAU * nu / color_period)) * (1.0 + 0.45 * g * texture_strength);
+    ROUGHNESS = 0.8;
+    SPECULAR = 0.3;
+    // Veins that glow faintly along lines of equal iteration count, so that distant walls can be made out.
+    float vein = contour_line(nu, 1.0, max(w, 0.03)) * (1.0 - smoothstep(0.15, 0.6, w)) * clear;
+    EMISSION = (0.5 + 0.5 * cos(TAU * (nu / color_period + vec3(0.0, 0.33, 0.67)))) * vein * (0.35 + glow);
+#else
     bool water = ridge ? inside > 0.5 : height < water_level;
 
     if (water) {
@@ -264,6 +257,7 @@ void fragment() {
         ALBEDO = vec3(0.0);
         SPECULAR = 0.0;
     }
+#endif
     NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 #ifdef MIST
     // Writing FOG replaces the engine's haze, so it is added here again, in front of the mist.

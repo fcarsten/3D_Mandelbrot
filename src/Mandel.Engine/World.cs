@@ -36,7 +36,7 @@ public sealed class World(GameMode game, bool isHost = true)
 {
     public const int TicksPerSecond = 60;
     public const float TickSeconds = 1f / TicksPerSecond;
-    private const int Version = 4, MaxPlayers = 64;
+    private const int Version = 5, MaxPlayers = 64;
 
     private readonly SortedDictionary<int, Player> _players = [];
     private readonly List<WorldEvent> _events = [];
@@ -132,6 +132,8 @@ public sealed class World(GameMode game, bool isHost = true)
         w.Write(Rules.Flatten);
         w.Write(Rules.SafeHeight);
         w.Write(Rules.Plateau);
+        w.Write(Rules.Cave);
+        w.Write(Rules.TunnelWidth);
         w.Write(_players.Count);
         foreach (var p in _players.Values)
         {
@@ -151,7 +153,8 @@ public sealed class World(GameMode game, bool isHost = true)
         if (r.ReadInt32() != Version) throw new InvalidDataException("Written by another version");
         if (r.ReadString() != Game.Id) throw new InvalidDataException("State of another game");
         Tick = r.ReadInt32();
-        Rules = new Rules(new TerrainShape(r.ReadDouble(), r.ReadDouble(), r.ReadDouble(), r.ReadBoolean()), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+        Rules = new Rules(new TerrainShape(r.ReadDouble(), r.ReadDouble(), r.ReadDouble(), r.ReadBoolean()), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(),
+            r.ReadSingle(), r.ReadSingle());
         int count = r.ReadInt32();
         if (count is < 0 or > MaxPlayers) throw new InvalidDataException("Too many players");
         var present = new HashSet<int>();

@@ -23,6 +23,7 @@ public abstract partial class GameHost : Node3D
     private Godot.Environment _environment = null!;
     private TuningPanel _panel = null!;
     private GameView _view = null!;
+    private readonly CaveLights _caveLights = new() { Visible = false };
     private int _jumps = -1;      // of the local drone, as far as already handled
     private int? _look;           // chosen by the game
     private float _surface;       // drawn surface below the local drone
@@ -45,6 +46,7 @@ public abstract partial class GameHost : Node3D
         AddChild(Terrain);
         AddChild(Camera);
         AddChild(_sun);
+        AddChild(_caveLights);
         AddChild(Pilot);
         AddChild(Tones);
         _environment = new Godot.Environment
@@ -104,6 +106,18 @@ public abstract partial class GameHost : Node3D
         _environment.AmbientLightEnergy = look.Ambient;
         _environment.FogLightColor = look.Horizon;
         _environment.FogDensity = haze;
+        bool cave = World.Rules.Cave > 0;
+        _caveLights.Visible = cave;
+        _sun.Visible = !cave;
+        _environment.BackgroundMode = cave ? Godot.Environment.BGMode.Color : Godot.Environment.BGMode.Sky;
+        _environment.AmbientLightSource = cave ? Godot.Environment.AmbientSource.Color : Godot.Environment.AmbientSource.Sky;
+        if (cave)
+        {
+            _environment.BackgroundColor = _environment.FogLightColor = new Color("06080d");
+            _environment.AmbientLightColor = new Color("8fa3c4");
+            _environment.AmbientLightEnergy = 0.4f;
+            _environment.FogDensity = haze * 6;
+        }
         _panel.Refresh();
     }
 
@@ -116,6 +130,9 @@ public abstract partial class GameHost : Node3D
 
     /// <summary>Drawn surface at a position relative to the local drone: land, or water where that is higher.</summary>
     public float Surface(float x, float z) => World.Rules.Surface(Terrain.GroundHeight(x, z));
+
+    /// <summary>Height of the drawn ceiling, infinite under the open sky.</summary>
+    public float Top(float x, float z) => World.Rules.Cave > 0 && Terrain.HasGround ? World.Rules.Top(Terrain.GroundHeight(x, z)) : float.PositiveInfinity;
 
     /// <summary>Position of something in the scene, given its place in the plane.</summary>
     public Vector3 ToScene(BigComplex point, float y)
@@ -151,7 +168,8 @@ public abstract partial class GameHost : Node3D
         if (Terrain.HasGround) s.Y = Math.Max(s.Y, _surface + Flight.Clearance * 0.8f); // blending may dip a little
         Shown = s;
 
-        Camera.Follow(s, Pilot.Heading, Pilot.Pitch, Pilot.Cockpit, (x, z) => Terrain.HasGround ? Surface(x, z) : 0, delta);
+        Camera.Follow(s, Pilot.Heading, Pilot.Pitch, Pilot.Cockpit, (x, z) => Terrain.HasGround ? Surface(x, z) : 0, Top, delta);
+        if (_caveLights.Visible) _caveLights.Show(s, Pilot.Heading, Pilot.Pitch, (x, z) => Terrain.HasGround ? Top(x, z) : 0);
         ShowDrones(delta);
         Hud.Begin(s, _surface, delta);
         foreach (var e in World.TakeEvents())

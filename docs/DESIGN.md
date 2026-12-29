@@ -198,7 +198,26 @@ distances; zoomed in, there is detail to explore. There is no goal yet, only the
 
 ![Before and after zooming in 8 times](roam.png)
 
-## 9. Targets and measurements
+## 9. Tunnels
+
+An experiment: the relief hangs upside down above a flat floor, and players walk or fly below it. There is no goal yet,
+only the destinations of free flight. Two menu entries, on the ground and flying, share one class (`Tunnels`).
+
+- **Ceiling** (`Rules.Cave`): `C · (1 − (H / W)²)`, with C = 9 m, W = 10 m and H the raw height, which grows with the
+  distance to the set. Rivers and shores become tunnels about 20 m wide, hills become solid rock. Zooming in keeps the
+  size of the tunnels, so wide ones split into new, finer ones.
+- **Inside the set** there is no rock at all: wide, bare halls in place of the lakes.
+- **Walls push back** (`Flight.KeepInTunnel`): where headroom falls below 1.9 m, the drone is moved towards the middle
+  of the tunnel. The same rule carries it along when zooming moves the walls. If there is no way out, the move or zoom
+  is undone.
+- **Light** (`CaveLights`): a headlight, dimmed in front of walls, and up to 28 lamps below the ceiling at places fixed
+  in the plane, on lattices that fade in and out with the zoom. Lines of equal iteration count glow, so that distant
+  walls can be made out. No lamp casts shadows, so light passes through rock.
+- **The camera** comes closer where it would be in the rock or would lose sight of the drone.
+
+![On the ground, and flying](tunnels.png)
+
+## 10. Targets and measurements
 
 | | |
 |---|---|
@@ -209,7 +228,7 @@ distances; zoomed in, there is detail to explore. There is no goal yet, only the
 
 Only the reference PC has been measured. Integrated GPUs are best effort.
 
-## 10. Roadmap
+## 11. Roadmap
 
 | Step | Content | Status |
 |---|---|---|
@@ -217,6 +236,7 @@ Only the reference PC has been measured. Integrated GPUs are best effort.
 | M3 | Drone, cameras, HUD, engine for games | Done |
 | Game 1 | Descent, first step: energy, gates, sonar | Built, to be judged by playing |
 | Roam | Ground-bound, zoom as fast travel | Experiment on `feature/ground-zoom`, to be judged by playing |
+| Tunnels | Below an upside-down landscape | Experiment on `feature/tunnels`, to be judged by playing |
 | M4 | Bookmarks, settings, quality presets, minimap, wind and motor sound, exported `.exe` | Later |
 | VR | Quest 3 by Link or Virtual Desktop; 90 fps in stereo, eye distance in units, comfort options | Later |
 
@@ -224,7 +244,7 @@ M4 is complete when the program runs on another Windows 11 PC without developmen
 triggers a SmartScreen warning; signing costs money, so the release will explain the warning. It must
 include the licence notices of Godot and its libraries.
 
-## 11. Risks
+## 12. Risks
 
 | Risk | Response |
 |---|---|

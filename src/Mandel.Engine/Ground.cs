@@ -7,8 +7,14 @@ namespace Mandel.Engine;
 /// <param name="Water">Water level in units.</param>
 /// <param name="Flatten">How strongly tall hills are lowered, see <see cref="Flattened"/>.</param>
 /// <param name="Plateau">Above 0: land levels off at about this height instead, see <see cref="Flattened"/>.</param>
+/// <param name="Cave">
+/// Above 0: the relief hangs upside down over a flat floor at height 0. Land becomes rock; along the shores and rivers
+/// run tunnels of this height. <see cref="IGround.Height"/> is then the height of the ceiling, negative inside the rock.
+/// </param>
+/// <param name="TunnelWidth">Distance from the middle of a tunnel to its wall, roughly, in units.</param>
 /// <param name="SafeHeight">Zooming out does not lower a drone below this height above the water, so that it stays above the mist.</param>
-public readonly record struct Rules(TerrainShape Shape, float Water, float Flatten, float SafeHeight = 10, float Plateau = 0)
+public readonly record struct Rules(TerrainShape Shape, float Water, float Flatten, float SafeHeight = 10, float Plateau = 0,
+    float Cave = 0, float TunnelWidth = 10)
 {
     public static readonly Rules Default = new(TerrainShape.Default, 0.4f, 0.5f);
 
@@ -21,6 +27,11 @@ public readonly record struct Rules(TerrainShape Shape, float Water, float Flatt
     /// <param name="nu">Smooth iteration count.</param>
     public float Flattened(float h, float nu)
     {
+        if (Cave > 0)
+        {
+            float u = h / (float)Shape.Steepness / TunnelWidth;
+            return Cave * (1 - u * u);
+        }
         if (Plateau > 0)
         {
             float q = h / (Plateau + Math.Abs(h));
@@ -35,7 +46,10 @@ public readonly record struct Rules(TerrainShape Shape, float Water, float Flatt
         Flatten <= 0 ? h : Math.Sign(h) * MathF.Log(1 + Math.Abs(h) * Flatten / 12) * 12 / Flatten;
 
     /// <summary>Lowest height that can be flown at: land, or water where that is higher.</summary>
-    public float Surface(float land) => Shape.Ridge ? land : Math.Max(land, Water);
+    public float Surface(float land) => Cave > 0 ? 0 : Shape.Ridge ? land : Math.Max(land, Water);
+
+    /// <summary>Highest point above the floor that is not rock.</summary>
+    public float Top(float land) => Cave > 0 ? land : float.PositiveInfinity;
 }
 
 /// <summary>Heights around a viewpoint, in units of that viewpoint.</summary>

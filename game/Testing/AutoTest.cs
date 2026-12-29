@@ -46,6 +46,7 @@ public abstract class AutoTest(Main main)
             if (a.StartsWith("players=")) return new Players(main, a[8..]);
             if (a.StartsWith("materials=")) return new Materials(main, a[10..]);
             if (a.StartsWith("replay=")) return new Replay(main, a[7..], args);
+            if (a.StartsWith("tunnel=")) return new TunnelRun(main, a[7..]);
             if (a.StartsWith("roam=")) return new RoamRun(main, a[5..]);
             if (a.StartsWith("sync=")) return new Sync(main, int.Parse(a[5..]));
         }
@@ -655,6 +656,75 @@ public abstract class AutoTest(Main main)
         }
 
         private double _start;
+    }
+
+    /// <summary>
+    /// Wanders through tunnels, zooming in and out again and again. Drone and camera must stay out of the rock. Run it also
+    /// with "game=tunnelflight".
+    /// </summary>
+    private sealed class TunnelRun(Main main, string folder) : AutoTest(main)
+    {
+        private readonly List<double> _times = [];
+        private double _time, _nextPhoto = 1;
+        private int _wait = 60, _photos, _skip, _late, _hidden;
+        private float _tightest = float.MaxValue, _camera = float.MaxValue, _turn;
+        private double _narrowest = 1, _widest;
+
+        public override string Game => "tunnels";
+
+        public override PilotInput NextInput()
+        {
+            if (_wait > 0) return base.NextInput();
+            var s = Main.Me.State;
+            // Turn towards the side with more room, with some wandering.
+            float Room(float angle)
+            {
+                float sum = 0;
+                for (int i = 1; i <= 4; i++) 
+                {
+                    float top = Main.Top(-MathF.Sin(s.Heading + angle) * i * 5, -MathF.Cos(s.Heading + angle) * i * 5);
+                    sum += top > 8.99f ? 0 : Math.Clamp(top, 0, 4); // rather no bare halls
+                }
+                return sum;
+            }
+            if (Main.World.Tick % 90 == 0) _turn = Random.NextSingle() * 1.2f - 0.6f;
+            float turn = Math.Clamp((Room(0.6f) - Room(-0.6f)) * 0.3f + _turn, -1, 1) * 1.8f;
+            float heading = s.Heading + turn * World.TickSeconds;
+            Main.Pilot.Face(heading, -0.15f);
+            float zoom = (_time % 12) switch { > 3 and < 5.5 => 1, > 9 and < 11 => -1, _ => 0 };
+            float climb = MathF.Sin((float)_time);
+            return new PilotInput(1, 0, climb, zoom, heading, -0.15f, (byte)(_time % 24 < 12 ? 0 : 1));
+        }
+
+        public override void AfterFrame(double delta)
+        {
+            if (_wait > 0)
+            {
+                if (!Main.Terrain.Busy) _wait--;
+                return;
+            }
+            _time += delta;
+            if (_skip > 0) _skip--;
+            else _times.Add(delta * 1000);
+            if (Main.Terrain.Missing > 0) _late++;
+            _tightest = Math.Min(_tightest, Main.Top(0, 0) - Main.Shown.Y);
+            var c = Main.Camera.Position;
+            _camera = Math.Min(_camera, Main.Top(c.X, c.Z) - c.Y);
+            if (Enumerable.Range(1, 19).Any(i => Main.Top(c.X * i / 20, c.Z * i / 20) < Mathf.Lerp(Main.Shown.Y, c.Y, i / 20f))) _hidden++;
+            (_narrowest, _widest) = (Math.Min(_narrowest, View.Width), Math.Max(_widest, View.Width));
+            if (_time > _nextPhoto)
+            {
+                _nextPhoto = _time + 2;
+                _skip = 2;
+                Main.Pilot.Cockpit = _photos % 6 == 5;
+                Save($"{folder}/tunnel{_photos++:00}.png");
+            }
+            if (_time < 48) return;
+            bool ok = _tightest > 0.2f && _camera > 0 && _hidden < _times.Count / 50;
+            GD.Print($"{(ok ? "ok  " : "FAIL")} {Main.World.Game.Id}: least room above the drone {_tightest:0.0}, above the camera {_camera:0.0}, drone hidden in {100.0 * _hidden / _times.Count:0.0}% of frames, widths {_narrowest:0.0e+0} to {_widest:0.0e+0}");
+            GD.Print($"{Summary(_times)}, detail late in {100.0 * _late / _times.Count:0.0}% of frames");
+            Quit(ok);
+        }
     }
 
     /// <summary>

@@ -1,0 +1,108 @@
+using System.Numerics;
+using Godot;
+using Mandel.Core;
+using Mandel.Engine;
+using Vector3 = Godot.Vector3;
+
+namespace MandelbrotFlyer.Engine;
+
+/// <summary>
+/// Light in the tunnels: a headlight on the local drone, and lamps below the ceiling. The lamps stand at fixed places in
+/// the plane, on lattices of every size; while zooming, a lattice fades in when it is dense and out when it is sparse.
+/// </summary>
+public partial class CaveLights : Node3D
+{
+    private const int Bits = Places.Bits;
+    private const float Densest = 20, Reach = 95, Full = 12;
+    private static readonly Color[] Colors = [new("ffb469"), new("ffd9a0"), new("6fd0ff"), new("b79bff")];
+
+    private readonly SpotLight3D _headlight = new() { SpotRange = 75, SpotAngle = 42, LightEnergy = 5, LightColor = new Color("fff3dd"), SpotAttenuation = 0.8f };
+    private readonly OmniLight3D _around = new() { OmniRange = 16, LightEnergy = 0.9f, LightColor = new Color("fff3dd") };
+    private readonly List<(OmniLight3D Light, MeshInstance3D Bulb, StandardMaterial3D Glass)> _lamps = [];
+    private readonly List<(Vector3 At, float Strength, Color Color)> _wanted = [];
+
+    public override void _Ready()
+    {
+        AddChild(_headlight);
+        AddChild(_around);
+        var mesh = new SphereMesh { Radius = 0.3f, Height = 0.6f, RadialSegments = 12, Rings = 6 };
+        for (int i = 0; i < 28; i++)
+        {
+            var glass = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded };
+            var bulb = new MeshInstance3D { Mesh = mesh, MaterialOverride = glass, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+            var light = new OmniLight3D { OmniRange = 28 };
+            AddChild(bulb);
+            AddChild(light);
+            _lamps.Add((light, bulb, glass));
+        }
+    }
+
+    /// <param name="ceiling">Height of the ceiling at a position in the scene.</param>
+    public void Show(in DroneState s, float heading, float pitch, Func<float, float, float> ceiling)
+    {
+        _headlight.Transform = new Transform3D(Basis.FromEuler(new Vector3(pitch * 0.5f, heading, 0)), new Vector3(0, s.Y, 0));
+        _around.Position = new Vector3(0, Math.Min(s.Y + 0.5f, ceiling(0, 0) - 1), 0);
+        // Dimmed in front of a wall, which would be blinding otherwise.
+        float free = 0, before = ceiling(0, 0) - s.Y;
+        while (free < Full)
+        {
+            float room = ceiling(-MathF.Sin(heading) * (free + 1), -MathF.Cos(heading) * (free + 1)) - s.Y;
+            if (room <= 0)
+            {
+                free += Math.Clamp(before / (before - room), 0, 1);
+                break;
+            }
+            before = room;
+            free++;
+        }
+        float dim = Math.Min(free / Full, 1);
+        _headlight.LightEnergy = 5 * Math.Max(dim * dim, 0.02f);
+
+        _wanted.Clear();
+        double unit = s.View.Unit;
+        int first = (int)Math.Ceiling(Math.Log2(Densest * unit));
+        for (int k = first; k < first + 2; k++)
+        {
+            float size = (float)(Math.ScaleB(1, k) / unit); // Densest to 4 times that
+            float fade = Mathf.SmoothStep(Densest, Densest * 1.4f, size) * (1 - Mathf.SmoothStep(Densest * 3, Densest * 4, size));
+            if (fade < 0.02f) continue;
+            var (x, y) = (Lattice.Floor(s.View.Point.Re, Bits, k), Lattice.Floor(s.View.Point.Im, Bits, k));
+            int n = (int)(Reach / size) + 1;
+            for (int j = -n; j <= n; j++)
+            {
+                for (int i = -n; i <= n; i++)
+                {
+                    uint h = Hash(x + i, y + j, k);
+                    var o = Lattice.OffsetFrom(x + i, y + j, k, s.View.Point) / unit + new Complex((h & 255) / 256.0, (h >> 8 & 255) / 256.0) * size;
+                    float distance = (float)o.Magnitude;
+                    if (distance > Reach) continue;
+                    float top = ceiling((float)o.Real, (float)o.Imaginary);
+                    float strength = fade * Mathf.SmoothStep(2, 4, top) * (1 - Mathf.SmoothStep(Reach * 0.75f, Reach, distance));
+                    if (strength > 0.02f) _wanted.Add((new Vector3((float)o.Real, top - 0.5f, (float)o.Imaginary), strength, Colors[(h >> 16) % Colors.Length]));
+                }
+            }
+        }
+        if (_wanted.Count > _lamps.Count) _wanted.Sort((a, b) => a.At.LengthSquared().CompareTo(b.At.LengthSquared()));
+        for (int i = 0; i < _lamps.Count; i++)
+        {
+            var (light, bulb, glass) = _lamps[i];
+            light.Visible = bulb.Visible = i < _wanted.Count;
+            if (!light.Visible) continue;
+            var (at, strength, color) = _wanted[i];
+            light.Position = at + new Vector3(0, -0.6f, 0);
+            light.LightEnergy = 2.2f * strength;
+            light.LightColor = glass.AlbedoColor = color;
+            bulb.Position = at;
+            bulb.Scale = Vector3.One * strength;
+        }
+    }
+
+    private static uint Hash(BigInteger x, BigInteger y, int k)
+    {
+        uint h = 2166136261;
+        foreach (uint v in (ReadOnlySpan<uint>)[(uint)(x & uint.MaxValue), (uint)(y & uint.MaxValue), (uint)k]) h = (h ^ v) * 16777619;
+        h = (h ^ h >> 15) * 2246822519;
+        h = (h ^ h >> 13) * 3266489917;
+        return h ^ h >> 16;
+    }
+}

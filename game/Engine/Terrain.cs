@@ -68,6 +68,9 @@ public partial class Terrain : Node3D, IGround
             SetParameter("water_level", value.Water);
             SetParameter("flatten", value.Flatten);
             SetParameter("plateau", value.Plateau);
+            SetParameter("cave", value.Cave);
+            SetParameter("tunnel", value.TunnelWidth * (float)value.Shape.Steepness);
+            _floor.Visible = value.Cave > 0;
             SetParameter("ridge", value.Shape.Ridge);
         }
     }
@@ -86,6 +89,7 @@ public partial class Terrain : Node3D, IGround
     public void SetParameter(string name, Variant value)
     {
         foreach (var s in _slots) s.Material.SetShaderParameter(name, value);
+        _floorMaterial.SetShaderParameter(name, value);
     }
 
     /// <summary>Switches between the shader with and without mist, so that no mist costs nothing.</summary>
@@ -96,19 +100,26 @@ public partial class Terrain : Node3D, IGround
         {
             _mistShader = new Shader { Code = _shader!.Code.Replace("shader_type spatial;", "shader_type spatial;\n#define MIST") };
         }
-        foreach (var s in _slots) s.Material.Shader = on ? _mistShader : _shader;
+        bool cave = _rules.Cave > 0;
+        if (cave) _caveShader ??= new Shader { Code = _shader!.Code.Replace("shader_type spatial;", "shader_type spatial;\nrender_mode cull_front;\n#define CAVE") };
+        foreach (var s in _slots) s.Material.Shader = cave ? _caveShader : on ? _mistShader : _shader;
         SetParameter("mist_amount", amount);
         SetParameter("mist_height", height);
         SetParameter("haze_density", hazeDensity);
     }
 
-    private Shader? _shader, _mistShader;
+    private Shader? _shader, _mistShader, _caveShader;
+    private readonly ShaderMaterial _floorMaterial = new();
+    private readonly MeshInstance3D _floor = new() { Visible = false, Mesh = new PlaneMesh { Size = Godot.Vector2.One * 6000 } };
 
     private Level Slot(int k) => _slots[((k % Levels) + Levels) % Levels];
 
     public override void _Ready()
     {
         _shader = GD.Load<Shader>("res://shaders/terrain.gdshader");
+        _floorMaterial.Shader = GD.Load<Shader>("res://shaders/floor.gdshader");
+        _floor.MaterialOverride = _floorMaterial;
+        AddChild(_floor);
         var mesh = new PlaneMesh { Size = Godot.Vector2.One * Chunk, SubdivideWidth = Chunk - 1, SubdivideDepth = Chunk - 1 };
         for (int i = 0; i < Levels; i++)
         {
@@ -482,6 +493,7 @@ public partial class Terrain : Node3D, IGround
     public (float Worst, int Invalid, bool OutOfBounds) CheckHeights(Random random, float waterLevel)
     {
         var rd = RenderingServer.GetRenderingDevice();
+        if (_rules.Cave > 0) waterLevel = -3; // as in the shader: deeper inside the rock nothing is visible
         float worst = 0;
         int invalid = 0;
         bool outside = false;

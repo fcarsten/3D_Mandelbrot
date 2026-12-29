@@ -97,9 +97,11 @@ Commands are in `README.md`. After changing a shader or a `.glsl` file, run the 
 | flight or camera | `trip=`, `sporttrip=`, `cycle=`, `turn=` |
 | Descent or the engine hooks for games | `descent=`, `menu=` |
 | Roam, plateaus or the ground style | `roam=`, `materials=`, `game=roam sync=8`, `game=roam smooth` |
+| Tunnels | `tunnel=`, `game=tunnelflight tunnel=`, `game=tunnels sync=8`, `game=tunnels smooth` |
 | `fractal.glsl`, `Fractal.cs` | also `bench` |
 | anything that may cost speed | `dive=` |
 
-Run `bench`, `dive` and `smooth` with nothing else using the GPU; the others may run in parallel. Also look for
+Run `bench`, `dive` and `smooth` with nothing else using the GPU; the others may run in parallel, about
+four at a time, as with more `sync` can time out. Also look for
 `ERROR` in the output: exceptions inside Godot callbacks do not fail a run. In checks, remember that comparisons with NaN are always
 false.
