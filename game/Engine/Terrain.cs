@@ -524,15 +524,15 @@ public partial class Terrain : Node3D, IGround
     private (Level Fine, Level Coarse, float Mix) RockGrids()
     {
         int k = _finest;
-        while (k < _top - 1 && (Slot(k).K != k || !Slot(k).Shown || Slot(k).Cell < Rules.RockCell / 2)) k++;
+        while (k < _top && (Slot(k).K != k || !Slot(k).Shown || Slot(k).Cell < Rules.RockCell / 2)) k++;
         // While zooming in, the finer grid takes over until its cells reach the nominal size, when the next one appears.
-        return (Slot(k), Slot(k + 1), Math.Clamp(1 - MathF.Log2(Slot(k).Cell / (Rules.RockCell / 2)), 0, 1));
+        return (Slot(k), Slot(Math.Min(k + 1, _top)), Math.Clamp(1 - MathF.Log2(Slot(k).Cell / (Rules.RockCell / 2)), 0, 1));
     }
 
     /// <param name="shares">For a grid, the share of the inside at its vertices.</param>
     private float Inside(float x, float z, Func<Level, Func<int, int, float>> shares)
     {
-        if (!_rules.LooksInside) return 0;
+        if (!_rules.LooksInside || !HasGround) return 0;
         var (fine, coarse, mix) = RockGrids();
         float At(Level s, float u, float w)
         {
@@ -580,6 +580,7 @@ public partial class Terrain : Node3D, IGround
             m.SetShaderParameter("rock_place_a", Place(fine));
             m.SetShaderParameter("rock_place_b", Place(coarse));
             m.SetShaderParameter("rock_cell", fine.Cell);
+            m.SetShaderParameter("rock_cell_b", coarse.Cell); // the same grid twice if there is only one, just after a jump
             m.SetShaderParameter("rock_mix", mix);
         }
     }

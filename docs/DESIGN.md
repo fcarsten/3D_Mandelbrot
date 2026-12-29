@@ -247,6 +247,9 @@ An experiment, the counterpart of the tunnels: open is what is rock there. Again
   wide canyon there is nothing finer; the way on leads along the walls.
 - **The inside of the set** is rock, as it is closed off by walls all around. The slider "Rock inside the set" at 0 opens it.
 - **Walls stop the drone** where less than half of the height is left (`Rules.Headroom`), with the same code as in tunnels.
+- **Lines and shading on walls** (`on_wall` in `terrain.gdshader`): a grid cell spans several metres of a steep wall, too coarse
+  for straight triangles, which would make the lines jagged. So each pixel finds its exact place on the wall from its height,
+  and reads the grids there with a cubic curve. Tunnels use the same, except at the cliffs around the inside of the set.
 - **Zooming out** can close a wall over the drone. It is then moved to the nearest open place, which may be on the other side
   of the wall, and the picture jumps with it (`DroneState.Between`).
 - **From above, the ceiling is invisible.** With the walls switched off, one can rise through it and look into the canyons.

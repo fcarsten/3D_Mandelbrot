@@ -46,6 +46,7 @@ Open work and parked ideas. Finished and rejected items are removed; git keeps t
 ## Canyons (experiment)
 
 - [ ] Judge by playing: are they better than the tunnels? Wall width, ceiling height, height of the hills
+- [ ] The walls themselves are still made of coarse triangles, which may show at their outlines with a high ceiling
 - [ ] Wide canyons are bare in the middle. Ideas: higher hills, pillars, something to find
 - [ ] The destinations lie on the edge of the set, so inside walls. One arrives next to them
 
