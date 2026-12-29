@@ -19,6 +19,16 @@ public partial class CaveLights : Node3D
     private readonly SpotLight3D _headlight = new() { SpotRange = 75, SpotAngle = 42, LightEnergy = 5, LightColor = new Color("fff3dd"), SpotAttenuation = 0.8f };
     private readonly OmniLight3D _around = new() { OmniRange = 16, LightEnergy = 0.9f, LightColor = new Color("fff3dd") };
     private readonly List<(OmniLight3D Light, MeshInstance3D Bulb, StandardMaterial3D Glass)> _lamps = [];
+    private sealed class Spot
+    {
+        public float Top, Shown;
+        public long Measured, Seen;
+    }
+
+    private const int MeasuredPerFrame = 5;
+    private readonly Dictionary<(BigInteger X, BigInteger Y, int K), Spot> _spots = [];
+    private readonly List<(Spot Spot, float X, float Z)> _near = [];
+    private long _frame;
     private readonly List<(Vector3 At, float Strength, Color Color)> _wanted = [];
 
     public override void _Ready()
@@ -59,6 +69,8 @@ public partial class CaveLights : Node3D
         _headlight.LightEnergy = 5 * Math.Max(dim * dim, 0.02f);
 
         _wanted.Clear();
+        _near.Clear();
+        _frame++;
         double unit = s.View.Unit;
         int first = (int)Math.Ceiling(Math.Log2(Densest * unit));
         for (int k = first; k < first + 2; k++)
@@ -76,12 +88,22 @@ public partial class CaveLights : Node3D
                     var o = Lattice.OffsetFrom(x + i, y + j, k, s.View.Point) / unit + new Complex((h & 255) / 256.0, (h >> 8 & 255) / 256.0) * size;
                     float distance = (float)o.Magnitude;
                     if (distance > Reach) continue;
-                    float top = ceiling((float)o.Real, (float)o.Imaginary);
-                    float strength = fade * Mathf.SmoothStep(2, 4, top) * (1 - Mathf.SmoothStep(Reach * 0.75f, Reach, distance));
+                    if (!_spots.TryGetValue((x + i, y + j, k), out var spot)) _spots[(x + i, y + j, k)] = spot = new Spot();
+                    spot.Seen = _frame;
+                    _near.Add((spot, (float)o.Real, (float)o.Imaginary));
+                    if (spot.Measured == 0) continue;
+                    spot.Shown = Math.Min(spot.Shown + 0.02f, 1);
+                    float top = spot.Top;
+                    float strength = fade * spot.Shown * Mathf.SmoothStep(2, 4, top) * (1 - Mathf.SmoothStep(Reach * 0.75f, Reach, distance));
                     if (strength > 0.02f) _wanted.Add((new Vector3((float)o.Real, top - 0.5f, (float)o.Imaginary), strength, Colors[(h >> 16) % Colors.Length]));
                 }
             }
         }
+        // Measuring the ceiling takes time at a new place, so only a few are done at once, those measured longest ago first.
+        foreach (var (spot, sx, sz) in _near.OrderBy(n => n.Spot.Measured).Take(MeasuredPerFrame)) (spot.Top, spot.Measured) = (ceiling(sx, sz), _frame);
+        if (_spots.Count > 500)
+            foreach (var key in _spots.Where(p => p.Value.Seen < _frame).Select(p => p.Key).ToList()) _spots.Remove(key);
+
         if (_wanted.Count > _lamps.Count) _wanted.Sort((a, b) => a.At.LengthSquared().CompareTo(b.At.LengthSquared()));
         for (int i = 0; i < _lamps.Count; i++)
         {

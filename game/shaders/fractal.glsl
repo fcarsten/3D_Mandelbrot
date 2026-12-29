@@ -39,6 +39,8 @@ const float BAILOUT = 1e6;
 // Squared derivative beyond which the point is less than about 1e-10 cells from the boundary. Going on
 // would overflow 32-bit floats and end in NaN.
 const float HOPELESS = 1e34;
+// Inside the set the derivative stays bounded, at its edge it explodes. This tells the two apart when the iterations run out.
+const float EDGE = 1e4;
 
 vec2 mul(vec2 a, vec2 b) { return vec2(a.x * b.x - a.y * b.y, a.x * b.y + a.y * b.x); }
 
@@ -98,8 +100,8 @@ void main() {
     }
 #endif
 
-    // Points given up as hopeless count as land at height zero, not as interior.
-    vec4 o = vec4(n < p.max_iterations ? 1e-9 : 0.0, float(n), float(n), 1.0);
+    // Points at the edge count as land at height zero, not as interior. Whether they escape in time depends on rounding.
+    vec4 o = vec4(n < p.max_iterations || dot(dz, dz) > EDGE ? 1e-9 : 0.0, float(n), float(n), 1.0);
     if (escaped) {
         float a = length(z);
         float la = log(a);

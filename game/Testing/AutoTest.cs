@@ -683,7 +683,7 @@ public abstract class AutoTest(Main main)
                 for (int i = 1; i <= 4; i++) 
                 {
                     float top = Main.Top(-MathF.Sin(s.Heading + angle) * i * 5, -MathF.Cos(s.Heading + angle) * i * 5);
-                    sum += top > 8.99f ? 0 : Math.Clamp(top, 0, 4); // rather no bare halls
+                    sum += top > 8.99f && !Main.World.Rules.Solid ? 0 : Math.Clamp(top, 0, 4); // rather no bare halls
                 }
                 return sum;
             }

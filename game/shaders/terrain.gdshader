@@ -22,6 +22,7 @@ uniform float flatten = 0.0;       // see Terrain.Flatten
 uniform float plateau = 0.0;       // above 0: replaces flatten, see Rules.Flattened
 uniform float cave = 0.0;          // with CAVE: height of the tunnels, see Rules.Cave
 uniform float tunnel = 10.0;       // raw height at which the ceiling reaches the floor
+uniform bool solid = false;        // rock inside the set, see Rules.Solid
 uniform float color_period = 24.0;
 
 // Look
@@ -51,6 +52,26 @@ vec4 at(sampler2D tex, vec2 texel) {
     return textureLod(tex, (texel + 0.5) / vec2(textureSize(tex, 0)), 0.0);
 }
 
+#ifdef CAVE
+// Share of the set's inside, from the two grids with cells around Rules.RockCell, the same for all levels.
+uniform sampler2D rock_a : filter_linear, repeat_enable;
+uniform sampler2D rock_b : filter_linear, repeat_enable; // the coarser one
+uniform vec4 rock_place_a;  // position of the grid, texture coordinates there
+uniform vec4 rock_place_b;
+uniform float rock_cell = 1.0; // of the finer one
+uniform float rock_mix = 0.0;
+
+float rock(vec2 p) {
+    vec2 a = (p - rock_place_a.xy) / rock_cell, b = (p - rock_place_b.xy) / (rock_cell * 2.0);
+    vec2 e = abs(b) / float(half_cells);
+    if (max(e.x, e.y) > 0.95) return 0.0; // far beyond the view
+    e = abs(a) / float(half_cells);
+    float share = mix(at(rock_a, a + rock_place_a.zw).a, at(rock_b, b + rock_place_b.zw).a,
+        max(rock_mix, smoothstep(0.75, 0.95, max(e.x, e.y))));
+    return 1.5 * smoothstep(0.25, 0.65, share); // as in Rules.Flattened
+}
+#endif
+
 void vertex() {
     world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
     vec2 g = round((world.xz - level_position) / cell_size); // cells from the grid centre
@@ -74,9 +95,15 @@ void vertex() {
     height = s.r;
     vec2 relief = vec2(0.0); // slope from the iteration count
 #ifdef CAVE
-    float u = s.r / tunnel;
+    float u = abs(s.r) / tunnel;
+    if (solid) {
+        const float e = 0.3;
+        u += rock(world.xz);
+        vec2 rise = vec2(rock(world.xz + vec2(e, 0)) - rock(world.xz - vec2(e, 0)), rock(world.xz + vec2(0, e)) - rock(world.xz - vec2(0, e))) / (2.0 * e);
+        relief = -2.0 * cave * u * rise;
+    }
     height = max(cave * (1.0 - u * u), -3.0); // deeper inside the rock nothing is visible
-    steep = -2.0 * cave * u / tunnel;
+    steep = -2.0 * cave * u / tunnel * (s.r < 0.0 ? -1.0 : 1.0);
 #else
     if (plateau > 0.0) {
         float q = s.r / (plateau + abs(s.r));

@@ -93,16 +93,22 @@ public class FlightTests
     }
 
     [Theory]
-    [InlineData(Calm)]
-    [InlineData(Sport)]
-    [InlineData(FlightStyle.Ground)]
-    public void StaysInsideTheTunnels(byte style)
+    [InlineData(Calm, false)]
+    [InlineData(Sport, false)]
+    [InlineData(FlightStyle.Ground, false)]
+    [InlineData(Calm, true)]
+    [InlineData(Sport, true)]
+    [InlineData(FlightStyle.Ground, true)]
+    public void StaysInsideTheTunnels(byte style, bool solid)
     {
-        var rules = Rules.Default with { Cave = 9, Shape = TerrainShape.Default with { Steepness = 1 } };
+        var rules = Rules.Default with { Cave = 9, Solid = solid, Shape = TerrainShape.Default with { Steepness = 1 } };
         double travelled = 0;
-        for (int place = 1; place < 5; place++)
+        int leaps = 0;
+        var sum = new Lock();
+        Parallel.For(1, 5, place =>
         {
             var start = StartPoint.Facing(Places.All[place], rules);
+            double way = 0;
             var ground = new ComputedGround(start.View, () => rules);
             var s = new DroneState { View = start.View, Chosen = start.Height, Land = float.NaN };
             for (int i = 0; i < 20 * World.TicksPerSecond; i++)
@@ -112,10 +118,14 @@ public class FlightTests
                 s = Flight.Step(s, new PilotInput(1, 0, MathF.Sin(time), zoom, start.Heading + time * 0.7f, 0, style), ground, rules, ZoomRange.Free, out _);
                 float top = ground.Height(s.View, 0, 0);
                 Assert.True(top > 1.5f && s.Y >= 0.5f && s.Y <= top - 0.5f, $"place {place}, {time:0.0} s: height {s.Y}, ceiling {top}");
-                travelled += before.OffsetTo(s.View.Point).Magnitude;
+                double moved = before.OffsetTo(s.View.Point).Magnitude;
+                way += moved;
+                if (moved > 2 && i > 0) Interlocked.Increment(ref leaps);
             }
-        }
+            lock (sum) travelled += way;
+        });
         Assert.True(travelled > 4 * 60, $"stuck: only {travelled:0} units");
+        Assert.True(leaps < 10, $"{leaps} leaps");
     }
 
     [Fact]

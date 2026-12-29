@@ -38,6 +38,7 @@ public partial class Main : GameHost
     {
         t.Profile = "tunnels";
         t.Cave.SetDefault(9);
+        t.Solid.SetDefault(1);
         t.Steepness.SetDefault(1);
         t.Mist.SetDefault(0);
     }

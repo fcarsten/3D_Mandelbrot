@@ -5,7 +5,6 @@ Open work and parked ideas. Finished and rejected items are removed; git keeps t
 ## Waiting for the owner
 
 - [ ] Tunnels (`feature/tunnels`, branched off `feature/ground-zoom`): does flying through tunnels have promise?
-- [ ] Tunnels: should the wide halls inside the set stay, or be filled with rock, so that there are only tunnels?
 - [ ] Roam (`feature/ground-zoom`, branched off `feature/descent`): first impression "quite nice". Develop it further?
 - [ ] Free flight and Descent still colour the land by iteration count, so snow and grass around the player change with
       depth. Change it there too? Hills grow in those games, so it needs another solution than in Roam
@@ -34,6 +33,8 @@ Open work and parked ideas. Finished and rejected items are removed; git keeps t
 
 ## Tunnels (experiment)
 
+- [ ] Rare hitches of up to about 27 ms remain, from collision checks close to walls while zooming
+- [ ] Tighter passages: along the set, neighbouring tunnels merge into caves 50 to 90 m wide. Try "Tunnel width" 5
 - [ ] Fancier look: shadows, crystals, water, fog in the tunnels, sound. Only if the idea has promise
 - [ ] Very close to a wall, the camera sometimes shows black behind the edge of the rock
 - [ ] Guidance to destinations points straight through the rock. Idea: a way along the tunnels

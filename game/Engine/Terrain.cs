@@ -69,6 +69,7 @@ public partial class Terrain : Node3D, IGround
             SetParameter("flatten", value.Flatten);
             SetParameter("plateau", value.Plateau);
             SetParameter("cave", value.Cave);
+            SetParameter("solid", value.Solid);
             SetParameter("tunnel", value.TunnelWidth * (float)value.Shape.Steepness);
             _floor.Visible = value.Cave > 0;
             SetParameter("ridge", value.Shape.Ridge);
@@ -363,6 +364,7 @@ public partial class Terrain : Node3D, IGround
             if (s.BoundsDue || s.Cell > s.BoundsCell * 1.1f) UpdateBounds(s);
         }
         SetNoise();
+        SetRock();
     }
 
     /// <summary>
@@ -407,7 +409,7 @@ public partial class Terrain : Node3D, IGround
     /// Ground height at a render position, evaluated on the CPU. Follows the drawn surface: same grid
     /// level, same grid vertices and same blending as terrain.gdshader.
     /// </summary>
-    public float GroundHeight(float x, float z) => BlendedHeight(x, z) is var h ? _rules.Flattened(h.X, h.Y) : 0;
+    public float GroundHeight(float x, float z) => BlendedHeight(x, z) is var h ? _rules.Flattened(h.X, h.Y, Inside(x, z, InsideShare)) : 0;
 
     // Heights for the simulation. Its ticks fall between the frames, so its position and scale differ a
     // little from those of the grids.
@@ -418,7 +420,7 @@ public partial class Terrain : Node3D, IGround
     {
         var (gx, gz, scale) = ToGrids(view, x, z);
         var h = BlendedHeight(gx, gz);
-        return _rules.Flattened(h.X / scale, h.Y);
+        return _rules.Flattened(h.X / scale, h.Y, Inside(gx, gz, InsideShare));
     }
 
     /// <summary>The height on a coarse grid, about 3 units per cell.</summary>
@@ -430,7 +432,7 @@ public partial class Terrain : Node3D, IGround
             var s = Slot(k);
             if (s.K != k || !s.Shown || s.Cell < 2) continue;
             var h = GridHeight(s, (gx - s.PosX) / s.Cell, (gz - s.PosZ) / s.Cell);
-            return _rules.Flattened(h.X / scale, h.Y);
+            return _rules.Flattened(h.X / scale, h.Y, Inside(gx, gz, InsideShare));
         }
         return 0;
     }
@@ -466,23 +468,76 @@ public partial class Terrain : Node3D, IGround
     private Godot.Vector2 GridHeight(Level s, float u, float w)
     {
         double cell = s.PlaneCell;
-        int max = s.MaxIterations;
-        var center = Lattice.OffsetFrom(s.X, s.Y, s.K, _reference!.Point);
+        var fetch = Samples(s);
         int iu = (int)MathF.Floor(u), iw = (int)MathF.Floor(w);
+        Godot.Vector2 At(int a, int b) =>
+            new((float)_rules.Shape.SmoothedHeight((i, j) => fetch(a + i, b + j), cell) * s.Cell, (float)fetch(a, b).Nu);
+        return At(iu, iw).Lerp(At(iu + 1, iw), u - iu).Lerp(At(iu, iw + 1).Lerp(At(iu + 1, iw + 1), u - iu), w - iw);
+    }
+
+    /// <summary>The two grids used for <see cref="Rules.Solid"/>, and the share of the coarser one.</summary>
+    private (Level Fine, Level Coarse, float Mix) RockGrids()
+    {
+        int k = _finest;
+        while (k < _finest + Levels - 2 && (Slot(k).K != k || !Slot(k).Shown || Slot(k).Cell < Rules.RockCell / 2)) k++;
+        // While zooming in, the finer grid takes over until its cells reach the nominal size, when the next one appears.
+        return (Slot(k), Slot(k + 1), Math.Clamp(1 - MathF.Log2(Slot(k).Cell / (Rules.RockCell / 2)), 0, 1));
+    }
+
+    /// <param name="shares">For a grid, the share of the inside at its vertices.</param>
+    private float Inside(float x, float z, Func<Level, Func<int, int, float>> shares)
+    {
+        if (!_rules.Solid) return 0;
+        var (fine, coarse, mix) = RockGrids();
+        float At(Level s, float u, float w)
+        {
+            var share = shares(s);
+            int a = (int)MathF.Floor(u), b = (int)MathF.Floor(w);
+            return Mathf.Lerp(Mathf.Lerp(share(a, b), share(a + 1, b), u - a), Mathf.Lerp(share(a, b + 1), share(a + 1, b + 1), u - a), w - b);
+        }
+        float u = (x - fine.PosX) / fine.Cell, w = (z - fine.PosZ) / fine.Cell, v = (x - coarse.PosX) / coarse.Cell, y = (z - coarse.PosZ) / coarse.Cell;
+        if (Math.Max(Math.Abs(v), Math.Abs(y)) > 0.95f * Half) return 0;
+        mix = Math.Max(mix, Mathf.SmoothStep(0.75f, 0.95f, Math.Max(Math.Abs(u), Math.Abs(w)) / Half));
+        return Mathf.Lerp(mix < 1 ? At(fine, u, w) : 0, mix > 0 ? At(coarse, v, y) : 0, mix);
+    }
+
+    private Func<int, int, float> InsideShare(Level s)
+    {
+        var fetch = Samples(s);
+        return (a, b) => (float)TerrainShape.Inside((i, j) => fetch(a + i, b + j));
+    }
+
+    /// <summary>Samples of a grid by vertex, computed when first needed.</summary>
+    private Func<int, int, Sample> Samples(Level s)
+    {
+        var center = Lattice.OffsetFrom(s.X, s.Y, s.K, _reference!.Point);
         int baseX = Lattice.Mod(s.X, Size) + Size, baseY = Lattice.Mod(s.Y, Size) + Size;
-        Sample Fetch(int a, int b)
+        return (a, b) =>
         {
             ref var cached = ref s.Samples[(baseY + b) % Size * Size + (baseX + a) % Size];
             if (cached.D < 0)
             {
-                var q = _reference.Sample(center + new Complex(a, b) * cell, cell, max);
+                var q = _reference.Sample(center + new Complex(a, b) * s.PlaneCell, s.PlaneCell, s.MaxIterations);
                 cached = ((float)q.D, (float)q.Nu);
             }
             return new Sample(cached.D, cached.Nu, 0);
+        };
+    }
+
+    private void SetRock()
+    {
+        if (!_rules.Solid || !HasGround) return;
+        var (fine, coarse, mix) = RockGrids();
+        Godot.Vector4 Place(Level s) => new(s.PosX, s.PosZ, Lattice.Mod(s.X, Size), Lattice.Mod(s.Y, Size));
+        foreach (var m in _slots.Select(s => s.Material))
+        {
+            m.SetShaderParameter("rock_a", fine.ShapeTexture);
+            m.SetShaderParameter("rock_b", coarse.ShapeTexture);
+            m.SetShaderParameter("rock_place_a", Place(fine));
+            m.SetShaderParameter("rock_place_b", Place(coarse));
+            m.SetShaderParameter("rock_cell", fine.Cell);
+            m.SetShaderParameter("rock_mix", mix);
         }
-        Godot.Vector2 At(int a, int b) =>
-            new((float)_rules.Shape.SmoothedHeight((i, j) => Fetch(a + i, b + j), cell) * s.Cell, (float)Fetch(a, b).Nu);
-        return At(iu, iw).Lerp(At(iu + 1, iw), u - iu).Lerp(At(iu, iw + 1).Lerp(At(iu + 1, iw + 1), u - iu), w - iw);
     }
 
     /// <summary>Test only: state of all levels.</summary>
@@ -503,8 +558,8 @@ public partial class Terrain : Node3D, IGround
             System.Runtime.InteropServices.MemoryMarshal.Cast<byte, float>(rd.TextureGetData(s.Shape, 0)).ToArray());
 
         var bases = shown.ToDictionary(s => s, s => (X: Lattice.Mod(s.X, Size) + Size, Y: Lattice.Mod(s.Y, Size) + Size));
-        float Texel(Level s, int a, int b) =>
-            data[s][((bases[s].Y + b) % Size * Size + (bases[s].X + a) % Size) * 4] * s.Cell;
+        float Texel(Level s, int a, int b, int channel = 0) =>
+            data[s][((bases[s].Y + b) % Size * Size + (bases[s].X + a) % Size) * 4 + channel] * (channel == 0 ? s.Cell : 1);
         float Drawn(Level s, float x, float z)
         {
             float u = (x - s.PosX) / s.Cell, w = (z - s.PosZ) / s.Cell;
@@ -545,7 +600,16 @@ public partial class Terrain : Node3D, IGround
                 drawn = Mathf.Lerp(drawn, Drawn(shown[Array.IndexOf(shown, s) + 1], x, z), t);
             }
             // Relative to the cell size, as distant grids are coarse
-            float error = Math.Abs(Math.Max(_rules.Flattened(drawn, nu), waterLevel) - Math.Max(GroundHeight(x, z), waterLevel)) / Math.Max(s.Cell / FinestCell, 1);
+            float inside = Inside(x, z, l => (c, d) => Texel(l, c, d, 3)), height = Math.Max(GroundHeight(x, z), waterLevel);
+            float shownHeight = Math.Max(_rules.Flattened(drawn, nu, inside), waterLevel);
+            if (_rules.Solid)
+            {
+                // At the very edge of the set, rounding decides whether a sample counts as inside. One sample may differ,
+                // which is up to 9/81 of the share.
+                shownHeight = Math.Clamp(height, Math.Max(_rules.Flattened(drawn, nu, inside + 0.112f), waterLevel),
+                    Math.Max(_rules.Flattened(drawn, nu, inside - 0.112f), waterLevel));
+            }
+            float error = Math.Abs(shownHeight - height) / Math.Max(s.Cell / FinestCell, 1);
             if (!(error <= worst)) worst = error;
         }
         return (worst, invalid, outside);

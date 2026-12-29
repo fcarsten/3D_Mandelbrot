@@ -37,4 +37,16 @@ public readonly record struct TerrainShape(double Steepness, double Terraces, do
         double t = Math.Clamp((s.D - 2) / 4, 0, 1), keep = t * t * (3 - 2 * t);
         return sum / 81 * (1 - keep) + raw * keep;
     }
+
+    /// <summary>Share of the set's inside around a grid vertex, as on the GPU.</summary>
+    public static double Inside(Func<int, int, Sample> sample)
+    {
+        double distance = sample(0, 0).D, sum = 0;
+        if (distance > 6) return 0;
+        for (int j = -2; j <= 2; j++)
+            for (int i = -2; i <= 2; i++)
+                sum += (3 - Math.Abs(i)) * (3 - Math.Abs(j)) * (sample(i, j).Escaped ? 0 : 1);
+        double t = Math.Clamp((distance - 2) / 4, 0, 1);
+        return sum / 81 * (1 - t * t * (3 - 2 * t));
+    }
 }

@@ -12,10 +12,14 @@ namespace Mandel.Engine;
 /// run tunnels of this height. <see cref="IGround.Height"/> is then the height of the ceiling, negative inside the rock.
 /// </param>
 /// <param name="TunnelWidth">Distance from the middle of a tunnel to its wall, roughly, in units.</param>
+/// <param name="Solid">With <see cref="Cave"/>: the inside of the set is rock as well, instead of a wide hall.</param>
 /// <param name="SafeHeight">Zooming out does not lower a drone below this height above the water, so that it stays above the mist.</param>
 public readonly record struct Rules(TerrainShape Shape, float Water, float Flatten, float SafeHeight = 10, float Plateau = 0,
-    float Cave = 0, float TunnelWidth = 10)
+    float Cave = 0, float TunnelWidth = 10, bool Solid = false)
 {
+    /// <summary>Cell size in units at which the inside of the set is looked at for <see cref="Solid"/>.</summary>
+    public const float RockCell = 1.2f;
+
     public static readonly Rules Default = new(TerrainShape.Default, 0.4f, 0.5f);
 
     /// <summary>
@@ -25,11 +29,20 @@ public readonly record struct Rules(TerrainShape Shape, float Water, float Flatt
     /// each place, shapes the top. Twin of the code in terrain.gdshader.
     /// </summary>
     /// <param name="nu">Smooth iteration count.</param>
-    public float Flattened(float h, float nu)
+    /// <param name="inside">
+    /// Share of the set's inside in the surroundings, as given by <see cref="TerrainShape.Inside"/> with cells of
+    /// <see cref="RockCell"/>. At this size, tiny copies of the set average out instead of becoming thin poles.
+    /// </param>
+    public float Flattened(float h, float nu, float inside = 0)
     {
         if (Cave > 0)
         {
-            float u = h / (float)Shape.Steepness / TunnelWidth;
+            float u = Math.Abs(h) / (float)Shape.Steepness / TunnelWidth;
+            if (Solid)
+            {
+                float t = Math.Clamp((inside - 0.25f) / 0.4f, 0, 1);
+                u += 1.5f * t * t * (3 - 2 * t);
+            }
             return Cave * (1 - u * u);
         }
         if (Plateau > 0)
@@ -96,6 +109,9 @@ public sealed class ComputedGround(Viewpoint start, Func<Rules> rules) : IGround
         double cell = cellUnits * view.Unit;
         var s = _tracker.Reference.Sample(offset, cell, Reference.IterationsFor(view.Width));
         var r = rules();
-        return r.Flattened((float)(r.Shape.Height(s, cell) * cellUnits), (float)s.Nu);
+        double rock = Rules.RockCell * view.Unit;
+        double inside = !r.Solid ? 0 : TerrainShape.Inside((i, j) =>
+            _tracker.Reference.Sample(offset + new Complex(i, j) * rock, rock, Reference.IterationsFor(view.Width)));
+        return r.Flattened((float)(r.Shape.Height(s, cell) * cellUnits), (float)s.Nu, (float)inside);
     }
 }

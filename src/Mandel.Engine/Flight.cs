@@ -10,7 +10,7 @@ namespace Mandel.Engine;
 public static class Flight
 {
     public const float Clearance = 0.6f, Ceiling = 150;
-    private const float HardImpact = 4, Headroom = 1.9f;
+    private const float HardImpact = 4, Headroom = 1.9f, Body = 1;
 
     /// <param name="range">Scales allowed by the rules of the game.</param>
     /// <param name="impact">Speed of a collision in this tick, otherwise 0.</param>
@@ -173,6 +173,17 @@ public static class Flight
             var step = wall * Math.Min(missing / steep + 0.01f, jumped ? 5 : 2);
             s.View = s.View.Move(step.X, step.Y);
         }
+        // The rock inside the set ends in cliffs, which have no slope to follow.
+        if (ground.Height(s.View, 0, 0) < Headroom - 0.1f && Nearest(s.View, ground, jumped ? 300 : Math.Abs(s.ZoomSpeed) > 0.005f ? 12 : 3) is { } room)
+        {
+            wall = Vector2.Normalize(room);
+            s.View = s.View.Move(room.X, room.Y);
+        }
+        if (Beside(s.View, ground) is { } side)
+        {
+            var aside = s.View.Move(side.X, side.Y);
+            if (ground.Height(aside, 0, 0) >= Headroom - 0.3f) (s.View, wall) = (aside, Vector2.Normalize(side));
+        }
         if (wall == Vector2.Zero) return;
         if (!jumped && ground.Height(s.View, 0, 0) < Headroom - 0.3f) // no way out, so rather not move at all
         {
@@ -185,6 +196,50 @@ public static class Flight
         s.Velocity += new Vector3(wall.X * push, 0, wall.Y * push);
         if (into > HardImpact && !jumped) impact = into;
     }
+
+    /// <summary>Way to the nearest place with headroom.</summary>
+    private static Vector2? Nearest(Viewpoint view, IGround ground, float limit)
+    {
+        for (float distance = 0.2f; distance < limit; distance *= 1.4f)
+        {
+            var best = Vector2.Zero;
+            float highest = Headroom;
+            for (int i = 0; i < 16; i++)
+            {
+                var at = Around(i, 16) * distance;
+                float height = ground.Height(view, at.X, at.Y);
+                if (height > highest) (highest, best) = (height, at);
+            }
+            if (highest > Headroom) return best;
+        }
+        return null;
+    }
+
+    /// <summary>Way that keeps the body of the drone out of the walls around it, if one is too near.</summary>
+    private static Vector2? Beside(Viewpoint view, IGround ground)
+    {
+        const float low = 1;
+        var sum = Vector2.Zero;
+        float most = 0;
+        for (int i = 0; i < 12; i++)
+        {
+            var way = Around(i, 12);
+            if (ground.Height(view, way.X * Body, way.Y * Body) >= low) continue;
+            float near = 0, far = Body;
+            for (int j = 0; j < 5; j++)
+            {
+                float middle = (near + far) / 2;
+                if (ground.Height(view, way.X * middle, way.Y * middle) < low) far = middle;
+                else near = middle;
+            }
+            sum -= way * (Body - far);
+            most = Math.Max(most, Body - far);
+        }
+        float length = sum.Length();
+        return length > 0.01f && most > 0.01f ? sum / length * most : null; // null also between two walls
+    }
+
+    private static Vector2 Around(int i, int count) => new(MathF.Cos(MathF.Tau * i / count), MathF.Sin(MathF.Tau * i / count));
 
     /// <summary>Share of the way to a target covered in one tick.</summary>
     private static float Follow(float rate) => 1 - MathF.Exp(-rate * World.TickSeconds);

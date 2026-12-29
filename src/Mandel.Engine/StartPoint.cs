@@ -27,10 +27,10 @@ public readonly record struct StartPoint(Viewpoint View, float Height, float Hea
                 {
                     var at = back * distance * f + new Vector2(back.Y, -back.X) * side * (1 - f) * distance * 0.5f;
                     var s = reference.Sample(new Complex(at.X, at.Y) * center.Unit, center.Unit, max);
-                    float land = rules.Flattened((float)rules.Shape.Height(s, center.Unit), (float)s.Nu);
+                    float land = rules.Flattened((float)rules.Shape.Height(s, center.Unit), (float)s.Nu, s.Escaped ? 0 : 1);
                     if (cave) // tunnels, rather than rock or the bare halls inside the set
                     {
-                        cost += !s.Escaped ? 1 : land < 3 ? 1.5f : 0;
+                        cost += land < 3 ? 1.5f : s.Escaped ? 0 : 1;
                         continue;
                     }
                     cost += Math.Max(0, land - height * f + 2) * (side == 0 ? 2 : 1);

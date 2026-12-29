@@ -42,11 +42,13 @@ public partial class DroneCamera : Camera3D
             {
                 const int steps = 16;
                 Span<float> tops = stackalloc float[steps + 1];
+                var beside = new Vector3(boom.Z, 0, -boom.X).Normalized() * 0.4f; // cliffs next to the camera count, too
                 float before = tops[0] = top(0, 0);
                 int last = steps;
                 for (int i = 1; i <= steps; i++)
                 {
-                    float room = tops[i] = top(boom.X * i / steps, boom.Z * i / steps);
+                    float room = tops[i] = Math.Min(top(boom.X * i / steps, boom.Z * i / steps), Math.Min(
+                        top(boom.X * i / steps + beside.X, boom.Z * i / steps + beside.Z), top(boom.X * i / steps - beside.X, boom.Z * i / steps - beside.Z)));
                     if (room < 1.2f)
                     {
                         free = Math.Max((i - 1 + Math.Clamp((before - 1.2f) / (before - room), 0, 1)) / steps, 0.05f);

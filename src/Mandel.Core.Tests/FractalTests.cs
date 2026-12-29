@@ -62,4 +62,27 @@ public class FractalTests
         }
         Assert.True(escaped > 30, $"only {escaped} samples escaped");
     }
+
+    [Theory]
+    [InlineData(-0.7463, 0.1102, 1e-2)]
+    [InlineData(0.2925, 0.0149, 2e-2)]
+    [InlineData(-1.7548, 0, 5e-2)]
+    [InlineData(-0.1565, 1.0322, 3e-2)]
+    public void StoppingAtACycleChangesNothing(double re, double im, double width)
+    {
+        const int max = 3000;
+        var center = new Complex(re, im);
+        var orbit = Fractal.ReferenceOrbit(BigComplex.From(re, im, 128), max);
+        var rng = new Random(3);
+        int inside = 0, differ = 0;
+        for (int i = 0; i < 4000; i++)
+        {
+            var dc = new Complex(rng.NextDouble() - .5, rng.NextDouble() - .5) * width;
+            bool full = Fractal.Direct(center + dc, width / 512, max).Escaped, early = Fractal.Perturbed(orbit, dc, width / 512, max).Escaped;
+            if (!full) inside++;
+            if (full != early) differ++;
+        }
+        Assert.True(inside > 50, $"only {inside} inside");
+        Assert.True(differ <= 4, $"{differ} of 4000 differ"); // chaotic ones at the very edge
+    }
 }

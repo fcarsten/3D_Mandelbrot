@@ -206,9 +206,14 @@ only the destinations of free flight. Two menu entries, on the ground and flying
 - **Ceiling** (`Rules.Cave`): `C · (1 − (H / W)²)`, with C = 9 m, W = 10 m and H the raw height, which grows with the
   distance to the set. Rivers and shores become tunnels about 20 m wide, hills become solid rock. Zooming in keeps the
   size of the tunnels, so wide ones split into new, finer ones.
-- **Inside the set** there is no rock at all: wide, bare halls in place of the lakes.
+- **Inside the set** there is solid rock as well (`Rules.Solid`, slider "Rock inside the set"), ending in cliffs.
+  It is taken from the grids with cells of about 1.2 m (`Rules.RockCell`), on all detail levels alike. So tiny copies of
+  the set average out instead of becoming thin poles, and larger ones grow down from the ceiling. Without it, the inside is a wide, bare hall.
+- **Inside or not** is decided by the derivative when the iterations run out: it stays bounded inside and explodes at the
+  edge (`EDGE` in `fractal.glsl`). Few points still differ between CPU and GPU; `sync` allows for one of the
+  25 samples around a grid point.
 - **Walls push back** (`Flight.KeepInTunnel`): where headroom falls below 1.9 m, the drone is moved towards the middle
-  of the tunnel. The same rule carries it along when zooming moves the walls. If there is no way out, the move or zoom
+  of the tunnel, or to the nearest open place where a cliff closed over it, and its body is kept 1 m from walls. The same rule carries it along when zooming moves the walls. If there is no way out, the move or zoom
   is undone.
 - **Light** (`CaveLights`): a headlight, dimmed in front of walls, and up to 28 lamps below the ceiling at places fixed
   in the plane, on lattices that fade in and out with the zoom. Lines of equal iteration count glow, so that distant
