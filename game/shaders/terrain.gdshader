@@ -231,16 +231,12 @@ void fragment() {
         snowy *= smoothstep(0.6, 0.85, level_ground);
         float rocky = 1.0 - smoothstep(0.62, 0.78, level_ground + g * 0.08);
         if (plateau > 0.0) {
-            // Zooming must not change what a hill is made of, so nothing here may depend on its present height or
-            // slope, which shrink with it. The waves on top stay in place: snow on their crests, rock on the side
-            // where they climb. Only the cliffs at the shore move, along with the shore.
-            float turn = TAU * nu / PLATEAU_PERIOD;
-            float clear = 1.0 - smoothstep(0.8, 2.0, fwidth(nu)); // waves smaller than a pixel would flicker
-            float line = mix(1.1, -1.1, snow);
-            snowy = smoothstep(line, line + 0.1, sin(turn) * clear + g * 0.15) * step(0.001, snow);
-            float cliff = (1.0 - smoothstep(0.62, 0.78, n.y)) * (1.0 - smoothstep(0.1, 0.25, risen));
-            rocky = max(smoothstep(0.55, 0.7, -cos(turn) * clear + g * 0.2) * (1.0 - snowy), cliff);
-            band = 0.5 + 0.5 * cos(turn * 0.5);
+            // A hill must look the same at every scale, although it shrinks when zooming out: rock at its foot,
+            // which belongs to the shore, and one material above. A snow line at some height would cross the hill
+            // while zooming; one at an iteration count would draw stripes around it. So snow covers whole regions.
+            rocky = 1.0 - smoothstep(0.15, 0.3, risen + g * 0.08);
+            float cold_region = 0.5 + 0.5 * sin(TAU * nu / (color_period * 4.0) + 1.0) + g * 0.02;
+            snowy = smoothstep(1.0 - snow, 1.02 - snow, cold_region) * step(0.001, snow);
         }
         vec3 col = mix(low_color, high_color, band);
         col = mix(col, 0.5 + 0.45 * cos(TAU * (nu / color_period + vec3(0.0, 0.33, 0.67))), rainbow);

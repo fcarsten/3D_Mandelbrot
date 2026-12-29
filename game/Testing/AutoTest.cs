@@ -663,7 +663,7 @@ public abstract class AutoTest(Main main)
     /// </summary>
     private sealed class Materials(Main main, string folder) : AutoTest(main)
     {
-        private const int Steps = 7, Pixels = 128;
+        private const int Zooms = 7, Pixels = 128;
         private const float Across = 300, Factor = 1.35f, Limit = 0.03f, Strip = 8;
         private static readonly int[] Spots = [1, 2, 3, 4];
         private readonly List<Image> _images = [];
@@ -708,7 +708,7 @@ public abstract class AutoTest(Main main)
                 shores[i] = (float)reference.Sample(at * View.Unit, View.Unit, max).D;
             }
             _shores.Add(shores);
-            if (_images.Count < Steps)
+            if (_images.Count < Zooms)
             {
                 Shift(v => v.Zoom(1 / Factor));
                 return;
@@ -755,8 +755,8 @@ public abstract class AutoTest(Main main)
                 }
                 return ((float)changed / Math.Max(count, 1), count, string.Join(" ", kinds.Select(k => $"{k.Key} {100 * k.Value / Math.Max(count, 1)}%")));
             }
-            var all = Changed(0, Steps - 1, MathF.Pow(Factor, Steps - 1));
-            var worst = Enumerable.Range(1, Steps - 1).Select(i => Changed(i - 1, i, Factor)).MaxBy(c => c.Share);
+            var all = Changed(0, Zooms - 1, MathF.Pow(Factor, Zooms - 1));
+            var worst = Enumerable.Range(1, Zooms - 1).Select(i => Changed(i - 1, i, Factor)).MaxBy(c => c.Share);
             // Mixture on all land of each picture: rock, grass, snow
             var mix = _images.Select(i =>
             {

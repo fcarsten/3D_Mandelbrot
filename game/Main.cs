@@ -27,6 +27,7 @@ public partial class Main : GameHost
         t.Profile = "roam";
         t.Plateau.SetDefault(12);
         t.Steepness.SetDefault(1.5);
+        t.Snow.SetDefault(0); // would cover whole regions, see terrain.gdshader
         t.Mist.SetDefault(0.15); // the player is in it when near the water
         t.MistHeight.SetDefault(2);
     }
