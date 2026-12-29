@@ -189,9 +189,9 @@ distances; zoomed in, there is detail to explore. There is no goal yet, only the
 - **Near the shore, land still rises** up to the plateau. Without new relief there, the world would become an empty
   plain after a few zoom steps. Zooming in 100 times changes land more than about 60 m from the shore by less than
   3 m, land beside it by up to the height of the plateau.
-- **Rock, grass and snow follow height and slope**, not the iteration count as elsewhere: heights are constant here,
-  while the iteration count rises with depth and would keep recolouring the land around someone zooming in at a shore.
-  Snow lies on the crests of the plateau's waves, which stay in place (`materials` test).
+- **Rock, grass and snow depend on the place alone** (`materials` test). Present height and slope cannot decide, because
+  a hill shrinks when zooming out and would lose its snow. The waves on the plateau stay in place: snow lies on their
+  crests, rock where they climb. Only sand and the cliffs right at the shore move, along with the shore.
 - **Style "Ground"** (`FlightStyle.Hover`): 1.2 m above land or water, no climbing, zoom 1.75 times as fast as in flight.
   The game fixes the style (`GameMode.FixedStyle`).
 - **The sliders have their own defaults and file** (`Tuning.Profile`), so other games keep their terrain.

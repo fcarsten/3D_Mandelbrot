@@ -45,6 +45,7 @@ public abstract class AutoTest(Main main)
             if (a.StartsWith("turn=")) return new Turn(main, a[5..]);
             if (a.StartsWith("players=")) return new Players(main, a[8..]);
             if (a.StartsWith("materials=")) return new Materials(main, a[10..]);
+            if (a.StartsWith("replay=")) return new Replay(main, a[7..], args);
             if (a.StartsWith("roam=")) return new RoamRun(main, a[5..]);
             if (a.StartsWith("sync=")) return new Sync(main, int.Parse(a[5..]));
         }
@@ -657,13 +658,13 @@ public abstract class AutoTest(Main main)
     }
 
     /// <summary>
-    /// Looks straight down at several shores in Roam while zooming in. Land that has reached its height must keep its material at each spot, and
-    /// the land in view must keep its mixture of rock, grass and snow, although new land appears all the time.
+    /// Looks straight down at several shores in Roam while zooming in. Every spot must keep its material, also where its hill
+    /// is small in one of the pictures. Only the strip along the shore may change, as the shore itself moves.
     /// </summary>
     private sealed class Materials(Main main, string folder) : AutoTest(main)
     {
         private const int Steps = 7, Pixels = 128;
-        private const float Across = 300, Factor = 1.35f, Limit = 0.03f, Settled = 60;
+        private const float Across = 300, Factor = 1.35f, Limit = 0.03f, Strip = 8;
         private static readonly int[] Spots = [1, 2, 3, 4];
         private readonly List<Image> _images = [];
         private readonly List<float[]> _shores = [];
@@ -744,7 +745,7 @@ public abstract class AutoTest(Main main)
                         Kind At(Image i, float s) => Of(i.GetPixel((int)((u * s + 0.5f) * side), (int)((v * s + 0.5f) * side)));
                         var (before, after) = (At(_images[a], 1 / factor), At(_images[b], 1));
                         int cell = (int)((v / factor + 0.5f) * Pixels) * Pixels + (int)((u / factor + 0.5f) * Pixels);
-                        if (_shores[a][cell] < Settled) continue;
+                        if (_shores[a][cell] < Strip) continue;
                         count++;
                         if (before == after) continue;
                         changed++;
@@ -754,6 +755,7 @@ public abstract class AutoTest(Main main)
                 }
                 return ((float)changed / Math.Max(count, 1), count, string.Join(" ", kinds.Select(k => $"{k.Key} {100 * k.Value / Math.Max(count, 1)}%")));
             }
+            var all = Changed(0, Steps - 1, MathF.Pow(Factor, Steps - 1));
             var worst = Enumerable.Range(1, Steps - 1).Select(i => Changed(i - 1, i, Factor)).MaxBy(c => c.Share);
             // Mixture on all land of each picture: rock, grass, snow
             var mix = _images.Select(i =>
@@ -763,11 +765,10 @@ public abstract class AutoTest(Main main)
                     for (int x = 0; x < Pixels; x++) n[(int)Of(i.GetPixel(x * side / Pixels, y * side / Pixels))]++;
                 return n[2..].Select(v => v / (n[2] + n[3] + n[4])).ToArray();
             }).ToArray();
-            float drift = Enumerable.Range(0, 3).Max(k => mix.Max(m => m[k]) - mix.Min(m => m[k]));
-            bool ok = worst.Share < Limit && worst.Count > 200 && drift < 0.25f;
+            bool ok = worst.Share < Limit && worst.Count > 200 && all.Share < 2 * Limit && all.Count > 200;
             _failed |= !ok;
-            GD.Print($"{(ok ? "ok  " : "FAIL")} {Places.All[Spots[_spot]].Name}: changed {worst.Share * 100:0.0}% of {worst.Count} settled spots in the worst step; {worst.What}\n"
-                + $"     rock, grass, snow: {string.Join("  ", mix.Select(m => $"{m[0] * 100:0}/{m[1] * 100:0}/{m[2] * 100:0}"))}, largest difference {drift * 100:0}%");
+            GD.Print($"{(ok ? "ok  " : "FAIL")} {Places.All[Spots[_spot]].Name}: changed {worst.Share * 100:0.0}% of {worst.Count} spots in the worst step ({worst.What}), {all.Share * 100:0.0}% of {all.Count} from first to last ({all.What})\n"
+                + $"     rock, grass, snow: {string.Join("  ", mix.Select(m => $"{m[0] * 100:0}/{m[1] * 100:0}/{m[2] * 100:0}"))}");
         }
     }
 

@@ -50,6 +50,18 @@ dotnet build game                          # build the game code
 & $godot --path game -- sync=<seed>        # drawn against collision heights; exit code 1 on failure. With game=roam: plateaus
 ```
 
+## Debugging together
+
+`debug=<folder>` records while someone plays: exact states, pictures, and moments marked with F9 or by pressing the
+right stick. It also carries out commands from a file, so that an AI agent can follow and take part. `replay=<folder>`
+shows a recording again after a change. Details are in `game/Testing/Recorder.cs`. A new recording in the same folder
+replaces the old one; pictures cost a short hitch every two seconds.
+
+```powershell
+& $godot --path game -- debug=D:/some/folder
+& $godot --path game -- replay=D:/some/folder from=20 to=35   # seconds; without them, everything
+```
+
 ## Adding a game
 
 1. Rules: a class derived from `GameMode` in `src/Mandel.Games/`, see `Explore.cs` for a small and `Descent.cs` for a

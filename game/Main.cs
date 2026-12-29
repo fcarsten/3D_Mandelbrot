@@ -33,6 +33,7 @@ public partial class Main : GameHost
 
     private AutoTest? _test;
     private CanvasLayer? _menu;
+    private Recorder? _recorder;
 
     public override void _Ready()
     {
@@ -50,6 +51,7 @@ public partial class Main : GameHost
                 return;
             }
             _test = AutoTest.Create(this, args);
+            if (args.FirstOrDefault(a => a.StartsWith("debug=")) is { } d) AddChild(_recorder = new Recorder(this, d[6..]));
             string? id = args.FirstOrDefault(a => a.StartsWith("game="))?[5..];
             if (id == null && _test == null)
             {
@@ -94,6 +96,7 @@ public partial class Main : GameHost
             if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("menu=")) is { } m) MenuRun.Frame(this, m[5..]);
             if (_menu != null) return;
             Advance(delta);
+            _recorder?.Frame();
             _test?.AfterFrame(delta);
         }
         catch (Exception e) when (_test != null)

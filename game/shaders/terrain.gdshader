@@ -228,21 +228,24 @@ void fragment() {
         // Snow follows the iteration count, so it stays in place on a hill while zooming.
         float cold = 0.5 + 0.5 * sin(TAU * nu / (color_period * 0.7) + 1.0) + g * 0.12;
         float snowy = smoothstep(1.0 - snow, 1.12 - snow, cold) * step(0.001, snow) * smoothstep(1.0, 4.0, rise);
-        float even = level_ground;
+        snowy *= smoothstep(0.6, 0.85, level_ground);
+        float rocky = 1.0 - smoothstep(0.62, 0.78, level_ground + g * 0.08);
         if (plateau > 0.0) {
-            // Heights do not change while zooming, so they can decide. The iteration count would not do: it rises
-            // with the depth, and the land around someone zooming in at a shore would keep changing its colour.
-            float h = abs(rise) / plateau + g * 0.06;
-            band = smoothstep(0.35, 1.1, h);
-            // On the crests of the waves on top, which stay in place, once the land is nearly as high as it gets.
+            // Zooming must not change what a hill is made of, so nothing here may depend on its present height or
+            // slope, which shrink with it. The waves on top stay in place: snow on their crests, rock on the side
+            // where they climb. Only the cliffs at the shore move, along with the shore.
+            float turn = TAU * nu / PLATEAU_PERIOD;
+            float clear = 1.0 - smoothstep(0.8, 2.0, fwidth(nu)); // waves smaller than a pixel would flicker
             float line = mix(1.1, -1.1, snow);
-            snowy = smoothstep(line, line + 0.1, sin(TAU * nu / PLATEAU_PERIOD) + g * 0.15) * smoothstep(0.7, 0.8, risen) * step(0.001, snow);
-            even = n.y;
+            snowy = smoothstep(line, line + 0.1, sin(turn) * clear + g * 0.15) * step(0.001, snow);
+            float cliff = (1.0 - smoothstep(0.62, 0.78, n.y)) * (1.0 - smoothstep(0.1, 0.25, risen));
+            rocky = max(smoothstep(0.55, 0.7, -cos(turn) * clear + g * 0.2) * (1.0 - snowy), cliff);
+            band = 0.5 + 0.5 * cos(turn * 0.5);
         }
         vec3 col = mix(low_color, high_color, band);
         col = mix(col, 0.5 + 0.45 * cos(TAU * (nu / color_period + vec3(0.0, 0.33, 0.67))), rainbow);
-        col = mix(col, peak_color, snowy * smoothstep(0.6, 0.85, even));
-        col = mix(col, rock_color, (1.0 - smoothstep(0.62, 0.78, even + g * 0.08)) * (1.0 - rainbow));
+        col = mix(col, peak_color, snowy);
+        col = mix(col, rock_color, rocky * (1.0 - rainbow));
         col = mix(col, shore_color, near_set);
         ALBEDO = col * (1.0 + 0.28 * g);
         ROUGHNESS = 0.92;
@@ -257,9 +260,7 @@ void fragment() {
         vec3 neon = 0.5 + 0.5 * cos(TAU * (nu / color_period + vec3(0.0, 0.33, 0.67)));
         EMISSION = glow * (neon * contour * 2.0 + shore_color * near_set * 0.5);
         if (show_materials) { // red rock, green grass, blue snow, black sand
-            float rocky = 1.0 - smoothstep(0.62, 0.78, even + g * 0.08);
-            float white = snowy * smoothstep(0.6, 0.85, even);
-            EMISSION = vec3(rocky, (1.0 - white) * (1.0 - rocky), white * (1.0 - rocky)) * (1.0 - near_set);
+            EMISSION = vec3(rocky, (1.0 - snowy) * (1.0 - rocky), snowy * (1.0 - rocky)) * (1.0 - near_set);
         }
     }
     if (show_materials) {

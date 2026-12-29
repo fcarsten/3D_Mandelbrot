@@ -80,6 +80,11 @@ This is the user's main PC. **Operational stability comes first.**
 - Report measured numbers, and label targets as targets.
 - Do not commit binaries, `.godot/`, `bin/`, `obj/` or `tools/`.
 
+## Debugging with the user
+
+When something is easier to show than to describe, offer to start the game with `debug=<absolute path>/out/debug` as a background
+task and watch `log.txt` for `MARK` lines while the user plays. `README.md` and `Recorder.cs` have the details.
+
 ## Commands and checks
 
 Commands are in `README.md`. After changing a shader or a `.glsl` file, run the import command before starting the game.
