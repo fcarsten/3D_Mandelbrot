@@ -75,8 +75,6 @@ public partial class Main : GameHost
     /// <summary>For the menu test.</summary>
     internal bool InMenu => _menu != null;
 
-    internal void ChooseFirst() => Choose(Games[0]);
-
     /// <summary>Back to the menu by starting afresh.</summary>
     internal void Leave() => Callable.From(() => GetTree().ReloadCurrentScene()).CallDeferred();
 

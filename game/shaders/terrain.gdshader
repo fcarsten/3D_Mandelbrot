@@ -39,6 +39,7 @@ uniform float snow = 0.35;         // share of the land that is snowy
 uniform float rainbow = 0.0;
 uniform float glow = 0.0;
 uniform float texture_strength = 1.0;
+uniform bool show_materials = false; // for the test of that name
 
 varying vec3 world;
 varying vec2 slope;    // normal x/z
@@ -46,6 +47,8 @@ varying float height;
 varying float level_ground; // upward part of the normal before flattening, so that materials stay in place
 varying float inside;
 varying float nu;
+varying float risen;   // with a plateau: share of its height that the land has reached
+const float PLATEAU_RELIEF = 0.35, PLATEAU_PERIOD = 3.0; // as in Rules.Flattened
 
 vec4 at(sampler2D tex, vec2 texel) {
     return textureLod(tex, (texel + 0.5) / vec2(textureSize(tex, 0)), 0.0);
@@ -74,12 +77,12 @@ void vertex() {
     height = s.r;
     vec2 relief = vec2(0.0); // slope from the iteration count
     if (plateau > 0.0) {
-        const float strength = 0.35, period = 3.0;
         float q = s.r / (plateau + abs(s.r));
-        float turn = TAU * n / period;
-        height = plateau * q * (1.0 + strength * abs(q) * sin(turn));
+        risen = abs(q);
+        float turn = TAU * n / PLATEAU_PERIOD;
+        height = plateau * q * (1.0 + PLATEAU_RELIEF * abs(q) * sin(turn));
         float k = 1.0 - abs(q);
-        steep = k * k * (1.0 + 2.0 * strength * abs(q) * sin(turn));
+        steep = k * k * (1.0 + 2.0 * PLATEAU_RELIEF * abs(q) * sin(turn));
         vec2 t = g + base_fine;
         vec2 rise = vec2(at(tint_fine, t + vec2(1, 0)).r - at(tint_fine, t - vec2(1, 0)).r,
             at(tint_fine, t + vec2(0, 1)).r - at(tint_fine, t - vec2(0, 1)).r);
@@ -88,7 +91,7 @@ void vertex() {
             rise = mix(rise, 0.5 * vec2(at(tint_coarse, c + vec2(1, 0)).r - at(tint_coarse, c - vec2(1, 0)).r,
                 at(tint_coarse, c + vec2(0, 1)).r - at(tint_coarse, c - vec2(0, 1)).r), blend);
         }
-        relief = plateau * strength * q * abs(q) * cos(turn) * TAU / period * rise / (2.0 * cell_size);
+        relief = plateau * PLATEAU_RELIEF * q * abs(q) * cos(turn) * TAU / PLATEAU_PERIOD * rise / (2.0 * cell_size);
     } else if (flatten > 0.0) {
         float q = 1.0 + abs(s.r) * flatten / 12.0;
         height = sign(s.r) * log(q) * 12.0 / flatten;
@@ -222,13 +225,24 @@ void fragment() {
         float rise = ridge ? -height : height - water_level;
         float near_set = 1.0 - smoothstep(0.15, 0.9, abs(rise) + g * 0.25);
         float band = 0.5 + 0.5 * sin(TAU * nu / color_period + g * 0.8);
-        vec3 col = mix(low_color, high_color, band);
-        col = mix(col, 0.5 + 0.45 * cos(TAU * (nu / color_period + vec3(0.0, 0.33, 0.67))), rainbow);
         // Snow follows the iteration count, so it stays in place on a hill while zooming.
         float cold = 0.5 + 0.5 * sin(TAU * nu / (color_period * 0.7) + 1.0) + g * 0.12;
         float snowy = smoothstep(1.0 - snow, 1.12 - snow, cold) * step(0.001, snow) * smoothstep(1.0, 4.0, rise);
-        col = mix(col, peak_color, snowy * smoothstep(0.6, 0.85, level_ground));
-        col = mix(col, rock_color, (1.0 - smoothstep(0.62, 0.78, level_ground + g * 0.08)) * (1.0 - rainbow));
+        float even = level_ground;
+        if (plateau > 0.0) {
+            // Heights do not change while zooming, so they can decide. The iteration count would not do: it rises
+            // with the depth, and the land around someone zooming in at a shore would keep changing its colour.
+            float h = abs(rise) / plateau + g * 0.06;
+            band = smoothstep(0.35, 1.1, h);
+            // On the crests of the waves on top, which stay in place, once the land is nearly as high as it gets.
+            float line = mix(1.1, -1.1, snow);
+            snowy = smoothstep(line, line + 0.1, sin(TAU * nu / PLATEAU_PERIOD) + g * 0.15) * smoothstep(0.7, 0.8, risen) * step(0.001, snow);
+            even = n.y;
+        }
+        vec3 col = mix(low_color, high_color, band);
+        col = mix(col, 0.5 + 0.45 * cos(TAU * (nu / color_period + vec3(0.0, 0.33, 0.67))), rainbow);
+        col = mix(col, peak_color, snowy * smoothstep(0.6, 0.85, even));
+        col = mix(col, rock_color, (1.0 - smoothstep(0.62, 0.78, even + g * 0.08)) * (1.0 - rainbow));
         col = mix(col, shore_color, near_set);
         ALBEDO = col * (1.0 + 0.28 * g);
         ROUGHNESS = 0.92;
@@ -242,6 +256,16 @@ void fragment() {
         float contour = max(contour_line(nu, spacing * 2.0, w), 0.8 * minor) * (1.0 - smoothstep(1.0, 4.0, w));
         vec3 neon = 0.5 + 0.5 * cos(TAU * (nu / color_period + vec3(0.0, 0.33, 0.67)));
         EMISSION = glow * (neon * contour * 2.0 + shore_color * near_set * 0.5);
+        if (show_materials) { // red rock, green grass, blue snow, black sand
+            float rocky = 1.0 - smoothstep(0.62, 0.78, even + g * 0.08);
+            float white = snowy * smoothstep(0.6, 0.85, even);
+            EMISSION = vec3(rocky, (1.0 - white) * (1.0 - rocky), white * (1.0 - rocky)) * (1.0 - near_set);
+        }
+    }
+    if (show_materials) {
+        if (water) EMISSION = vec3(1.0, 0.0, 1.0);
+        ALBEDO = vec3(0.0);
+        SPECULAR = 0.0;
     }
     NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 #ifdef MIST

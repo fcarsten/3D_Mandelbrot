@@ -44,6 +44,7 @@ public abstract class AutoTest(Main main)
             if (a.StartsWith("cycle=")) return new Cycle(main, a[6..]);
             if (a.StartsWith("turn=")) return new Turn(main, a[5..]);
             if (a.StartsWith("players=")) return new Players(main, a[8..]);
+            if (a.StartsWith("materials=")) return new Materials(main, a[10..]);
             if (a.StartsWith("roam=")) return new RoamRun(main, a[5..]);
             if (a.StartsWith("sync=")) return new Sync(main, int.Parse(a[5..]));
         }
@@ -653,6 +654,121 @@ public abstract class AutoTest(Main main)
         }
 
         private double _start;
+    }
+
+    /// <summary>
+    /// Looks straight down at several shores in Roam while zooming in. Land that has reached its height must keep its material at each spot, and
+    /// the land in view must keep its mixture of rock, grass and snow, although new land appears all the time.
+    /// </summary>
+    private sealed class Materials(Main main, string folder) : AutoTest(main)
+    {
+        private const int Steps = 7, Pixels = 128;
+        private const float Across = 300, Factor = 1.35f, Limit = 0.03f, Settled = 60;
+        private static readonly int[] Spots = [1, 2, 3, 4];
+        private readonly List<Image> _images = [];
+        private readonly List<float[]> _shores = [];
+        private int _spot = -1, _settled;
+        private bool _failed;
+
+        public override string Game => "roam";
+
+        private enum Kind { Water, Sand, Rock, Grass, Snow }
+
+        private static Kind Of(Color c) => c.R > 0.3f && c.B > 0.3f && c.G < 0.25f ? Kind.Water : Math.Max(c.R, Math.Max(c.G, c.B)) < 0.25f ? Kind.Sand
+            : c.R >= c.G && c.R >= c.B ? Kind.Rock : c.G >= c.B ? Kind.Grass : Kind.Snow;
+
+        public override void AfterFrame(double delta)
+        {
+            if (_spot < 0)
+            {
+                Main.ShowOverlay(false);
+                Main.Tuning.Mist.Value = Main.Tuning.Haze.Value = 0;
+                Main.ApplyTuning();
+                Main.Terrain.SetParameter("show_materials", true);
+                Main.Camera.Projection = Camera3D.ProjectionType.Orthogonal;
+                Main.Camera.Size = Across;
+                Next();
+                return;
+            }
+            Main.Camera.Transform = new Transform3D(Basis.FromEuler(new Vector3(-MathF.PI / 2, 0, 0)), new Vector3(0, 200, 0));
+            if (Main.Terrain.Busy || ++_settled < 40) return;
+            _settled = 0;
+            var image = Main.GetViewport().GetTexture().GetImage();
+            int side = image.GetHeight();
+            image = image.GetRegion(new Rect2I((image.GetWidth() - side) / 2, 0, side, side));
+            image.SavePng($"{folder}/materials{_spot}-{_images.Count}.png");
+            _images.Add(image);
+            var shores = new float[Pixels * Pixels]; // distances to the shore
+            int max = Reference.IterationsFor(View.Width);
+            var reference = new Reference(View.Point, max);
+            for (int i = 0; i < shores.Length; i++)
+            {
+                var at = new System.Numerics.Complex((i % Pixels + 0.5) / Pixels - 0.5, (i / Pixels + 0.5) / Pixels - 0.5) * Across;
+                shores[i] = (float)reference.Sample(at * View.Unit, View.Unit, max).D;
+            }
+            _shores.Add(shores);
+            if (_images.Count < Steps)
+            {
+                Shift(v => v.Zoom(1 / Factor));
+                return;
+            }
+            Compare();
+            Next();
+        }
+
+        private void Next()
+        {
+            _images.Clear();
+            _shores.Clear();
+            if (++_spot == Spots.Length)
+            {
+                Quit(!_failed);
+                return;
+            }
+            Main.World.Place(Main.Me, new StartPoint(new Viewpoint(Places.All[Spots[_spot]].Center, Places.All[Spots[_spot]].Width).Move(6, 4), 30, 0, -1));
+        }
+
+        /// <summary>Each picture with the one before, and the last with the first.</summary>
+        private void Compare()
+        {
+            int side = _images[0].GetHeight();
+            (float Share, int Count, string What) Changed(int a, int b, float factor)
+            {
+                int changed = 0, count = 0;
+                var kinds = new SortedDictionary<string, int>();
+                for (int y = 0; y < Pixels; y++)
+                {
+                    for (int x = 0; x < Pixels; x++)
+                    {
+                        float u = (x + 0.5f) / Pixels - 0.5f, v = (y + 0.5f) / Pixels - 0.5f; // in b
+                        Kind At(Image i, float s) => Of(i.GetPixel((int)((u * s + 0.5f) * side), (int)((v * s + 0.5f) * side)));
+                        var (before, after) = (At(_images[a], 1 / factor), At(_images[b], 1));
+                        int cell = (int)((v / factor + 0.5f) * Pixels) * Pixels + (int)((u / factor + 0.5f) * Pixels);
+                        if (_shores[a][cell] < Settled) continue;
+                        count++;
+                        if (before == after) continue;
+                        changed++;
+                        string what = $"{before}>{after}";
+                        kinds[what] = kinds.GetValueOrDefault(what) + 1;
+                    }
+                }
+                return ((float)changed / Math.Max(count, 1), count, string.Join(" ", kinds.Select(k => $"{k.Key} {100 * k.Value / Math.Max(count, 1)}%")));
+            }
+            var worst = Enumerable.Range(1, Steps - 1).Select(i => Changed(i - 1, i, Factor)).MaxBy(c => c.Share);
+            // Mixture on all land of each picture: rock, grass, snow
+            var mix = _images.Select(i =>
+            {
+                var n = new float[5];
+                for (int y = 0; y < Pixels; y++)
+                    for (int x = 0; x < Pixels; x++) n[(int)Of(i.GetPixel(x * side / Pixels, y * side / Pixels))]++;
+                return n[2..].Select(v => v / (n[2] + n[3] + n[4])).ToArray();
+            }).ToArray();
+            float drift = Enumerable.Range(0, 3).Max(k => mix.Max(m => m[k]) - mix.Min(m => m[k]));
+            bool ok = worst.Share < Limit && worst.Count > 200 && drift < 0.25f;
+            _failed |= !ok;
+            GD.Print($"{(ok ? "ok  " : "FAIL")} {Places.All[Spots[_spot]].Name}: changed {worst.Share * 100:0.0}% of {worst.Count} settled spots in the worst step; {worst.What}\n"
+                + $"     rock, grass, snow: {string.Join("  ", mix.Select(m => $"{m[0] * 100:0}/{m[1] * 100:0}/{m[2] * 100:0}"))}, largest difference {drift * 100:0}%");
+        }
     }
 
     private sealed class Sync : AutoTest

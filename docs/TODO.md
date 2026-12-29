@@ -5,6 +5,8 @@ Open work and parked ideas. Finished and rejected items are removed; git keeps t
 ## Waiting for the owner
 
 - [ ] Roam (`feature/ground-zoom`, branched off `feature/descent`): is zoom as fast travel fun? Keep, change or drop?
+- [ ] Free flight and Descent still colour the land by iteration count, so snow and grass around the player change with
+      depth. Change it there too? Hills grow in those games, so it needs another solution than in Roam
 - [ ] Merge `feature/descent` into `main`?
 - [ ] Descent: the four questions in [DESCENT-NEXT.md](DESCENT-NEXT.md)
 - [ ] Descent: drone only, with no character on the ground to begin with? (Suggested: yes)

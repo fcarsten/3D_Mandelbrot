@@ -36,6 +36,14 @@ public partial class GameMenu : ColorRect
         first?.GrabFocus();
     }
 
+    /// <summary>Godot's own "accept" action covers the keyboard only.</summary>
+    public override void _Input(InputEvent e)
+    {
+        if (e is not InputEventJoypadButton { ButtonIndex: JoyButton.A, Pressed: true } || GetViewport().GuiGetFocusOwner() is not Button b) return;
+        GetViewport().SetInputAsHandled();
+        b.EmitSignal(BaseButton.SignalName.Pressed);
+    }
+
     private static Label Text(string text, int size, Color color)
     {
         var l = new Label { Text = text, HorizontalAlignment = HorizontalAlignment.Center };

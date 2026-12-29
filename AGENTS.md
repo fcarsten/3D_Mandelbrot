@@ -91,7 +91,7 @@ Commands are in `README.md`. After changing a shader or a `.glsl` file, run the 
 | shaders, mist, water | also `smooth` |
 | flight or camera | `trip=`, `sporttrip=`, `cycle=`, `turn=` |
 | Descent or the engine hooks for games | `descent=`, `menu=` |
-| Roam, plateaus or the ground style | `roam=`, `game=roam sync=8`, `game=roam smooth` |
+| Roam, plateaus or the ground style | `roam=`, `materials=`, `game=roam sync=8`, `game=roam smooth` |
 | `fractal.glsl`, `Fractal.cs` | also `bench` |
 | anything that may cost speed | `dive=` |
 
