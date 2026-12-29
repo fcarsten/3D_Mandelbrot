@@ -38,6 +38,12 @@ public abstract partial class GameHost : Node3D
     public World World { get; private set; } = null!;
     public Player Me { get; private set; } = null!;
 
+    /// <summary>False if pressing the right stick is needed for something else.</summary>
+    public bool RightStickFree { get; set; } = true;
+
+    /// <summary>Whether the local drone passes through the walls of tunnels now.</summary>
+    public bool Ghost => World.Rules.Cave > 0 && Me.Pressed(Buttons.Ghost);
+
     /// <summary>The local drone as displayed in this frame.</summary>
     public DroneState Shown { get; private set; }
 
@@ -79,6 +85,7 @@ public abstract partial class GameHost : Node3D
 
         World = new World(game.Rules()) { Rules = Tuning.Rules };
         Pilot.CanChooseStyle = World.Game.FixedStyle == null;
+        if (World.Rules.Cave > 0) Hud.HelpForTunnels();
         if (World.Game.FixedStyle == FlightStyle.Ground) Hud.HelpForGround();
         ApplyTuning();
         Me = World.Add(LocalPlayer, "Player", Terrain);
@@ -170,10 +177,11 @@ public abstract partial class GameHost : Node3D
         if (Terrain.HasGround) s.Y = Math.Max(s.Y, _surface + Flight.Clearance * 0.8f); // blending may dip a little
         Shown = s;
 
-        Camera.Follow(s, Pilot.Heading, Pilot.Pitch, Pilot.Cockpit, (x, z) => Terrain.HasGround ? Surface(x, z) : 0, Top, delta);
-        if (_caveLights.Visible) _caveLights.Show(s, Pilot.Heading, Pilot.Pitch, (x, z) => Terrain.HasGround ? Top(x, z) : 0);
+        Camera.Follow(s, Pilot.Heading, Pilot.Pitch, Pilot.Cockpit, (x, z) => Terrain.HasGround ? Surface(x, z) : 0,
+            Ghost ? (_, _) => float.PositiveInfinity : Top, delta);
+        if (_caveLights.Visible) _caveLights.Show(s, Pilot.Heading, Pilot.Pitch, (x, z) => Terrain.HasGround ? Top(x, z) : 0, Ghost);
         ShowDrones(delta);
-        Hud.Begin(s, _surface, delta);
+        Hud.Begin(s, _surface, Ghost, delta);
         foreach (var e in World.TakeEvents())
         {
             if (e is Bumped b && b.Player == Me.Id)
@@ -221,6 +229,10 @@ public abstract partial class GameHost : Node3D
             case (Key.N, _) or (_, JoyButton.DpadUp):
                 Tuning.Map.Value = (Tuning.Map.Value + 1) % MapView.Sizes;
                 _panel.Refresh();
+                break;
+            case (Key.G, _) or (_, JoyButton.RightStick) when World.Rules.Cave > 0 && (key == Key.G || RightStickFree):
+                Pilot.Ghost = !Pilot.Ghost;
+                Hud.Say(Pilot.Ghost ? "Walls off" : "Walls on");
                 break;
             case (Key.R, _): Tuning.Ridge = !Tuning.Ridge; ApplyTuning(); break;
             case (Key.Tab, _) or (_, JoyButton.X): _panel.Visible = !_panel.Visible; break;

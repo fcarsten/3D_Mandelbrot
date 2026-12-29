@@ -27,14 +27,17 @@ public partial class Hud : Control
 
     private readonly record struct Marker(Vector3 At, string Text, Color Color);
 
-    private readonly Label _flight = Text(20), _game = Text(20), _hint = Text(14), _message = Text(26), _help = Text(14);
+    private readonly Label _flight = Text(20), _game = Text(20), _hint = Text(14), _message = Text(26), _help = Text(14, Help);
     private readonly List<Marker> _markers = [];
     private (string Name, float Share, float? Goal, Color Color)? _gauge;
     private double _messageTime, _helpTime = 20;
 
+    /// <summary>Adds what exists only in tunnels.</summary>
+    public void HelpForTunnels() => _help.Text = _help.Text.Replace("D-pad up ", "R3           G       walls on / off\nD-pad up ");
+
     /// <summary>Leaves out controls that have no use on the ground.</summary>
     public void HelpForGround() => _help.Text = string.Join('\n',
-        Help.Split('\n').Where(l => !l.StartsWith("LT RT") && !l.StartsWith("A ") && !l.StartsWith("Y "))).Replace("   fly", "   move");
+        _help.Text.Split('\n').Where(l => !l.StartsWith("LT RT") && !l.StartsWith("A ") && !l.StartsWith("Y "))).Replace("   fly", "   move");
 
     /// <summary>The help also disappears by itself some time after the start.</summary>
     public void ToggleHelp() => (_help.Visible, _helpTime) = (!_help.Visible, double.PositiveInfinity);
@@ -49,7 +52,6 @@ public partial class Hud : Control
         Place(_message, LayoutPreset.Center, HorizontalAlignment.Center);
         Place(_help, LayoutPreset.BottomRight, HorizontalAlignment.Left);
         _help.AddThemeFontOverride("font", new SystemFont { FontNames = ["Consolas", "monospace"] });
-        _help.Text = Help;
         _message.OffsetTop -= 190;
         _message.OffsetBottom -= 190;
     }
@@ -65,9 +67,9 @@ public partial class Hud : Control
             : where == LayoutPreset.Center ? GrowDirection.Both : GrowDirection.Begin;
     }
 
-    private static Label Text(int size)
+    private static Label Text(int size, string text = "")
     {
-        var l = new Label { MouseFilter = MouseFilterEnum.Ignore };
+        var l = new Label { Text = text, MouseFilter = MouseFilterEnum.Ignore };
         l.AddThemeFontSizeOverride("font_size", size);
         l.AddThemeColorOverride("font_shadow_color", new Color(0, 0, 0, 0.75f));
         l.AddThemeConstantOverride("shadow_outline_size", 4);
@@ -85,7 +87,8 @@ public partial class Hud : Control
 
     /// <summary>Starts a frame: removes the markers and shows the flight data.</summary>
     /// <param name="surface">Surface height below the drone.</param>
-    public void Begin(in DroneState s, float surface, double delta)
+    /// <param name="ghost">Whether the drone passes through walls.</param>
+    public void Begin(in DroneState s, float surface, bool ghost, double delta)
     {
         _markers.Clear();
         _messageTime -= delta;
@@ -102,7 +105,7 @@ public partial class Hud : Control
         double zoom = 3 / s.View.Width;
         _flight.Text = $"{FlightStyle.All[s.Style].Name}   {Godot.Engine.GetFramesPerSecond()} fps\n"
             + $"Speed {s.Velocity.Length():0} m/s\nHeight {Math.Max(0, s.Y - surface):0} m\n"
-            + $"Zoom {(zoom < 1e5 ? $"{zoom:#,0.#}x" : $"10^{Math.Log10(zoom):0.0}x")}";
+            + $"Zoom {(zoom < 1e5 ? $"{zoom:#,0.#}x" : $"10^{Math.Log10(zoom):0.0}x")}" + (ghost ? "\nWalls off" : "");
         QueueRedraw();
     }
 

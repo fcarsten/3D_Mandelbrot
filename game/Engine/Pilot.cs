@@ -19,6 +19,9 @@ public partial class Pilot : Node
     public float Pitch => _pitch;
     public bool Cockpit { get; set; }
 
+    /// <summary>Passes through the walls of tunnels, for testing. Not remembered.</summary>
+    public bool Ghost { get; set; }
+
     /// <summary>False if the game decides about the style.</summary>
     public bool CanChooseStyle { get; set; } = true;
 
@@ -90,7 +93,7 @@ public partial class Pilot : Node
         var move = Stick(JoyAxis.LeftX, JoyAxis.LeftY) + new Vector2(Held(Key.D) - Held(Key.A), Held(Key.S) - Held(Key.W));
         float climb = Input.GetJoyAxis(0, JoyAxis.TriggerRight) - Input.GetJoyAxis(0, JoyAxis.TriggerLeft) + Held(Key.E) - Held(Key.Q);
         float zoom = Held(Key.X, JoyButton.RightShoulder) - Held(Key.Z, JoyButton.LeftShoulder);
-        var buttons = _pressed | (Held(Key.Shift, JoyButton.LeftStick) > 0 ? Buttons.Boost : 0);
+        var buttons = _pressed | (Held(Key.Shift, JoyButton.LeftStick) > 0 ? Buttons.Boost : 0) | (Ghost ? Buttons.Ghost : 0);
         _pressed = 0;
         return new PilotInput(-move.Y, move.X, Math.Abs(climb) < 0.05f ? 0 : climb, zoom, _heading, _pitch, _style, buttons);
     }

@@ -128,6 +128,41 @@ public class FlightTests
         Assert.True(leaps < 10, $"{leaps} leaps");
     }
 
+    [Theory]
+    [InlineData(Calm)]
+    [InlineData(Sport)]
+    [InlineData(FlightStyle.Ground)]
+    public void PassesThroughWallsAndReturnsToATunnel(byte style)
+    {
+        var rules = Rules.Default with { Cave = 9, Solid = true, Shape = TerrainShape.Default with { Steepness = 1 } };
+        int escapes = 0;
+        Parallel.For(1, 5, place =>
+        {
+            var start = StartPoint.Facing(Places.All[place], rules);
+            var ground = new ComputedGround(start.View, () => rules);
+            for (int way = 0; way < 6; way++)
+            {
+                var s = new DroneState { View = start.View, Chosen = start.Height, Land = float.NaN };
+                var input = new PilotInput(1, 0, 0, 0, way * MathF.Tau / 6, 0, style, Buttons.Ghost);
+                var from = s.View;
+                float expected = 0;
+                for (int i = 0; i < 300 && !(i > 120 && ground.Height(s.View, 0, 0) < -1); i++)
+                {
+                    s = Flight.Step(s, input, ground, rules, ZoomRange.Free, out float impact);
+                    expected += new Vector2(s.Velocity.X, s.Velocity.Z).Length() * World.TickSeconds;
+                    Assert.True(impact == 0 && s.Y >= 0.5f);
+                }
+                Assert.Equal(expected, from.OffsetTo(s.View.Point).Magnitude, 0.5); // straight on, nothing stopped it
+                if (ground.Height(s.View, 0, 0) >= 0) continue;
+                for (int i = 0; i < 3; i++) s = Flight.Step(s, input with { Forward = 0, Buttons = 0 }, ground, rules, ZoomRange.Free, out _);
+                float top = ground.Height(s.View, 0, 0);
+                Assert.True(top > 1.5f && s.Y >= 0.5f && s.Y <= top - 0.5f, $"place {place}, way {way}: height {s.Y}, ceiling {top}");
+                Interlocked.Increment(ref escapes);
+            }
+        });
+        Assert.True(escapes >= 6, $"only {escapes} ended in rock");
+    }
+
     [Fact]
     public void SportCoastsFurtherThanCalm()
     {

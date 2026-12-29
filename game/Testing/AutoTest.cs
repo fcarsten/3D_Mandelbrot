@@ -22,6 +22,9 @@ public abstract class AutoTest(Main main)
     /// <summary>Game to run the test in.</summary>
     public virtual string Game => "explore";
 
+    /// <summary>True if the test presses keys. Otherwise all are ignored, so that nobody disturbs it.</summary>
+    public virtual bool TakesKeys => false;
+
     /// <summary>Replaces the pilot.</summary>
     public virtual PilotInput NextInput() => new(0, 0, 0, 0, Main.Pilot.Heading, Main.Pilot.Pitch);
 
@@ -48,6 +51,7 @@ public abstract class AutoTest(Main main)
             if (a.StartsWith("replay=")) return new Replay(main, a[7..], args);
             if (a.StartsWith("map=")) return new MapRun(main, a[4..]);
             if (a.StartsWith("tunnel=")) return new TunnelRun(main, a[7..]);
+            if (a.StartsWith("walls=")) return new WallRun(main, a[6..]);
             if (a.StartsWith("roam=")) return new RoamRun(main, a[5..]);
             if (a.StartsWith("sync=")) return new Sync(main, int.Parse(a[5..]));
         }
@@ -783,6 +787,71 @@ public abstract class AutoTest(Main main)
             GD.Print($"{(ok ? "ok  " : "FAIL")} {Main.World.Game.Id}: least room above the drone {_tightest:0.0}, above the camera {_camera:0.0}, drone hidden in {100.0 * _hidden / _times.Count:0.0}% of frames, widths {_narrowest:0.0e+0} to {_widest:0.0e+0}");
             GD.Print($"{Summary(_times)}, detail late in {100.0 * _late / _times.Count:0.0}% of frames");
             Quit(ok);
+        }
+    }
+
+    /// <summary>
+    /// Switches walls off, goes straight through rock, and switches them on again inside it, at each place. The drone must
+    /// get through, and be back in a tunnel afterwards. Run it also with "game=tunnelflight".
+    /// </summary>
+    private sealed class WallRun(Main main, string folder) : AutoTest(main)
+    {
+        private int _place, _frames = -1;
+        private double _time;
+        private bool _failed, _passed;
+        private Viewpoint _start;
+
+        public override string Game => "tunnels";
+
+        public override bool TakesKeys => true;
+
+        public override PilotInput NextInput() => _frames < 0 ? base.NextInput() : Main.Pilot.Take() with { Forward = Main.Pilot.Ghost ? 1 : 0 };
+
+        private static void Press() => Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = Key.G, Pressed = true });
+
+        public override void AfterFrame(double delta)
+        {
+            if (Main.Terrain.Busy) return;
+            if (_frames < 0) // start of a place
+            {
+                if (_place++ == 0) return;
+                (_frames, _time, _start) = (0, 0, View);
+                // Towards the thickest rock.
+                float Rock(float angle) => Enumerable.Range(4, 7).Sum(i => Math.Clamp(Main.Top(-MathF.Sin(angle) * i * 6, -MathF.Cos(angle) * i * 6), -5, 5));
+                Main.Pilot.Face(Enumerable.Range(0, 24).Select(i => i * MathF.Tau / 24 - MathF.PI).MinBy(Rock), -0.15f);
+                Press();
+                return;
+            }
+            _frames++;
+            _time += delta;
+            float top = Main.Top(0, 0);
+            if (Main.Pilot.Ghost)
+            {
+                if (_time < 3 || top > -1 && _time < 12) return;
+                double way = _start.OffsetTo(View.Point).Magnitude;
+                Save($"{folder}/walls{_place - 1:00}a.png");
+                bool rock = top <= -1;
+                _passed = true;
+                _failed |= !rock || way < 15;
+                GD.Print($"{(rock && way >= 15 ? "ok  " : "FAIL")} place {_place - 1}: {way:0} m straight on, ceiling there {top:0.0}");
+                (_time, _frames) = (0, 0);
+                Press();
+                return;
+            }
+            if (_time < 1) return;
+            bool ok = top - Main.Shown.Y > 0.3f && _passed; // the key must have worked
+            _passed = false;
+            _failed |= !ok;
+            GD.Print($"{(ok ? "ok  " : "FAIL")} place {_place - 1}: walls on, room above the drone {top - Main.Shown.Y:0.0}");
+            Save($"{folder}/walls{_place - 1:00}b.png");
+            if (_place > 5)
+            {
+                Quit(!_failed);
+                return;
+            }
+            GoTo(_place);
+            Main.ShowOverlay(true);
+            _frames = -1;
         }
     }
 

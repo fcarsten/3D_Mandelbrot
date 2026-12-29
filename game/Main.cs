@@ -122,7 +122,7 @@ public partial class Main : GameHost
 
     public override void _UnhandledInput(InputEvent e)
     {
-        if (_test != null) return;
+        if (_test is { TakesKeys: false }) return;
         if (e is InputEventKey { PhysicalKeycode: Key.Escape, Pressed: true, Echo: false })
         {
             if (_menu != null) GetTree().Quit();

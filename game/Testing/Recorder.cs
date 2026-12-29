@@ -21,6 +21,7 @@ public partial class Recorder(Main main, string folder) : Node
 
     public override void _Ready()
     {
+        main.RightStickFree = false;
         Directory.CreateDirectory(folder);
         if (_pictures == 0) File.WriteAllText(Log(folder), "");
     }
@@ -58,7 +59,7 @@ public partial class Recorder(Main main, string folder) : Node
         using var bytes = new MemoryStream();
         using (var w = new BinaryWriter(bytes)) s.Write(w);
         var i = main.Me.Input;
-        Write(FormattableString.Invariant($"state\t{Convert.ToBase64String(bytes.ToArray())}\twidth {s.View.Width:0.00e+0}, height {s.Y:0.0}, ground {main.Surface(0, 0):0.0}, heading {s.Heading:0.00}, pitch {s.Pitch:0.00}, speed {s.Velocity.Length():0}, stick {i.Forward:0.0} {i.Right:0.0}, zoom {i.Zoom:0}, stop {s.ZoomStop}, {Godot.Engine.GetFramesPerSecond()} fps, next picture {_pictures:0000}"));
+        Write(FormattableString.Invariant($"state\t{Convert.ToBase64String(bytes.ToArray())}\twidth {s.View.Width:0.00e+0}, height {s.Y:0.0}, ground {main.Surface(0, 0):0.0}, heading {s.Heading:0.00}, pitch {s.Pitch:0.00}, speed {s.Velocity.Length():0}, stick {i.Forward:0.0} {i.Right:0.0}, zoom {i.Zoom:0}, stop {s.ZoomStop}, {(main.Ghost ? "walls off, " : "")}{Godot.Engine.GetFramesPerSecond()} fps, next picture {_pictures:0000}"));
     }
 
     private void Mark()
@@ -141,6 +142,7 @@ public sealed class Replay : AutoTest
 {
     private readonly string _folder;
     private readonly List<(string Time, string Kind, string Data)> _steps = [];
+    private readonly HashSet<string> _ghosts = []; // times at which walls were off
     private int _index = -1, _settled, _pictures;
 
     public override string Game { get; }
@@ -169,12 +171,17 @@ public sealed class Replay : AutoTest
             {
                 if (_steps.Count == 0) _steps.Add((p[0], "settings", settings)); // those in force at the start
                 _steps.Add((p[0], p[1], p[2]));
+                if (p.Length > 3 && p[3].Contains("walls off")) _ghosts.Add(p[0]);
             }
         }
         Game ??= "explore";
     }
 
-    public override PilotInput NextInput() => base.NextInput() with { Style = Main.Me.State.Style };
+    public override PilotInput NextInput() => base.NextInput() with
+    {
+        Style = Main.Me.State.Style,
+        Buttons = _index >= 0 && _index < _steps.Count && _ghosts.Contains(_steps[_index].Time) ? Buttons.Ghost : 0,
+    };
 
     public override void AfterFrame(double delta)
     {

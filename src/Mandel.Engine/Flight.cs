@@ -76,7 +76,8 @@ public static class Flight
             return s;
         }
 
-        if (rules.Cave > 0)
+        bool ghost = rules.Cave > 0 && (input.Buttons & Buttons.Ghost) != 0;
+        if (rules.Cave > 0 && !ghost)
         {
             KeepInTunnel(ref s, start, style, ground, ref impact);
             flat = new Vector2(s.Velocity.X, s.Velocity.Z);
@@ -100,7 +101,8 @@ public static class Flight
         }
         var ahead = flat * 0.4f; // where the drone will be in 0.4 seconds
         float land = (Land(Vector2.Zero) + Land(ahead)) / 2, floor = Surface(0, 0) + Clearance;
-        float top = r.Top(ground.Height(view, 0, 0)) - Clearance, topAhead = r.Top(ground.Height(view, ahead.X, ahead.Y)) - Clearance;
+        float Top(Vector2 at) => ghost ? float.PositiveInfinity : r.Top(ground.Height(view, at.X, at.Y)) - Clearance;
+        float top = Top(Vector2.Zero), topAhead = Top(ahead);
         if (float.IsNaN(s.Land)) (s.Land, s.Lift, s.Y) = (land, 0, land + s.Chosen);
 
         // Land that grows or shrinks with the zoom takes the drone along. But where a hill shrinks into the sea,
@@ -121,7 +123,7 @@ public static class Flight
         {
             // The height is held above the general lie of the land, so that ground growing with the zoom
             // does not feel like sinking. Small bumps are ignored unless they come too close.
-            s.Chosen = Math.Clamp(s.Chosen + s.Velocity.Y * dt, Clearance, r.Cave > 0 ? r.Cave : Ceiling);
+            s.Chosen = Math.Clamp(s.Chosen + s.Velocity.Y * dt, Clearance, r.Cave > 0 && !ghost ? r.Cave : Ceiling);
             float lowest = Math.Max(floor, Surface(ahead.X, ahead.Y) + Clearance);
             float change = Math.Max(0, lowest - s.Land - s.Chosen) + Math.Min(0, Math.Min(top, topAhead) - s.Land - s.Chosen);
             s.Lift += (change - s.Lift) * Follow(4);
@@ -159,6 +161,7 @@ public static class Flight
     private static void KeepInTunnel(ref DroneState s, Viewpoint start, FlightStyle style, IGround ground, ref float impact)
     {
         bool jumped = float.IsNaN(s.Land); // may have ended far inside the rock
+        bool buried = !jumped && ground.Height(start, 0, 0) < Headroom - 1; // walls were off until now
         var wall = Vector2.Zero;
         for (int i = 0; i < (jumped ? 300 : 8); i++)
         {
@@ -174,7 +177,7 @@ public static class Flight
             s.View = s.View.Move(step.X, step.Y);
         }
         // The rock inside the set ends in cliffs, which have no slope to follow.
-        if (ground.Height(s.View, 0, 0) < Headroom - 0.1f && Nearest(s.View, ground, jumped ? 300 : Math.Abs(s.ZoomSpeed) > 0.005f ? 12 : 3) is { } room)
+        if (ground.Height(s.View, 0, 0) < Headroom - 0.1f && Nearest(s.View, ground, jumped || buried ? 300 : Math.Abs(s.ZoomSpeed) > 0.005f ? 12 : 3) is { } room)
         {
             wall = Vector2.Normalize(room);
             s.View = s.View.Move(room.X, room.Y);
@@ -194,7 +197,7 @@ public static class Flight
         if (into <= 0) return;
         float push = into * (style.FollowsLand ? 1 : 1.3f); // slides along, in sport with a slight bounce
         s.Velocity += new Vector3(wall.X * push, 0, wall.Y * push);
-        if (into > HardImpact && !jumped) impact = into;
+        if (into > HardImpact && !jumped && !buried) impact = into;
     }
 
     /// <summary>Way to the nearest place with headroom.</summary>

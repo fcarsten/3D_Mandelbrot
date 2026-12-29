@@ -9,6 +9,7 @@ public enum Buttons : byte
     Previous = 4,
     Action = 8,
     Special = 16,
+    Ghost = 32,         // held: passes through the walls of tunnels, for testing
 }
 
 /// <summary>

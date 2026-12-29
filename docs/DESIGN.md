@@ -224,6 +224,10 @@ only the destinations of free flight. Two menu entries, on the ground and flying
 - **Walls push back** (`Flight.KeepInTunnel`): where headroom falls below 1.9 m, the drone is moved towards the middle
   of the tunnel, or to the nearest open place where a cliff closed over it, and its body is kept 1 m from walls. The same rule carries it along when zooming moves the walls. If there is no way out, the move or zoom
   is undone.
+- **Walls can be switched off** for testing (`Buttons.Ghost`, key G). Drone and camera then pass through rock, and may rise
+  above the ceiling; the floor stays. It is part of the pilot's input, so it holds for one player only, and a multiplayer
+  game with something at stake has to filter it out in `GameMode.Steer`. Switched on again inside rock, the walls put the
+  drone into the nearest tunnel.
 - **Light** (`CaveLights`): a headlight, dimmed in front of walls, and up to 28 lamps below the ceiling at places fixed
   in the plane, on lattices that fade in and out with the zoom. Lines of equal iteration count glow, so that distant
   walls can be made out. No lamp casts shadows, so light passes through rock.

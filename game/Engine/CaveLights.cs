@@ -48,12 +48,13 @@ public partial class CaveLights : Node3D
     }
 
     /// <param name="ceiling">Height of the ceiling at a position in the scene.</param>
-    public void Show(in DroneState s, float heading, float pitch, Func<float, float, float> ceiling)
+    /// <param name="ghost">The drone may be inside the rock, where its own lights must stay on.</param>
+    public void Show(in DroneState s, float heading, float pitch, Func<float, float, float> ceiling, bool ghost)
     {
         _headlight.Transform = new Transform3D(Basis.FromEuler(new Vector3(pitch * 0.5f, heading, 0)), new Vector3(0, s.Y, 0));
-        _around.Position = new Vector3(0, Math.Min(s.Y + 0.5f, ceiling(0, 0) - 1), 0);
+        _around.Position = new Vector3(0, ghost ? s.Y + 0.5f : Math.Min(s.Y + 0.5f, ceiling(0, 0) - 1), 0);
         // Dimmed in front of a wall, which would be blinding otherwise.
-        float free = 0, before = ceiling(0, 0) - s.Y;
+        float free = ghost ? Full : 0, before = ceiling(0, 0) - s.Y;
         while (free < Full)
         {
             float room = ceiling(-MathF.Sin(heading) * (free + 1), -MathF.Cos(heading) * (free + 1)) - s.Y;

@@ -38,6 +38,7 @@ Open work and parked ideas. Finished and rejected items are removed; git keeps t
 - [ ] Fancier look: shadows, crystals, water, fog in the tunnels, sound. Only if the idea has promise
 - [ ] Very close to a wall, the camera sometimes shows black behind the edge of the rock
 - [ ] Guidance to destinations points straight through the rock. Idea: a way along the tunnels
+- [ ] Walls can be switched off by anyone (G). Hide this in a finished game, or keep it as a cheat?
 - [ ] Ridge / valley and the mist, water and snow sliders do nothing here; hide them
 
 ## Map
