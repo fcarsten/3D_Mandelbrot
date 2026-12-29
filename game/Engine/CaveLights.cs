@@ -7,7 +7,7 @@ using Vector3 = Godot.Vector3;
 namespace MandelbrotFlyer.Engine;
 
 /// <summary>
-/// Light in the tunnels: a headlight on the local drone, and lamps below the ceiling. The lamps stand at fixed places in
+/// Light in tunnels and canyons: a headlight on the local drone, and lamps below the ceiling. The lamps stand at fixed places in
 /// the plane, on lattices of every size; while zooming, a lattice fades in when it is dense and out when it is sparse.
 /// </summary>
 public partial class CaveLights : Node3D
@@ -21,7 +21,7 @@ public partial class CaveLights : Node3D
     private readonly List<(OmniLight3D Light, MeshInstance3D Bulb, StandardMaterial3D Glass)> _lamps = [];
     private sealed class Spot
     {
-        public float Top, Shown;
+        public float Top, Room, Shown;
         public long Measured, Seen;
     }
 
@@ -47,17 +47,19 @@ public partial class CaveLights : Node3D
         }
     }
 
-    /// <param name="ceiling">Height of the ceiling at a position in the scene.</param>
+    /// <param name="space">Heights of floor and ceiling at a position in the scene.</param>
     /// <param name="ghost">The drone may be inside the rock, where its own lights must stay on.</param>
-    public void Show(in DroneState s, float heading, float pitch, Func<float, float, float> ceiling, bool ghost)
+    public void Show(in DroneState s, float heading, float pitch, Func<float, float, (float Floor, float Top)> space, bool ghost)
     {
+        float y = s.Y;
+        float Room(float x, float z) => space(x, z) is var at ? Math.Min(at.Top - y, y - at.Floor) : 0; // above and below the drone
         _headlight.Transform = new Transform3D(Basis.FromEuler(new Vector3(pitch * 0.5f, heading, 0)), new Vector3(0, s.Y, 0));
-        _around.Position = new Vector3(0, ghost ? s.Y + 0.5f : Math.Min(s.Y + 0.5f, ceiling(0, 0) - 1), 0);
+        _around.Position = new Vector3(0, ghost ? s.Y + 0.5f : Math.Min(s.Y + 0.5f, space(0, 0).Top - 1), 0);
         // Dimmed in front of a wall, which would be blinding otherwise.
-        float free = ghost ? Full : 0, before = ceiling(0, 0) - s.Y;
+        float free = ghost ? Full : 0, before = Room(0, 0);
         while (free < Full)
         {
-            float room = ceiling(-MathF.Sin(heading) * (free + 1), -MathF.Cos(heading) * (free + 1)) - s.Y;
+            float room = Room(-MathF.Sin(heading) * (free + 1), -MathF.Cos(heading) * (free + 1));
             if (room <= 0)
             {
                 free += Math.Clamp(before / (before - room), 0, 1);
@@ -79,29 +81,33 @@ public partial class CaveLights : Node3D
             float size = (float)(Math.ScaleB(1, k) / unit); // Densest to 4 times that
             float fade = Mathf.SmoothStep(Densest, Densest * 1.4f, size) * (1 - Mathf.SmoothStep(Densest * 3, Densest * 4, size));
             if (fade < 0.02f) continue;
-            var (x, y) = (Lattice.Floor(s.View.Point.Re, Bits, k), Lattice.Floor(s.View.Point.Im, Bits, k));
+            var (x, z) = (Lattice.Floor(s.View.Point.Re, Bits, k), Lattice.Floor(s.View.Point.Im, Bits, k));
             int n = (int)(Reach / size) + 1;
             for (int j = -n; j <= n; j++)
             {
                 for (int i = -n; i <= n; i++)
                 {
-                    uint h = Hash(x + i, y + j, k);
-                    var o = Lattice.OffsetFrom(x + i, y + j, k, s.View.Point) / unit + new Complex((h & 255) / 256.0, (h >> 8 & 255) / 256.0) * size;
+                    uint h = Hash(x + i, z + j, k);
+                    var o = Lattice.OffsetFrom(x + i, z + j, k, s.View.Point) / unit + new Complex((h & 255) / 256.0, (h >> 8 & 255) / 256.0) * size;
                     float distance = (float)o.Magnitude;
                     if (distance > Reach) continue;
-                    if (!_spots.TryGetValue((x + i, y + j, k), out var spot)) _spots[(x + i, y + j, k)] = spot = new Spot();
+                    if (!_spots.TryGetValue((x + i, z + j, k), out var spot)) _spots[(x + i, z + j, k)] = spot = new Spot();
                     spot.Seen = _frame;
                     _near.Add((spot, (float)o.Real, (float)o.Imaginary));
                     if (spot.Measured == 0) continue;
                     spot.Shown = Math.Min(spot.Shown + 0.02f, 1);
                     float top = spot.Top;
-                    float strength = fade * spot.Shown * Mathf.SmoothStep(2, 4, top) * (1 - Mathf.SmoothStep(Reach * 0.75f, Reach, distance));
+                    float strength = fade * spot.Shown * Mathf.SmoothStep(2, 4, spot.Room) * (1 - Mathf.SmoothStep(Reach * 0.75f, Reach, distance));
                     if (strength > 0.02f) _wanted.Add((new Vector3((float)o.Real, top - 0.5f, (float)o.Imaginary), strength, Colors[(h >> 16) % Colors.Length]));
                 }
             }
         }
         // Measuring the ceiling takes time at a new place, so only a few are done at once, those measured longest ago first.
-        foreach (var (spot, sx, sz) in _near.OrderBy(n => n.Spot.Measured).Take(MeasuredPerFrame)) (spot.Top, spot.Measured) = (ceiling(sx, sz), _frame);
+        foreach (var (spot, sx, sz) in _near.OrderBy(n => n.Spot.Measured).Take(MeasuredPerFrame))
+        {
+            var (floor, top) = space(sx, sz);
+            (spot.Top, spot.Room, spot.Measured) = (top, top - floor, _frame);
+        }
         if (_spots.Count > 500)
             foreach (var key in _spots.Where(p => p.Value.Seen < _frame).Select(p => p.Key).ToList()) _spots.Remove(key);
 

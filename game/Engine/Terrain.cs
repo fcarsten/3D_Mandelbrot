@@ -54,6 +54,7 @@ public partial class Terrain : Node3D, IGround
     private Viewpoint _view = new(BigComplex.Zero(Places.Bits), 1);
     private double _budget = 2e9;
     private int _finest = int.MinValue;
+    private int _top = int.MinValue;        // outermost level shown
     private bool _reshape;
     private Rules _rules = Rules.Default;
 
@@ -69,9 +70,12 @@ public partial class Terrain : Node3D, IGround
             SetParameter("flatten", value.Flatten);
             SetParameter("plateau", value.Plateau);
             SetParameter("cave", value.Cave);
-            SetParameter("solid", value.Solid);
+            SetParameter("lid", value.Lid);
+            SetParameter("look_inside", value.LooksInside);
             SetParameter("tunnel", value.TunnelWidth * (float)value.Shape.Steepness);
-            _floor.Visible = value.Cave > 0;
+            _floor.Visible = value.Enclosed;
+            // With a lid, it hangs above and faces down.
+            (_floor.Position, _floor.RotationDegrees) = (new(0, value.Lid, 0), new(value.Lid > 0 ? 180 : 0, 0, 0));
             SetParameter("ridge", value.Shape.Ridge);
         }
     }
@@ -82,7 +86,7 @@ public partial class Terrain : Node3D, IGround
     public bool Busy { get; private set; } = true;
 
     /// <summary>True once there is ground to stand on.</summary>
-    public bool HasGround => _finest != int.MinValue && Slot(_finest + Levels - 1).Shown;
+    public bool HasGround => _top != int.MinValue;
 
     /// <summary>Number of levels the finest grids lag behind, for performance tests.</summary>
     public int Missing { get; private set; }
@@ -99,7 +103,7 @@ public partial class Terrain : Node3D, IGround
     {
         int first = _finest;
         while (!Slot(first).Shown || Slot(first).K != first) first++; // the last one is there, see HasGround
-        var levels = Enumerable.Range(first, _finest + Levels - first).Select(Slot).ToArray();
+        var levels = Enumerable.Range(first, _top + 1 - first).Select(Slot).ToArray();
         var grids = new Godot.Collections.Array();
         var places = new Godot.Vector4[Levels];
         for (int i = 0; i < Levels; i++)
@@ -115,7 +119,8 @@ public partial class Terrain : Node3D, IGround
         m.SetShaderParameter("cell", levels[0].Cell);
         m.SetShaderParameter("cave", _rules.Cave);
         m.SetShaderParameter("tunnel", _rules.TunnelWidth * (float)_rules.Shape.Steepness);
-        m.SetShaderParameter("solid", _rules.Solid);
+        m.SetShaderParameter("lid", _rules.Lid);
+        m.SetShaderParameter("look_inside", _rules.LooksInside);
         m.SetShaderParameter("ridge", _rules.Shape.Ridge);
         m.SetShaderParameter("water_level", _rules.Water);
         return 0.9f * Half * levels[^1].Cell;
@@ -134,13 +139,15 @@ public partial class Terrain : Node3D, IGround
         }
         bool cave = _rules.Cave > 0;
         if (cave) _caveShader ??= new Shader { Code = _shader!.Code.Replace("shader_type spatial;", "shader_type spatial;\nrender_mode cull_front;\n#define CAVE") };
-        foreach (var s in _slots) s.Material.Shader = cave ? _caveShader : on ? _mistShader : _shader;
+        bool lid = _rules.Lid > 0 && !cave;
+        if (lid) _lidShader ??= new Shader { Code = _shader!.Code.Replace("shader_type spatial;", "shader_type spatial;\n#define CAVE\n#define LID") };
+        foreach (var s in _slots) s.Material.Shader = cave ? _caveShader : lid ? _lidShader : on ? _mistShader : _shader;
         SetParameter("mist_amount", amount);
         SetParameter("mist_height", height);
         SetParameter("haze_density", hazeDensity);
     }
 
-    private Shader? _shader, _mistShader, _caveShader;
+    private Shader? _shader, _mistShader, _caveShader, _lidShader;
     private readonly ShaderMaterial _floorMaterial = new();
     private readonly MeshInstance3D _floor = new() { Visible = false, Mesh = new PlaneMesh { Size = Godot.Vector2.One * 6000 } };
 
@@ -335,17 +342,24 @@ public partial class Terrain : Node3D, IGround
     }
 
     /// <summary>Places the grids and sets what the shader needs to know about them.</summary>
+    private static void Hide(Level s) => s.Shown = s.Root.Visible = false;
+
     private void Arrange(double wanted, double delta)
     {
-        bool chain = true, settled = true;
-        int top = _finest + Levels - 1;
-        Missing = 0;
+        // A grid needs the next coarser one to blend into. While a new outermost one is still being computed, which may take
+        // several frames, the next ones do without it.
+        bool Usable(int k) => Slot(k) is { Valid: true } s && s.K == k
+            && BigInteger.Abs(SnapCenter(_view.Point.Re, k) - s.X) < Half && BigInteger.Abs(SnapCenter(_view.Point.Im, k) - s.Y) < Half;
+        int last = _finest + Levels - 1, top = last;
+        while (top >= _finest && !Usable(top)) Hide(Slot(top--));
+        bool chain = true, settled = top == last;
+        _top = top >= _finest ? top : int.MinValue;
+        Missing = top >= _finest ? 0 : Levels;
         for (int k = top; k >= _finest; k--)
         {
             var s = Slot(k);
-            chain &= s.Valid; // a grid needs the next coarser one to blend into
-            s.Shown = chain;
-            s.Root.Visible = chain;
+            chain &= Usable(k);
+            s.Shown = s.Root.Visible = chain;
             if (!chain)
             {
                 Missing++;
@@ -487,7 +501,7 @@ public partial class Terrain : Node3D, IGround
             float u = (x - s.PosX) / s.Cell, w = (z - s.PosZ) / s.Cell, r = Math.Max(Math.Abs(u), Math.Abs(w)) / Half;
             if (r >= 1) continue;
             var h = GridHeight(s, u, w);
-            if (k == _finest + Levels - 1) return h;
+            if (k == _top) return h;
             float t = Math.Max(Mathf.SmoothStep(0.75f, 0.98f, r), 1 - s.Blend);
             if (t <= 0) return h;
             var c = Slot(k + 1);
@@ -506,11 +520,11 @@ public partial class Terrain : Node3D, IGround
         return At(iu, iw).Lerp(At(iu + 1, iw), u - iu).Lerp(At(iu, iw + 1).Lerp(At(iu + 1, iw + 1), u - iu), w - iw);
     }
 
-    /// <summary>The two grids used for <see cref="Rules.Solid"/>, and the share of the coarser one.</summary>
+    /// <summary>The two grids used for <see cref="Rules.LooksInside"/>, and the share of the coarser one.</summary>
     private (Level Fine, Level Coarse, float Mix) RockGrids()
     {
         int k = _finest;
-        while (k < _finest + Levels - 2 && (Slot(k).K != k || !Slot(k).Shown || Slot(k).Cell < Rules.RockCell / 2)) k++;
+        while (k < _top - 1 && (Slot(k).K != k || !Slot(k).Shown || Slot(k).Cell < Rules.RockCell / 2)) k++;
         // While zooming in, the finer grid takes over until its cells reach the nominal size, when the next one appears.
         return (Slot(k), Slot(k + 1), Math.Clamp(1 - MathF.Log2(Slot(k).Cell / (Rules.RockCell / 2)), 0, 1));
     }
@@ -518,7 +532,7 @@ public partial class Terrain : Node3D, IGround
     /// <param name="shares">For a grid, the share of the inside at its vertices.</param>
     private float Inside(float x, float z, Func<Level, Func<int, int, float>> shares)
     {
-        if (!_rules.Solid) return 0;
+        if (!_rules.LooksInside) return 0;
         var (fine, coarse, mix) = RockGrids();
         float At(Level s, float u, float w)
         {
@@ -557,7 +571,7 @@ public partial class Terrain : Node3D, IGround
 
     private void SetRock()
     {
-        if (!_rules.Solid || !HasGround) return;
+        if (!_rules.LooksInside || !HasGround) return;
         var (fine, coarse, mix) = RockGrids();
         foreach (var m in _slots.Select(s => s.Material))
         {
@@ -578,7 +592,7 @@ public partial class Terrain : Node3D, IGround
     public (float Worst, int Invalid, bool OutOfBounds) CheckHeights(Random random, float waterLevel)
     {
         var rd = RenderingServer.GetRenderingDevice();
-        if (_rules.Cave > 0) waterLevel = -3; // as in the shader: deeper inside the rock nothing is visible
+        if (_rules.Enclosed) waterLevel = -3; // as in the shader: deeper inside the rock nothing is visible
         float worst = 0;
         int invalid = 0;
         bool outside = false;
@@ -632,12 +646,12 @@ public partial class Terrain : Node3D, IGround
             // Relative to the cell size, as distant grids are coarse
             float inside = Inside(x, z, l => (c, d) => Texel(l, c, d, 3)), height = Math.Max(GroundHeight(x, z), waterLevel);
             float shownHeight = Math.Max(_rules.Flattened(drawn, nu, inside), waterLevel);
-            if (_rules.Solid)
+            if (_rules.LooksInside)
             {
                 // At the very edge of the set, rounding decides whether a sample counts as inside. One sample may differ,
                 // which is up to 9/81 of the share.
-                shownHeight = Math.Clamp(height, Math.Max(_rules.Flattened(drawn, nu, inside + 0.112f), waterLevel),
-                    Math.Max(_rules.Flattened(drawn, nu, inside - 0.112f), waterLevel));
+                float more = Math.Max(_rules.Flattened(drawn, nu, inside + 0.112f), waterLevel), less = Math.Max(_rules.Flattened(drawn, nu, inside - 0.112f), waterLevel);
+                shownHeight = Math.Clamp(height, Math.Min(more, less), Math.Max(more, less));
             }
             float error = Math.Abs(shownHeight - height) / Math.Max(s.Cell / FinestCell, 1);
             if (!(error <= worst)) worst = error;

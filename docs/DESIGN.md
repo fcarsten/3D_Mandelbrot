@@ -79,6 +79,7 @@ the cell size of the one inside it.
 - Until a grid is ready the next coarser one is shown; then detail fades in. Grids blend into the coarser one
   towards their edge, so that no seams show.
 - Heights are stored in cells of their own grid, so 32-bit floats suffice at any depth.
+- While a new outermost grid is still being computed, the finer ones are drawn without it, so there is always land.
 - The work per frame is capped (`MaxBudget`). This keeps far away from the time after which Windows resets
   the graphics driver.
 
@@ -235,7 +236,24 @@ only the destinations of free flight. Two menu entries, on the ground and flying
 
 ![On the ground, and flying](tunnels.png)
 
-## 10. Targets and measurements
+## 10. Canyons
+
+An experiment, the counterpart of the tunnels: open is what is rock there. Again two menu entries share one class (`Canyons`).
+
+- **Ground and walls** (`Rules.Lid`): `1.75 · L · (1 − u²)²` for u < 1, with u = H / W, the ceiling at L = 8 m and W = 8 m. So walls
+  run along the shores and rivers and pierce the flat ceiling; further away the ground is nearly flat. Low hills there
+  follow the iteration count, so that they stay in place while zooming.
+- **Zooming in** makes room: walls keep their thickness, so they move apart and split into finer ones. In the middle of a
+  wide canyon there is nothing finer; the way on leads along the walls.
+- **The inside of the set** is rock, as it is closed off by walls all around. The slider "Rock inside the set" at 0 opens it.
+- **Walls stop the drone** where less than half of the height is left (`Rules.Headroom`), with the same code as in tunnels.
+- **Zooming out** can close a wall over the drone. It is then moved to the nearest open place, which may be on the other side
+  of the wall, and the picture jumps with it (`DroneState.Between`).
+- **From above, the ceiling is invisible.** With the walls switched off, one can rise through it and look into the canyons.
+
+![On the ground, and flying](canyons.png)
+
+## 11. Targets and measurements
 
 | | |
 |---|---|
@@ -246,7 +264,7 @@ only the destinations of free flight. Two menu entries, on the ground and flying
 
 Only the reference PC has been measured. Integrated GPUs are best effort.
 
-## 11. Roadmap
+## 12. Roadmap
 
 | Step | Content | Status |
 |---|---|---|
@@ -254,6 +272,7 @@ Only the reference PC has been measured. Integrated GPUs are best effort.
 | M3 | Drone, cameras, HUD, engine for games | Done |
 | Game 1 | Descent, first step: energy, gates, sonar | Built, to be judged by playing |
 | Roam | Ground-bound, zoom as fast travel | Experiment on `feature/ground-zoom`, to be judged by playing |
+| Canyons | The other side of that rock | Experiment on `feature/canyons`, to be judged by playing |
 | Tunnels | Below an upside-down landscape | Experiment on `feature/tunnels`, to be judged by playing |
 | M4 | Bookmarks, settings, quality presets, minimap, wind and motor sound, exported `.exe` | Later |
 | VR | Quest 3 by Link or Virtual Desktop; 90 fps in stereo, eye distance in units, comfort options | Later |
@@ -262,7 +281,7 @@ M4 is complete when the program runs on another Windows 11 PC without developmen
 triggers a SmartScreen warning; signing costs money, so the release will explain the warning. It must
 include the licence notices of Godot and its libraries.
 
-## 12. Risks
+## 13. Risks
 
 | Risk | Response |
 |---|---|

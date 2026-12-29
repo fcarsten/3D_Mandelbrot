@@ -38,11 +38,20 @@ public abstract partial class GameHost : Node3D
     public World World { get; private set; } = null!;
     public Player Me { get; private set; } = null!;
 
+    private bool _quiet;
+
+    /// <summary>No sound and no rumble, for automated runs.</summary>
+    protected void BeQuiet()
+    {
+        _quiet = true;
+        AudioServer.SetBusMute(0, true);
+    }
+
     /// <summary>False if pressing the right stick is needed for something else.</summary>
     public bool RightStickFree { get; set; } = true;
 
     /// <summary>Whether the local drone passes through the walls of tunnels now.</summary>
-    public bool Ghost => World.Rules.Cave > 0 && Me.Pressed(Buttons.Ghost);
+    public bool Ghost => World.Rules.Enclosed && Me.Pressed(Buttons.Ghost);
 
     /// <summary>The local drone as displayed in this frame.</summary>
     public DroneState Shown { get; private set; }
@@ -85,7 +94,7 @@ public abstract partial class GameHost : Node3D
 
         World = new World(game.Rules()) { Rules = Tuning.Rules };
         Pilot.CanChooseStyle = World.Game.FixedStyle == null;
-        if (World.Rules.Cave > 0) Hud.HelpForTunnels();
+        if (World.Rules.Enclosed) Hud.HelpForTunnels();
         if (World.Game.FixedStyle == FlightStyle.Ground) Hud.HelpForGround();
         ApplyTuning();
         Me = World.Add(LocalPlayer, "Player", Terrain);
@@ -115,7 +124,7 @@ public abstract partial class GameHost : Node3D
         _environment.AmbientLightEnergy = look.Ambient;
         _environment.FogLightColor = look.Horizon;
         _environment.FogDensity = haze;
-        bool cave = World.Rules.Cave > 0;
+        bool cave = World.Rules.Enclosed;
         _caveLights.Visible = cave;
         _sun.Visible = !cave;
         _environment.BackgroundMode = cave ? Godot.Environment.BGMode.Color : Godot.Environment.BGMode.Sky;
@@ -138,10 +147,13 @@ public abstract partial class GameHost : Node3D
     }
 
     /// <summary>Drawn surface at a position relative to the local drone: land, or water where that is higher.</summary>
-    public float Surface(float x, float z) => World.Rules.Surface(Terrain.GroundHeight(x, z));
+    public float Surface(float x, float z) => World.Rules.Surface(Terrain.GroundHeight(x, z), Ghost);
 
     /// <summary>Height of the drawn ceiling, infinite under the open sky.</summary>
-    public float Top(float x, float z) => World.Rules.Cave > 0 && Terrain.HasGround ? World.Rules.Top(Terrain.GroundHeight(x, z)) : float.PositiveInfinity;
+    public float Top(float x, float z) => World.Rules.Enclosed && Terrain.HasGround ? World.Rules.Top(Terrain.GroundHeight(x, z)) : float.PositiveInfinity;
+
+    /// <summary>Height between floor and ceiling, negative in a wall.</summary>
+    public float Room(float x, float z) => World.Rules.Room(Terrain.GroundHeight(x, z));
 
     /// <summary>Position of something in the scene, given its place in the plane.</summary>
     public Vector3 ToScene(BigComplex point, float y)
@@ -179,12 +191,12 @@ public abstract partial class GameHost : Node3D
 
         Camera.Follow(s, Pilot.Heading, Pilot.Pitch, Pilot.Cockpit, (x, z) => Terrain.HasGround ? Surface(x, z) : 0,
             Ghost ? (_, _) => float.PositiveInfinity : Top, delta);
-        if (_caveLights.Visible) _caveLights.Show(s, Pilot.Heading, Pilot.Pitch, (x, z) => Terrain.HasGround ? Top(x, z) : 0, Ghost);
+        if (_caveLights.Visible) _caveLights.Show(s, Pilot.Heading, Pilot.Pitch, (x, z) => Terrain.HasGround ? (Surface(x, z), Top(x, z)) : (0, 0), Ghost);
         ShowDrones(delta);
         Hud.Begin(s, _surface, Ghost, delta);
         foreach (var e in World.TakeEvents())
         {
-            if (e is Bumped b && b.Player == Me.Id)
+            if (e is Bumped b && b.Player == Me.Id && !_quiet)
                 Input.StartJoyVibration(0, 0.3f, Math.Clamp(b.Speed / 30, 0.2f, 1), 0.2f);
             _view.On(e);
         }
@@ -230,7 +242,7 @@ public abstract partial class GameHost : Node3D
                 Tuning.Map.Value = (Tuning.Map.Value + 1) % MapView.Sizes;
                 _panel.Refresh();
                 break;
-            case (Key.G, _) or (_, JoyButton.RightStick) when World.Rules.Cave > 0 && (key == Key.G || RightStickFree):
+            case (Key.G, _) or (_, JoyButton.RightStick) when World.Rules.Enclosed && (key == Key.G || RightStickFree):
                 Pilot.Ghost = !Pilot.Ghost;
                 Hud.Say(Pilot.Ghost ? "Walls off" : "Walls on");
                 break;

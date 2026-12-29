@@ -11,7 +11,7 @@ public readonly record struct StartPoint(Viewpoint View, float Height, float Hea
     {
         var center = new Viewpoint(place.Center, place.Width);
         bool whole = place.Width >= 2;
-        bool cave = rules.Cave > 0;
+        bool cave = rules.Enclosed;
         float height = cave ? 2.5f : whole ? 55 : 10, distance = whole ? 60 : cave ? 25 : 45;
         int max = Reference.IterationsFor(place.Width);
         var reference = new Reference(place.Center, max);
@@ -30,7 +30,8 @@ public readonly record struct StartPoint(Viewpoint View, float Height, float Hea
                     float land = rules.Flattened((float)rules.Shape.Height(s, center.Unit), (float)s.Nu, s.Escaped ? 0 : 1);
                     if (cave) // tunnels, rather than rock or the bare halls inside the set
                     {
-                        cost += land < 3 ? 1.5f : s.Escaped ? 0 : 1;
+                        cost += (rules.Room(land) < Math.Max(3, rules.Headroom) ? 1.5f : s.Escaped ? 0 : 1)
+                            * (rules.Lid > 0 ? f * f : 1); // the places are in walls then, so the end counts most
                         continue;
                     }
                     cost += Math.Max(0, land - height * f + 2) * (side == 0 ? 2 : 1);

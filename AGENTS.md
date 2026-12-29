@@ -98,9 +98,12 @@ Commands are in `README.md`. After changing a shader or a `.glsl` file, run the 
 | Descent or the engine hooks for games | `descent=`, `menu=` |
 | Roam, plateaus or the ground style | `roam=`, `materials=`, `game=roam sync=8`, `game=roam smooth` |
 | Tunnels | `tunnel=`, `walls=`, both also with `game=tunnelflight`, `game=tunnels sync=8`, `game=tunnels smooth` |
-| the map | `map=`, `game=explore map=`, `game=roam map=` |
+| Canyons | the same as for tunnels, with `game=canyons` and `game=canyonflight` |
+| the map | `map=`, `game=explore map=`, `game=roam map=`, `game=canyons map=` |
 | `fractal.glsl`, `Fractal.cs` | also `bench` |
 | anything that may cost speed | `dive=` |
+
+Tests run without sound and rumble. When starting the game yourself for another reason than letting the user play, add `quiet`.
 
 Run `bench`, `dive` and `smooth` with nothing else using the GPU; the others may run in parallel, about
 four at a time, as with more `sync` can time out. Also look for

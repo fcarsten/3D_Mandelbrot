@@ -4,6 +4,7 @@ Open work and parked ideas. Finished and rejected items are removed; git keeps t
 
 ## Waiting for the owner
 
+- [ ] Canyons (`feature/canyons`, branched off `feature/tunnels`): the other side of the rock. More promising than the tunnels?
 - [ ] Tunnels (`feature/tunnels`, branched off `feature/ground-zoom`): does flying through tunnels have promise?
 - [ ] Roam (`feature/ground-zoom`, branched off `feature/descent`): first impression "quite nice". Develop it further?
 - [ ] Free flight and Descent still colour the land by iteration count, so snow and grass around the player change with
@@ -29,6 +30,7 @@ Open work and parked ideas. Finished and rejected items are removed; git keeps t
 - [ ] Crossing open water is dull and takes most of a trip. Ideas: higher camera when zoomed out, faster at large scale
 - [ ] Zooming in inland ends after a while, as nothing finer is there. Idea: point to the nearest shore
 
+- [ ] `game=roam smooth` sometimes finds a jump of 2.5 times the usual in its first pass, near width 6e-3 (1 of 4 runs)
 - [ ] Ridge mode and snow above 0 were not looked at since the last change of materials
 
 ## Tunnels (experiment)
@@ -40,6 +42,12 @@ Open work and parked ideas. Finished and rejected items are removed; git keeps t
 - [ ] Guidance to destinations points straight through the rock. Idea: a way along the tunnels
 - [ ] Walls can be switched off by anyone (G). Hide this in a finished game, or keep it as a cheat?
 - [ ] Ridge / valley and the mist, water and snow sliders do nothing here; hide them
+
+## Canyons (experiment)
+
+- [ ] Judge by playing: are they better than the tunnels? Wall width, ceiling height, height of the hills
+- [ ] Wide canyons are bare in the middle. Ideas: higher hills, pillars, something to find
+- [ ] The destinations lie on the edge of the set, so inside walls. One arrives next to them
 
 ## Map
 

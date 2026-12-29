@@ -22,7 +22,8 @@ uniform float flatten = 0.0;       // see Terrain.Flatten
 uniform float plateau = 0.0;       // above 0: replaces flatten, see Rules.Flattened
 uniform float cave = 0.0;          // with CAVE: height of the tunnels, see Rules.Cave
 uniform float tunnel = 10.0;       // raw height at which the ceiling reaches the floor
-uniform bool solid = false;        // rock inside the set, see Rules.Solid
+uniform float lid = 0.0;           // with LID: height of the ceiling, see Rules.Lid
+uniform bool look_inside = false;  // see Rules.LooksInside
 uniform float color_period = 24.0;
 
 // Look
@@ -61,6 +62,10 @@ uniform vec4 rock_place_b;
 uniform float rock_cell = 1.0; // of the finer one
 uniform float rock_mix = 0.0;
 
+#ifdef LID
+const float WALL_TOP = 1.75, HILL_HEIGHT = 1.0, HILL_PERIOD = 1.5; // as in Rules.Flattened
+#endif
+
 float rock(vec2 p) {
     vec2 a = (p - rock_place_a.xy) / rock_cell, b = (p - rock_place_b.xy) / (rock_cell * 2.0);
     vec2 e = abs(b) / float(half_cells);
@@ -95,15 +100,35 @@ void vertex() {
     height = s.r;
     vec2 relief = vec2(0.0); // slope from the iteration count
 #ifdef CAVE
-    float u = abs(s.r) / tunnel;
-    if (solid) {
+    float u = abs(s.r) / tunnel, within = 0.0;
+    vec2 widen = vec2(0.0); // slope of u from the share of the inside
+    if (look_inside) {
         const float e = 0.3;
-        u += rock(world.xz);
+        within = rock(world.xz);
+        u += within;
+        within /= 1.5;
         vec2 rise = vec2(rock(world.xz + vec2(e, 0)) - rock(world.xz - vec2(e, 0)), rock(world.xz + vec2(0, e)) - rock(world.xz - vec2(0, e))) / (2.0 * e);
-        relief = -2.0 * cave * u * rise;
+        widen = rise;
     }
+#ifdef LID
+    float wall = max(0.0, 1.0 - u * u), far = u * u / (1.0 + u * u) * (1.0 - within), turn = TAU * n / HILL_PERIOD;
+    height = WALL_TOP * lid * wall * wall + HILL_HEIGHT * far * sin(turn);
+    float fall = -4.0 * WALL_TOP * lid * wall * u + HILL_HEIGHT * (1.0 - within) * sin(turn) * 2.0 * u / ((1.0 + u * u) * (1.0 + u * u));
+    steep = fall / tunnel * (s.r < 0.0 ? -1.0 : 1.0);
+    vec2 t = g + base_fine;
+    vec2 climb = vec2(at(tint_fine, t + vec2(1, 0)).r - at(tint_fine, t - vec2(1, 0)).r,
+        at(tint_fine, t + vec2(0, 1)).r - at(tint_fine, t - vec2(0, 1)).r);
+    if (blend > 0.0) {
+        vec2 c = g * 0.5 + base_coarse;
+        climb = mix(climb, 0.5 * vec2(at(tint_coarse, c + vec2(1, 0)).r - at(tint_coarse, c - vec2(1, 0)).r,
+            at(tint_coarse, c + vec2(0, 1)).r - at(tint_coarse, c - vec2(0, 1)).r), blend);
+    }
+    relief = fall * widen + HILL_HEIGHT * far * cos(turn) * TAU / HILL_PERIOD * climb / (2.0 * cell_size);
+#else
+    relief = -2.0 * cave * u * widen;
     height = max(cave * (1.0 - u * u), -3.0); // deeper inside the rock nothing is visible
     steep = -2.0 * cave * u / tunnel * (s.r < 0.0 ? -1.0 : 1.0);
+#endif
 #else
     if (plateau > 0.0) {
         float q = s.r / (plateau + abs(s.r));
@@ -192,8 +217,10 @@ void fragment() {
     float px = max(length(dFdx(world.xz)), length(dFdy(world.xz)));
     vec3 n = vec3(slope.x, sqrt(max(1.0 - dot(slope, slope), 0.02)), slope.y);
 #ifdef CAVE
+#ifndef LID
     n = -n; // seen from below
-    float upright = smoothstep(0.80, 0.60, -n.y);
+#endif
+    float upright = smoothstep(0.80, 0.60, abs(n.y));
     float g = grain(world.xz, mat2(1.0), px);
     if (upright > 0.0) {
         float px3 = max(length(dFdx(world)), length(dFdy(world)));

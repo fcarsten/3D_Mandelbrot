@@ -36,19 +36,21 @@ public partial class DroneCamera : Camera3D
         else
         {
             var boom = look * new Vector3(0, Above, Distance + _lag * 0.8f) * style.CameraDistance;
-            // In a tunnel, the camera comes closer where it would be in the rock.
+            // Between walls, the camera comes closer where it would be in the rock.
             float free = 1, clear = 1; // shares of the distance with room for the camera, and with a clear view of the drone
             if (!float.IsPositiveInfinity(top(0, 0)))
             {
                 const int steps = 16;
-                Span<float> tops = stackalloc float[steps + 1];
+                Span<float> tops = stackalloc float[steps + 1], floors = stackalloc float[steps + 1];
+                float Room(float x, float z) => top(x, z) - surface(x, z);
                 var beside = new Vector3(boom.Z, 0, -boom.X).Normalized() * 0.4f; // cliffs next to the camera count, too
-                float before = tops[0] = top(0, 0);
+                float before = Room(0, 0);
                 int last = steps;
                 for (int i = 1; i <= steps; i++)
                 {
-                    float room = tops[i] = Math.Min(top(boom.X * i / steps, boom.Z * i / steps), Math.Min(
-                        top(boom.X * i / steps + beside.X, boom.Z * i / steps + beside.Z), top(boom.X * i / steps - beside.X, boom.Z * i / steps - beside.Z)));
+                    float x = boom.X * i / steps, z = boom.Z * i / steps, left = Room(x + beside.X, z + beside.Z), right = Room(x - beside.X, z - beside.Z);
+                    (floors[i], tops[i]) = (surface(x, z), top(x, z));
+                    float room = Math.Min(tops[i] - floors[i], Math.Min(left, right));
                     if (room < 1.2f)
                     {
                         free = Math.Max((i - 1 + Math.Clamp((before - 1.2f) / (before - room), 0, 1)) / steps, 0.05f);
@@ -59,9 +61,9 @@ public partial class DroneCamera : Camera3D
                 }
                 for (int i = last; i > 0; i--)
                 {
-                    float end = Math.Min(drone.Y + boom.Y * i / steps, tops[i] - 0.3f);
+                    float end = Math.Min(Math.Max(drone.Y + boom.Y * i / steps, floors[i] + Clearance), tops[i] - 0.3f);
                     bool hidden = false;
-                    for (int j = 1; j < i; j++) hidden |= Mathf.Lerp(drone.Y, end, (float)j / i) > tops[j] - 0.1f;
+                    for (int j = 1; j < i; j++) hidden |= Mathf.Lerp(drone.Y, end, (float)j / i) is var line && (line > tops[j] - 0.1f || line < floors[j] + 0.1f);
                     if (!hidden) break;
                     clear = Math.Max((i - 1f) / steps, 0.05f);
                 }
@@ -75,7 +77,14 @@ public partial class DroneCamera : Camera3D
             // Raised by land behind the drone, look down so that the drone stays in the picture.
             look = Basis.FromEuler(new Vector3(pitch - MathF.Atan(_raise / (Distance * style.CameraDistance)), heading, roll));
         }
-        at.Y = Math.Max(Math.Min(at.Y, top(at.X, at.Z) - 0.3f), surface(at.X, at.Z) + 0.2f);
+        float under = surface(at.X, at.Z), over = top(at.X, at.Z);
+        if (!float.IsPositiveInfinity(over)) // steep walls must not reach into the picture from the side either
+        {
+            const float side = 0.25f;
+            float around = Math.Max(Math.Max(surface(at.X - side, at.Z), surface(at.X + side, at.Z)), Math.Max(surface(at.X, at.Z - side), surface(at.X, at.Z + side)));
+            under = Math.Max(under, Math.Min(around, over - 0.5f));
+        }
+        at.Y = Math.Max(Math.Min(at.Y, over - 0.3f), under + 0.2f);
         Transform = new Transform3D(look, at);
     }
 }

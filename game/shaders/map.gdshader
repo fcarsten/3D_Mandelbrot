@@ -15,7 +15,8 @@ uniform float heading = 0.0;
 uniform float diameter = 300.0; // in pixels
 uniform float cave = 0.0;
 uniform float tunnel = 10.0;
-uniform bool solid = false;
+uniform float lid = 0.0;
+uniform bool look_inside = false;
 uniform bool ridge = false;
 uniform float water_level = 0.4;
 
@@ -49,13 +50,14 @@ void fragment() {
     float size = sqrt(radial * across) * 2.0 / diameter; // of a pixel, in units
     vec4 s = land(p, size);
     vec3 color;
-    if (cave > 0.0) {
-        // Tunnels stay at least a little wider than a pixel, or they would vanish towards the rim.
+    if (cave > 0.0 || lid > 0.0) {
+        // Tunnels and walls stay at least a little wider than a pixel, or they would vanish towards the rim.
         float u = abs(s.r) / max(tunnel, size * 1.5), inside = land(p, max(size, 1.2)).a;
-        if (solid) u += 1.5 * smoothstep(0.25, 0.65, inside); // as in Rules.Flattened
+        if (look_inside) u += 1.5 * smoothstep(0.25, 0.65, inside); // as in Rules.Flattened
         float open = 1.0 - smoothstep(0.80, 0.95, u); // about where there is headroom
+        if (lid > 0.0) open = smoothstep(0.62, 0.72, u);
         vec3 rock = mix(vec3(0.17, 0.15, 0.13), vec3(0.42, 0.17, 0.09), smoothstep(0.3, 0.6, inside));
-        vec3 floor_color = mix(vec3(0.25, 0.50, 0.60), vec3(0.75, 0.92, 0.96), 1.0 - u * u);
+        vec3 floor_color = mix(vec3(0.25, 0.50, 0.60), vec3(0.75, 0.92, 0.96), lid > 0.0 ? 1.0 - open * 0.5 / (0.5 + max(u, 0.0)) : 1.0 - u * u);
         color = mix(rock, floor_color, open);
     } else {
         float h = abs(s.r);

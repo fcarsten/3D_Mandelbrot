@@ -99,9 +99,15 @@ public class FlightTests
     [InlineData(Calm, true)]
     [InlineData(Sport, true)]
     [InlineData(FlightStyle.Ground, true)]
-    public void StaysInsideTheTunnels(byte style, bool solid)
+    [InlineData(Calm, true, true)]
+    [InlineData(Calm, false, true)]
+    [InlineData(Sport, true, true)]
+    [InlineData(Sport, false, true)]
+    [InlineData(FlightStyle.Ground, true, true)]
+    [InlineData(FlightStyle.Ground, false, true)]
+    public void StaysInsideTheTunnels(byte style, bool solid, bool lid = false)
     {
-        var rules = Rules.Default with { Cave = 9, Solid = solid, Shape = TerrainShape.Default with { Steepness = 1 } };
+        var rules = Rules.Default with { Cave = lid ? 0 : 9, Lid = lid ? 8 : 0, TunnelWidth = lid ? 8 : 10, Solid = solid, Shape = TerrainShape.Default with { Steepness = 1 } };
         double travelled = 0;
         int leaps = 0;
         var sum = new Lock();
@@ -116,8 +122,8 @@ public class FlightTests
                 float time = i * World.TickSeconds, zoom = (time % 8) switch { < 2 => 0, < 4 => 1, < 6 => 0, _ => -1 };
                 var before = s.View;
                 s = Flight.Step(s, new PilotInput(1, 0, MathF.Sin(time), zoom, start.Heading + time * 0.7f, 0, style), ground, rules, ZoomRange.Free, out _);
-                float top = ground.Height(s.View, 0, 0);
-                Assert.True(top > 1.5f && s.Y >= 0.5f && s.Y <= top - 0.5f, $"place {place}, {time:0.0} s: height {s.Y}, ceiling {top}");
+                float land = ground.Height(s.View, 0, 0), top = rules.Room(land), y = s.Y - rules.Surface(land);
+                Assert.True(top > 1.5f && y >= 0.5f && y <= top - 0.5f, $"place {place}, {time:0.0} s: height {s.Y}, ceiling {top}");
                 double moved = before.OffsetTo(s.View.Point).Magnitude;
                 way += moved;
                 if (moved > 2 && i > 0) Interlocked.Increment(ref leaps);
@@ -132,9 +138,12 @@ public class FlightTests
     [InlineData(Calm)]
     [InlineData(Sport)]
     [InlineData(FlightStyle.Ground)]
-    public void PassesThroughWallsAndReturnsToATunnel(byte style)
+    [InlineData(Calm, true)]
+    [InlineData(Sport, true)]
+    [InlineData(FlightStyle.Ground, true)]
+    public void PassesThroughWallsAndReturnsToATunnel(byte style, bool lid = false)
     {
-        var rules = Rules.Default with { Cave = 9, Solid = true, Shape = TerrainShape.Default with { Steepness = 1 } };
+        var rules = Rules.Default with { Cave = lid ? 0 : 9, Lid = lid ? 8 : 0, Solid = true, Shape = TerrainShape.Default with { Steepness = 1 } };
         int escapes = 0;
         Parallel.For(1, 5, place =>
         {
@@ -146,17 +155,17 @@ public class FlightTests
                 var input = new PilotInput(1, 0, 0, 0, way * MathF.Tau / 6, 0, style, Buttons.Ghost);
                 var from = s.View;
                 float expected = 0;
-                for (int i = 0; i < 300 && !(i > 120 && ground.Height(s.View, 0, 0) < -1); i++)
+                for (int i = 0; i < 300 && !(i > 120 && rules.Room(ground.Height(s.View, 0, 0)) < -1); i++)
                 {
                     s = Flight.Step(s, input, ground, rules, ZoomRange.Free, out float impact);
                     expected += new Vector2(s.Velocity.X, s.Velocity.Z).Length() * World.TickSeconds;
-                    Assert.True(impact == 0 && s.Y >= 0.5f);
+                    Assert.True(impact == 0 && s.Y >= -0.5f);
                 }
                 Assert.Equal(expected, from.OffsetTo(s.View.Point).Magnitude, 0.5); // straight on, nothing stopped it
-                if (ground.Height(s.View, 0, 0) >= 0) continue;
+                if (rules.Room(ground.Height(s.View, 0, 0)) >= 0) continue;
                 for (int i = 0; i < 3; i++) s = Flight.Step(s, input with { Forward = 0, Buttons = 0 }, ground, rules, ZoomRange.Free, out _);
-                float top = ground.Height(s.View, 0, 0);
-                Assert.True(top > 1.5f && s.Y >= 0.5f && s.Y <= top - 0.5f, $"place {place}, way {way}: height {s.Y}, ceiling {top}");
+                float land = ground.Height(s.View, 0, 0), top = rules.Room(land), y = s.Y - rules.Surface(land);
+                Assert.True(top > 1.5f && y >= 0.5f && y <= top - 0.5f, $"place {place}, way {way}: height {s.Y}, ceiling {top}");
                 Interlocked.Increment(ref escapes);
             }
         });

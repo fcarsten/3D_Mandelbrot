@@ -10,7 +10,7 @@ namespace Mandel.Engine;
 public static class Flight
 {
     public const float Clearance = 0.6f, Ceiling = 150;
-    private const float HardImpact = 4, Headroom = 1.9f, Body = 1;
+    private const float HardImpact = 4, Body = 1;
 
     /// <param name="range">Scales allowed by the rules of the game.</param>
     /// <param name="impact">Speed of a collision in this tick, otherwise 0.</param>
@@ -76,24 +76,27 @@ public static class Flight
             return s;
         }
 
-        bool ghost = rules.Cave > 0 && (input.Buttons & Buttons.Ghost) != 0;
-        if (rules.Cave > 0 && !ghost)
+        bool ghost = rules.Enclosed && (input.Buttons & Buttons.Ghost) != 0;
+        if (rules.Enclosed && !ghost)
         {
-            KeepInTunnel(ref s, start, style, ground, ref impact);
+            KeepInTunnel(ref s, start, style, ground, rules, ref impact);
+            growth = 0; // of a wall that the drone was just moved away from
             flat = new Vector2(s.Velocity.X, s.Velocity.Z);
         }
 
         // Height
         var r = rules;
         var view = s.View;
-        float Surface(float x, float z) => r.Surface(ground.Height(view, x, z));
-        float Land(Vector2 at) => r.Surface(ground.Land(view, at.X, at.Y));
+        float Surface(float x, float z) => r.Surface(ground.Height(view, x, z), ghost);
+        float Land(Vector2 at) => r.Surface(ground.Land(view, at.X, at.Y), ghost);
         if (style.Hover > 0)
         {
             const float rate = 10, foot = 0.8f;
             var next = flat / rate; // looking ahead makes up for the smoothing, on slopes in both directions
-            float under = (2 * Surface(next.X, next.Y) + Surface(next.X - foot, next.Y) + Surface(next.X + foot, next.Y)
-                + Surface(next.X, next.Y - foot) + Surface(next.X, next.Y + foot)) / 6;
+            // Nobody climbs higher on a wall than it lets them.
+            float highest = r.Lid > 0 ? r.Lid - r.Headroom : float.PositiveInfinity;
+            float Step(float x, float z) => Math.Min(Surface(next.X + x, next.Y + z), highest);
+            float under = (2 * Step(0, 0) + Step(-foot, 0) + Step(foot, 0) + Step(0, -foot) + Step(0, foot)) / 6;
             s.Y = float.IsNaN(s.Land) ? under + style.Hover : s.Y + growth;
             s.Y = Math.Max(s.Y + (under + style.Hover - s.Y) * Follow(rate), Surface(0, 0) + Clearance);
             (s.Chosen, s.Lift, s.Land) = (style.Hover, 0, s.Y - style.Hover);
@@ -107,7 +110,7 @@ public static class Flight
 
         // Land that grows or shrinks with the zoom takes the drone along. But where a hill shrinks into the sea,
         // the drone must not sink with it into the mist.
-        if (growth < 0 && !rules.Shape.Ridge)
+        if (growth < 0 && !rules.Shape.Ridge && !rules.Enclosed)
         {
             float kept = Math.Min(s.Y, rules.Water + rules.SafeHeight) - (s.Y + growth);
             if (kept > 0)
@@ -123,7 +126,7 @@ public static class Flight
         {
             // The height is held above the general lie of the land, so that ground growing with the zoom
             // does not feel like sinking. Small bumps are ignored unless they come too close.
-            s.Chosen = Math.Clamp(s.Chosen + s.Velocity.Y * dt, Clearance, r.Cave > 0 && !ghost ? r.Cave : Ceiling);
+            s.Chosen = Math.Clamp(s.Chosen + s.Velocity.Y * dt, Clearance, r.Enclosed && !ghost ? Math.Max(r.Cave, r.Lid) : Ceiling);
             float lowest = Math.Max(floor, Surface(ahead.X, ahead.Y) + Clearance);
             float change = Math.Max(0, lowest - s.Land - s.Chosen) + Math.Min(0, Math.Min(top, topAhead) - s.Land - s.Chosen);
             s.Lift += (change - s.Lift) * Follow(4);
@@ -155,21 +158,23 @@ public static class Flight
     }
 
     /// <summary>
-    /// Where the ceiling comes too low, moves the drone back towards the middle of the tunnel. This also carries it along
+    /// Where there is too little room below the ceiling, moves the drone back towards more of it. This also carries it along
     /// with the tunnel when zooming in would leave it inside the rock.
     /// </summary>
-    private static void KeepInTunnel(ref DroneState s, Viewpoint start, FlightStyle style, IGround ground, ref float impact)
+    private static void KeepInTunnel(ref DroneState s, Viewpoint start, FlightStyle style, IGround ground, Rules rules, ref float impact)
     {
+        float headroom = rules.Headroom;
+        float Room(float x, float z, Viewpoint view) => rules.Room(ground.Height(view, x, z));
         bool jumped = float.IsNaN(s.Land); // may have ended far inside the rock
-        bool buried = !jumped && ground.Height(start, 0, 0) < Headroom - 1; // walls were off until now
+        bool buried = !jumped && Room(0, 0, start) < headroom - 1; // walls were off until now
         var wall = Vector2.Zero;
         for (int i = 0; i < (jumped ? 300 : 8); i++)
         {
-            float missing = Headroom - ground.Height(s.View, 0, 0);
+            float missing = headroom - Room(0, 0, s.View);
             if (missing <= 0) break;
             const float e = 0.5f;
-            var up = new Vector2(ground.Height(s.View, e, 0) - ground.Height(s.View, -e, 0),
-                ground.Height(s.View, 0, e) - ground.Height(s.View, 0, -e)) / (2 * e);
+            var up = new Vector2(Room(e, 0, s.View) - Room(-e, 0, s.View),
+                Room(0, e, s.View) - Room(0, -e, s.View)) / (2 * e);
             float steep = up.Length();
             if (!(steep > 1e-4f)) break;
             wall = up / steep;
@@ -177,18 +182,18 @@ public static class Flight
             s.View = s.View.Move(step.X, step.Y);
         }
         // The rock inside the set ends in cliffs, which have no slope to follow.
-        if (ground.Height(s.View, 0, 0) < Headroom - 0.1f && Nearest(s.View, ground, jumped || buried ? 300 : Math.Abs(s.ZoomSpeed) > 0.005f ? 12 : 3) is { } room)
+        if (Room(0, 0, s.View) < headroom - 0.1f && Nearest(s.View, ground, rules, jumped || buried ? 300 : Math.Abs(s.ZoomSpeed) > 0.005f ? 12 : 3) is { } room)
         {
             wall = Vector2.Normalize(room);
             s.View = s.View.Move(room.X, room.Y);
         }
-        if (Beside(s.View, ground) is { } side)
+        if (Beside(s.View, ground, rules) is { } side)
         {
             var aside = s.View.Move(side.X, side.Y);
-            if (ground.Height(aside, 0, 0) >= Headroom - 0.3f) (s.View, wall) = (aside, Vector2.Normalize(side));
+            if (Room(0, 0, aside) >= headroom - 0.3f) (s.View, wall) = (aside, Vector2.Normalize(side));
         }
         if (wall == Vector2.Zero) return;
-        if (!jumped && ground.Height(s.View, 0, 0) < Headroom - 0.3f) // no way out, so rather not move at all
+        if (!jumped && Room(0, 0, s.View) < headroom - 0.3f) // no way out, so rather not move at all
         {
             (s.View, s.Velocity, s.ZoomSpeed) = (start, Vector3.Zero, 0);
             return;
@@ -201,25 +206,25 @@ public static class Flight
     }
 
     /// <summary>Way to the nearest place with headroom.</summary>
-    private static Vector2? Nearest(Viewpoint view, IGround ground, float limit)
+    private static Vector2? Nearest(Viewpoint view, IGround ground, Rules rules, float limit)
     {
         for (float distance = 0.2f; distance < limit; distance *= 1.4f)
         {
             var best = Vector2.Zero;
-            float highest = Headroom;
+            float highest = rules.Headroom;
             for (int i = 0; i < 16; i++)
             {
                 var at = Around(i, 16) * distance;
-                float height = ground.Height(view, at.X, at.Y);
+                float height = rules.Room(ground.Height(view, at.X, at.Y));
                 if (height > highest) (highest, best) = (height, at);
             }
-            if (highest > Headroom) return best;
+            if (highest > rules.Headroom) return best;
         }
         return null;
     }
 
     /// <summary>Way that keeps the body of the drone out of the walls around it, if one is too near.</summary>
-    private static Vector2? Beside(Viewpoint view, IGround ground)
+    private static Vector2? Beside(Viewpoint view, IGround ground, Rules rules)
     {
         const float low = 1;
         var sum = Vector2.Zero;
@@ -227,12 +232,12 @@ public static class Flight
         for (int i = 0; i < 12; i++)
         {
             var way = Around(i, 12);
-            if (ground.Height(view, way.X * Body, way.Y * Body) >= low) continue;
+            if (rules.Room(ground.Height(view, way.X * Body, way.Y * Body)) >= low) continue;
             float near = 0, far = Body;
             for (int j = 0; j < 5; j++)
             {
                 float middle = (near + far) / 2;
-                if (ground.Height(view, way.X * middle, way.Y * middle) < low) far = middle;
+                if (rules.Room(ground.Height(view, way.X * middle, way.Y * middle)) < low) far = middle;
                 else near = middle;
             }
             sum -= way * (Body - far);

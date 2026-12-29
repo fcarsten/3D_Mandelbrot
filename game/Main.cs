@@ -21,6 +21,8 @@ public partial class Main : GameHost
         new("Roam", "Stay on the ground: zoom out to travel, zoom in to explore", () => new Roam(), () => new ExploreView(), RoamTerrain),
         new("Tunnels, on the ground", "Below an upside-down landscape; zooming in opens new tunnels", () => new Tunnels(true), () => new ExploreView(), TunnelTerrain),
         new("Tunnels, flying", "The same with the drone", () => new Tunnels(false), () => new ExploreView(), TunnelTerrain),
+        new("Canyons, on the ground", "The other side of the rock: walls along the set, under a flat ceiling", () => new Canyons(true), () => new ExploreView(), CanyonTerrain),
+        new("Canyons, flying", "The same with the drone", () => new Canyons(false), () => new ExploreView(), CanyonTerrain),
     ];
 
     /// <summary>Zooming stretches the land only sideways, see <see cref="Rules.Flattened"/>.</summary>
@@ -38,6 +40,17 @@ public partial class Main : GameHost
     {
         t.Profile = "tunnels";
         t.Cave.SetDefault(9);
+        t.Solid.SetDefault(1);
+        t.Map.SetDefault(MapView.Small);
+        t.Steepness.SetDefault(1);
+        t.Mist.SetDefault(0);
+    }
+
+    private static void CanyonTerrain(Tuning t)
+    {
+        t.Profile = "canyons";
+        t.Lid.SetDefault(8);
+        t.TunnelWidth.SetDefault(8);
         t.Solid.SetDefault(1);
         t.Map.SetDefault(MapView.Small);
         t.Steepness.SetDefault(1);
@@ -65,6 +78,7 @@ public partial class Main : GameHost
             }
             _test = AutoTest.Create(this, args);
             if (args.FirstOrDefault(a => a.StartsWith("debug=")) is { } d) AddChild(_recorder = new Recorder(this, d[6..]));
+            if (_test != null || args.Any(a => a == "quiet" || a.StartsWith("menu="))) BeQuiet();
             string? id = args.FirstOrDefault(a => a.StartsWith("game="))?[5..];
             if (id == null && _test == null)
             {

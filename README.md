@@ -30,7 +30,8 @@ dotnet build game                          # build the game code
 & $godot --path game --headless --import   # once, and after shader changes
 & $godot --path game                       # menu, then a game; controls are shown on screen
 & $godot --path game -- game=explore       # skips the menu; also game=descent, game=roam,
-                                           # game=tunnels, game=tunnelflight
+                                           # game=tunnels, game=tunnelflight, game=canyons, game=canyonflight
+                                           # "quiet": no sound and no rumble; tests always run that way
 & $godot --path game -- bench              # GPU speed and accuracy tables
 & $godot --path game -- shot=<folder>      # captures all places and looks (absolute path)
 & $godot --path game -- dive=<folder>      # automated dive to 10^12x with frame times (absolute path)
@@ -48,15 +49,15 @@ dotnet build game                          # build the game code
 & $godot --path game -- players=<folder>   # drones of other players at other scales
 & $godot --path game -- materials=<folder> # Roam: rock, grass and snow must stay in place while zooming
 & $godot --path game -- roam=<folder>      # Roam: heights while zooming, and two trips along the ground
-& $godot --path game -- tunnel=<folder>    # wanders through tunnels; also with game=tunnelflight
-& $godot --path game -- walls=<folder>     # tunnels: through the rock with walls off, and back; also with game=tunnelflight
+& $godot --path game -- tunnel=<folder>    # wanders through tunnels; also with the other three underground games
+& $godot --path game -- walls=<folder>     # tunnels: through the rock with walls off, and back; also with the other three underground games
 & $godot --path game -- map=<folder>       # compares the map with the ground, in the tunnels or with game=...
-& $godot --path game -- sync=<seed>        # drawn against collision heights; exit code 1 on failure. Also with game=roam or game=tunnels
+& $godot --path game -- sync=<seed>        # drawn against collision heights; exit code 1 on failure. Also with game=roam, tunnels or canyons
 ```
 
 ## Debugging together
 
-In the tunnels, G or pressing the right stick switches the walls off and on. While recording, the right stick is taken by
+In tunnels and canyons, G or pressing the right stick switches the walls off and on. While recording, the right stick is taken by
 the marks, so only G does.
 
 `debug=<folder>` records while someone plays: exact states, pictures, and moments marked with F9 or by pressing the
