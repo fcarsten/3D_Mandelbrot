@@ -19,7 +19,8 @@ public partial class Hud : Control
         Y            Space   special, see top
                      R       ridge / valley
                      M       sound on / off
-        D-pad up/dn  L       colours
+        D-pad up     N       map: off, small, large
+        D-pad down   L       colours
         Start        H       hide or show this
                      Esc     menu
         """;
@@ -78,6 +79,9 @@ public partial class Hud : Control
 
     /// <summary>Marks a position for this frame. Outside the picture, an arrow at the edge points to it.</summary>
     public void Mark(Vector3 at, string text, Color color) => _markers.Add(new Marker(at, text, color));
+
+    /// <summary>What is marked in this frame.</summary>
+    public IEnumerable<(Vector3 At, Color Color)> Marks => _markers.Select(m => (m.At, m.Color));
 
     /// <summary>Starts a frame: removes the markers and shows the flight data.</summary>
     /// <param name="surface">Surface height below the drone.</param>

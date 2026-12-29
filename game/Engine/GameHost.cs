@@ -34,6 +34,7 @@ public abstract partial class GameHost : Node3D
     public Pilot Pilot { get; } = new();
     public Hud Hud { get; } = new();
     public Tones Tones { get; } = new();
+    public MapView Map { get; } = new();
     public World World { get; private set; } = null!;
     public Player Me { get; private set; } = null!;
 
@@ -65,6 +66,7 @@ public abstract partial class GameHost : Node3D
         };
         AddChild(new WorldEnvironment { Environment = _environment });
         AddChild(_ui);
+        _ui.AddChild(Map);
         _ui.AddChild(Hud);
         _panel = new TuningPanel(Tuning, ApplyTuning) { Position = new Vector2(14, 14), Visible = false };
         _ui.AddChild(_panel);
@@ -179,6 +181,7 @@ public abstract partial class GameHost : Node3D
             _view.On(e);
         }
         _view.Show(s, delta);
+        Map.Show(s, Pilot.Heading, Terrain, Tuning, Hud.Marks);
     }
 
     /// <summary>Drones of other players may be at another scale; they appear larger or smaller accordingly.</summary>
@@ -215,7 +218,10 @@ public abstract partial class GameHost : Node3D
         switch (key, button)
         {
             case (Key.L, _) or (_, JoyButton.DpadDown): NextLook(1); break;
-            case (_, JoyButton.DpadUp): NextLook(-1); break;
+            case (Key.N, _) or (_, JoyButton.DpadUp):
+                Tuning.Map.Value = (Tuning.Map.Value + 1) % MapView.Sizes;
+                _panel.Refresh();
+                break;
             case (Key.R, _): Tuning.Ridge = !Tuning.Ridge; ApplyTuning(); break;
             case (Key.Tab, _) or (_, JoyButton.X): _panel.Visible = !_panel.Visible; break;
             case (Key.M, _): Tones.Muted = !Tones.Muted; break;

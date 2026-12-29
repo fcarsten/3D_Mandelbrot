@@ -49,6 +49,7 @@ dotnet build game                          # build the game code
 & $godot --path game -- materials=<folder> # Roam: rock, grass and snow must stay in place while zooming
 & $godot --path game -- roam=<folder>      # Roam: heights while zooming, and two trips along the ground
 & $godot --path game -- tunnel=<folder>    # wanders through tunnels; also with game=tunnelflight
+& $godot --path game -- map=<folder>       # compares the map with the ground, in the tunnels or with game=...
 & $godot --path game -- sync=<seed>        # drawn against collision heights; exit code 1 on failure. Also with game=roam or game=tunnels
 ```
 

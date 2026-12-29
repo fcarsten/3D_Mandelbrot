@@ -1,0 +1,99 @@
+using Godot;
+using Mandel.Engine;
+
+namespace MandelbrotFlyer.Engine;
+
+/// <summary>
+/// Round map from above, with the local drone in the middle and its heading upwards. It works like a lens: near the drone
+/// the scale is nearly even, towards the rim it shrinks more and more. Drawn from the grids of the terrain, so it costs no
+/// further computation and shows what is there, but only as far as the grids reach.
+/// </summary>
+public partial class MapView : Control
+{
+    public const int Off = 0, Small = 1, Large = 2, Sizes = 3;
+
+    private readonly ShaderMaterial _material = new();
+    private readonly ColorRect _land = new() { MouseFilter = MouseFilterEnum.Ignore };
+    private readonly Control _signs = new() { MouseFilter = MouseFilterEnum.Ignore };
+    private readonly List<(Vector2 At, Color Color)> _marks = [];
+    private float _reach = 1, _magnify = 1, _heading;
+
+    public override void _Ready()
+    {
+        MouseFilter = MouseFilterEnum.Ignore;
+        _material.Shader = GD.Load<Shader>("res://shaders/map.gdshader");
+        _land.Material = _material;
+        AddChild(_land);
+        AddChild(_signs);
+        _signs.Draw += DrawSigns;
+    }
+
+    /// <param name="marks">Things to show, by their position in the scene.</param>
+    public void Show(in DroneState s, float heading, Terrain terrain, Tuning tuning, IEnumerable<(Vector3 At, Color Color)> marks)
+    {
+        int size = (int)tuning.Map.Value;
+        Visible = size != Off && terrain.HasGround;
+        if (!Visible) return;
+        var screen = GetViewportRect().Size;
+        float diameter = size == Small ? Math.Min(300, screen.Y * 0.42f) : screen.Y * 0.86f;
+        Position = size == Small ? new Vector2(screen.X - diameter - 14, 14) : (screen - Vector2.One * diameter) / 2;
+        Size = _land.Size = _signs.Size = Vector2.One * diameter;
+
+        _reach = Math.Min((float)tuning.MapReach.Value, terrain.FillMap(_material));
+        _magnify = Math.Max((float)tuning.MapLens.Value, 0.01f);
+        _heading = heading;
+        _material.SetShaderParameter("reach", _reach);
+        _material.SetShaderParameter("magnify", _magnify);
+        _material.SetShaderParameter("heading", heading);
+        _material.SetShaderParameter("diameter", diameter);
+        _marks.Clear();
+        _marks.AddRange(marks.Select(m => (ToMap(m.At.X, m.At.Z), m.Color)));
+        _signs.QueueRedraw();
+    }
+
+    /// <summary>Distance from the middle, 1 at the rim, for a distance in units.</summary>
+    private float Radius(float distance) => MathF.Asinh(distance / _reach * MathF.Sinh(_magnify)) / _magnify;
+
+    /// <summary>Position on the map, from the middle, with a radius of 1. What is too far away appears at the rim.</summary>
+    private Vector2 ToMap(float x, float z)
+    {
+        float distance = MathF.Sqrt(x * x + z * z);
+        if (distance < 1e-3f) return Vector2.Zero;
+        var (sin, cos) = MathF.SinCos(_heading);
+        return new Vector2(x * cos - z * sin, x * sin + z * cos) / distance * Math.Min(Radius(distance), 0.97f);
+    }
+
+    /// <summary>The place in the scene, x and z, shown at a position on the map; the reverse of the above.</summary>
+    public Vector2 ToScene(Vector2 at)
+    {
+        float radius = at.Length(), distance = _reach * MathF.Sinh(_magnify * radius) / MathF.Sinh(_magnify);
+        var (sin, cos) = MathF.SinCos(_heading);
+        return new Vector2(at.X * cos + at.Y * sin, -at.X * sin + at.Y * cos) / radius * distance;
+    }
+
+    private void DrawSigns()
+    {
+        float radius = Size.X / 2;
+        var middle = Size / 2;
+        var font = GetThemeDefaultFont();
+        for (float distance = 10; distance < _reach; distance *= 10)
+        {
+            float r = Radius(distance) * radius;
+            if (r < 30 || r > radius * 0.96f) continue;
+            _signs.DrawArc(middle, r, 0, MathF.Tau, 64, new Color(1, 1, 1, 0.28f), 1, true);
+            var at = middle + new Vector2(-14, r - 3);
+            string text = distance < 1000 ? $"{distance:0} m" : $"{distance / 1000:0} km";
+            _signs.DrawStringOutline(font, at, text, HorizontalAlignment.Left, -1, 12, 4, new Color(0, 0, 0, 0.7f));
+            _signs.DrawString(font, at, text, HorizontalAlignment.Left, -1, 12);
+        }
+        _signs.DrawArc(middle, radius - 1, 0, MathF.Tau, 128, new Color(0, 0, 0, 0.7f), 3, true);
+        foreach (var (at, color) in _marks)
+        {
+            _signs.DrawCircle(middle + at * radius, 6, new Color(0, 0, 0, 0.7f));
+            _signs.DrawCircle(middle + at * radius, 4.5f, color);
+        }
+        Vector2[] arrow = [middle + new Vector2(0, -10), middle + new Vector2(7, 7), middle + new Vector2(0, 3), middle + new Vector2(-7, 7)];
+        _signs.DrawColoredPolygon(arrow, new Color("ff2ea6"));
+        _signs.DrawPolyline([.. arrow, arrow[0]], Colors.White, 1.5f, true);
+    }
+}

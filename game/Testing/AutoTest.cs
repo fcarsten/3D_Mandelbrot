@@ -46,6 +46,7 @@ public abstract class AutoTest(Main main)
             if (a.StartsWith("players=")) return new Players(main, a[8..]);
             if (a.StartsWith("materials=")) return new Materials(main, a[10..]);
             if (a.StartsWith("replay=")) return new Replay(main, a[7..], args);
+            if (a.StartsWith("map=")) return new MapRun(main, a[4..]);
             if (a.StartsWith("tunnel=")) return new TunnelRun(main, a[7..]);
             if (a.StartsWith("roam=")) return new RoamRun(main, a[5..]);
             if (a.StartsWith("sync=")) return new Sync(main, int.Parse(a[5..]));
@@ -656,6 +657,64 @@ public abstract class AutoTest(Main main)
         }
 
         private double _start;
+    }
+
+    /// <summary>Compares the map with the ground at several places and headings. Works with every game.</summary>
+    private sealed class MapRun(Main main, string folder) : AutoTest(main)
+    {
+        private int _place = -1, _wait;
+        private bool _failed;
+
+        public override string Game => "tunnels";
+
+        public override void AfterFrame(double delta)
+        {
+            if (_place >= 0)
+            {
+                if (Main.Terrain.Busy || ++_wait < 20) return;
+                var image = Main.GetViewport().GetTexture().GetImage();
+                var map = Main.Map;
+                int open = 0, closed = 0, wrong = 0;
+                for (int i = 0; i < 3000; i++)
+                {
+                    float angle = Random.NextSingle() * MathF.Tau, radius = 0.08f + 0.6f * MathF.Sqrt(Random.NextSingle());
+                    var q = new Godot.Vector2(MathF.Cos(angle), MathF.Sin(angle)) * radius;
+                    var at = map.ToScene(q);
+                    // Only clear cases: the same all around, and far from the limit
+                    float size = 0.02f * at.Length();
+                    if (Main.World.Rules.Solid && at.Length() > 250) continue; // rock inside the set is only known up to there
+                    int? kind = Kind(at.X, at.Y);
+                    if (kind == null || kind != Kind(at.X + size, at.Y) || kind != Kind(at.X - size, at.Y) || kind != Kind(at.X, at.Y + size) || kind != Kind(at.X, at.Y - size)) continue;
+                    var pixel = map.Position + map.Size / 2 + q * map.Size.X / 2;
+                    var c = image.GetPixel((int)pixel.X, (int)pixel.Y);
+                    bool blue = c.B > c.R + 0.12f; // the sky shines through a little
+                    if (kind == 1) open++;
+                    else closed++;
+                    if (blue != (kind == 1)) wrong++;
+                }
+                bool ok = open + closed > 300 && wrong < 0.03 * (open + closed);
+                _failed |= !ok;
+                GD.Print($"{(ok ? "ok  " : "FAIL")} {Places.All[_place].Name}: {open} points open or water, {closed} rock or land, {wrong} wrong on the map");
+                Save($"{folder}/map-{Main.World.Game.Id}{_place}.png");
+            }
+            if (++_place >= Places.All.Count)
+            {
+                Quit(!_failed);
+                return;
+            }
+            GoTo(_place);
+            Main.Pilot.Face(_place * 0.9f, -0.3f);
+            Main.Tuning.Map.Value = _place % 2 == 0 ? MapView.Large : MapView.Small;
+            _wait = 0;
+        }
+
+        /// <summary>1 for open tunnels and water, 0 for rock and land.</summary>
+        private int? Kind(float x, float z)
+        {
+            float h = Main.Terrain.GroundHeight(x, z);
+            if (Main.World.Rules.Cave > 0) return h > 4 ? 1 : h < 0 ? 0 : null;
+            return h < Main.World.Rules.Water * 0.5f ? 1 : h > 3 ? 0 : null;
+        }
     }
 
     /// <summary>

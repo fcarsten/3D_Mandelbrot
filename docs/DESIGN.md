@@ -154,6 +154,15 @@ The numbers are in `FlightStyle.cs`.
   shrinks into the sea. It stops at `Rules.SafeHeight`. Flying lower by choice remains possible.
 - **Banking** in turns is appearance only. It grows with speed and turn rate, and is reversed when flying backwards.
 
+### Map
+
+`MapView` shows the surroundings from above, for every game: off, small or large (key N, D-pad up; on by default only in
+the tunnels). The drone is in the middle and its heading points up. The map is a lens: the distance is
+`reach · sinh(k · r) / sinh(k)` for a radius r, so the scale is nearly even near the drone and shrinks ever faster towards
+the rim. "Map lens" is k, "Map reach" the distance at the rim. `map.gdshader` reads the grids of the terrain, choosing the
+level by the size of a pixel, so no fractal has to be computed. That limits the reach to a few kilometres. What games mark
+in the HUD also appears on the map, at the rim if it is further away.
+
 ## 7. Descent
 
 The goal is to get as deep as possible. A game consists of **layers**, each a landscape at one fixed scale.

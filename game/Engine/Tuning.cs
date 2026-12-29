@@ -41,10 +41,14 @@ public sealed class Tuning
     public readonly Slider SunHeight = new("Sun height", 3, 85, 1, 32);
     public readonly Slider SunDirection = new("Sun direction", 0, 360, 5, 50);
 
+    public readonly Slider Map = new("Map: off, small, large", 0, MapView.Sizes - 1, 1, MapView.Off);
+    public readonly Slider MapLens = new("Map lens", 0, 8, 0.25, 5);
+    public readonly Slider MapReach = new("Map reach", 100, 4000, 100, 2000);
+
     public bool Ridge { get; set; }
     public int Look { get; set; }
 
-    public Slider[] Sliders => [Steepness, Flatten, Plateau, Cave, TunnelWidth, Solid, Terraces, Period, Water, Mist, MistHeight, Snow, Colors, Haze, SunHeight, SunDirection];
+    public Slider[] Sliders => [Steepness, Flatten, Plateau, Cave, TunnelWidth, Solid, Terraces, Period, Water, Mist, MistHeight, Snow, Colors, Haze, SunHeight, SunDirection, Map, MapLens, MapReach];
 
     /// <summary>The part that affects where things can fly.</summary>
     public Rules Rules => new(new TerrainShape(Steepness.Value, Terraces.Value, Period.Value, Ridge), (float)Water.Value, (float)Flatten.Value,

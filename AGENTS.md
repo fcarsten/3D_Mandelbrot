@@ -98,6 +98,7 @@ Commands are in `README.md`. After changing a shader or a `.glsl` file, run the 
 | Descent or the engine hooks for games | `descent=`, `menu=` |
 | Roam, plateaus or the ground style | `roam=`, `materials=`, `game=roam sync=8`, `game=roam smooth` |
 | Tunnels | `tunnel=`, `game=tunnelflight tunnel=`, `game=tunnels sync=8`, `game=tunnels smooth` |
+| the map | `map=`, `game=explore map=`, `game=roam map=` |
 | `fractal.glsl`, `Fractal.cs` | also `bench` |
 | anything that may cost speed | `dive=` |
 

@@ -93,6 +93,37 @@ public partial class Terrain : Node3D, IGround
         _floorMaterial.SetShaderParameter(name, value);
     }
 
+    /// <summary>Gives a map the grids of all levels and the rules of the heights.</summary>
+    /// <returns>Distance up to which there is data.</returns>
+    public float FillMap(ShaderMaterial m)
+    {
+        int first = _finest;
+        while (!Slot(first).Shown || Slot(first).K != first) first++; // the last one is there, see HasGround
+        var levels = Enumerable.Range(first, _finest + Levels - first).Select(Slot).ToArray();
+        var grids = new Godot.Collections.Array();
+        var places = new Godot.Vector4[Levels];
+        for (int i = 0; i < Levels; i++)
+        {
+            var s = levels[Math.Min(i, levels.Length - 1)];
+            grids.Add(s.ShapeTexture);
+            places[i] = Place(s);
+        }
+        m.SetShaderParameter("grids", grids);
+        m.SetShaderParameter("places", places);
+        m.SetShaderParameter("count", levels.Length);
+        m.SetShaderParameter("half_cells", (float)Half);
+        m.SetShaderParameter("cell", levels[0].Cell);
+        m.SetShaderParameter("cave", _rules.Cave);
+        m.SetShaderParameter("tunnel", _rules.TunnelWidth * (float)_rules.Shape.Steepness);
+        m.SetShaderParameter("solid", _rules.Solid);
+        m.SetShaderParameter("ridge", _rules.Shape.Ridge);
+        m.SetShaderParameter("water_level", _rules.Water);
+        return 0.9f * Half * levels[^1].Cell;
+    }
+
+    /// <summary>Position of a grid in the scene, and the texel there.</summary>
+    private static Godot.Vector4 Place(Level s) => new(s.PosX, s.PosZ, Lattice.Mod(s.X, Size), Lattice.Mod(s.Y, Size));
+
     /// <summary>Switches between the shader with and without mist, so that no mist costs nothing.</summary>
     public void SetMist(float amount, float height, float hazeDensity)
     {
@@ -528,7 +559,6 @@ public partial class Terrain : Node3D, IGround
     {
         if (!_rules.Solid || !HasGround) return;
         var (fine, coarse, mix) = RockGrids();
-        Godot.Vector4 Place(Level s) => new(s.PosX, s.PosZ, Lattice.Mod(s.X, Size), Lattice.Mod(s.Y, Size));
         foreach (var m in _slots.Select(s => s.Material))
         {
             m.SetShaderParameter("rock_a", fine.ShapeTexture);

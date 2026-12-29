@@ -40,12 +40,18 @@ Open work and parked ideas. Finished and rejected items are removed; git keeps t
 - [ ] Guidance to destinations points straight through the rock. Idea: a way along the tunnels
 - [ ] Ridge / valley and the mist, water and snow sliders do nothing here; hide them
 
+## Map
+
+- [ ] Judge it by playing: size, lens, reach, heading up or fixed? On by default in the other games, too?
+- [ ] In Descent, the map shows more than sonar does. Decide whether it is allowed there
+- [ ] Idea: a reach beyond a few kilometres, up to the whole set. Needs its own fractal computation
+
 ## Program (M4)
 
 - [ ] Exported `.exe` that runs on another Windows 11 PC, with licence notices and an explanation of the SmartScreen warning
 - [ ] Quality presets for weaker graphics cards, chosen automatically
 - [ ] Measure on other hardware: GTX 1660 and RTX 3060 class are unverified targets
-- [ ] Settings, bookmarks, minimap
+- [ ] Settings, bookmarks
 - [ ] Wind and motor sound
 
 ## Small things
