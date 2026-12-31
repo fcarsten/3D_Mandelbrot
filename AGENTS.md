@@ -61,6 +61,7 @@ This is the user's main PC. **Operational stability comes first.**
   nothing assumes a single player or that all players share a scale. Displays read state, never change it.
 - **The engine must not refer to a game.** What a game needs becomes a general feature of the engine.
 - **Noise octaves:** nothing may depend on an octave's index, only on its size, or patterns jump while zooming.
+- **Lattices of plants start again every 1024 cells**, among others at zero. Patterns across cells need sizes that are powers of two.
 - **No GPU read-back in the frame loop.** Collision uses the CPU implementation in `Mandel.Core`.
 - **Some formulas exist twice**, in C# and GLSL: `Fractal.cs` with `fractal.glsl` (compared by `bench`)
   and `TerrainShape.cs`, `Crags.cs` with `shape.glsl` (compared by `sync`). Change both together. The blending in
@@ -95,7 +96,7 @@ Commands are in `README.md`. After changing a shader or a `.glsl` file, run the 
 | anything in `src/` | both unit test projects |
 | terrain, zoom or shaders | `sync=7` and `sync=8`, in parallel |
 | shaders, mist, water | also `smooth` |
-| plants | `plants=`, with and without `bare`; look at the pictures |
+| plants | `stay`; `plants=`, with and without `bare`; look at the pictures |
 | flight or camera | `trip=`, `sporttrip=`, `cycle=`, `turn=` |
 | Descent or the engine hooks for games | `descent=`, `menu=` |
 | Roam, plateaus or the ground style | `roam=`, `materials=`, `game=roam sync=8`, `game=roam smooth` |

@@ -19,6 +19,7 @@ public partial class Scatter : Node3D
     private sealed record Group(Kind Kind, int Index, int Offset, ShaderMaterial Material, Rid Mesh, Rid Instance)
     {
         public Rid Buffer, Command, Params; // set on the render thread
+        public bool Shown;
     }
 
     private const int Lattices = 2, Bits = Places.Bits;
@@ -99,6 +100,31 @@ public partial class Scatter : Node3D
         }
     }
 
+    /// <summary>For tests: keeps plants that are out of view, too.</summary>
+    public bool KeepAll { get; set; }
+
+    /// <summary>For tests: kind and position of everything placed in this frame. Waits for the graphics card.</summary>
+    public List<(int Kind, Vector3 At, float Size)> ReadBack()
+    {
+        var found = new List<(int, Vector3, float)>();
+        RenderingServer.CallOnRenderThread(Callable.From(() =>
+        {
+            var rd = RenderingServer.GetRenderingDevice();
+            foreach (var g in _all.Where(g => g.Shown))
+            {
+                int count = BitConverter.ToInt32(rd.BufferGetData(g.Command, 4, 4));
+                if (count == 0) continue;
+                var f = MemoryMarshal.Cast<byte, float>(rd.BufferGetData(g.Buffer, 0, (uint)count * 64));
+                for (int i = 0; i < count; i++)
+                {
+                    int at = i * 16;
+                    found.Add((g.Index, new Vector3(f[at + 3], f[at + 7], f[at + 11]), new Vector3(f[at], f[at + 4], f[at + 8]).Length()));
+                }
+            }
+        }));
+        return found;
+    }
+
     private const int ParamsSize = (Terrain.Levels * 2 + 6) * 16 + 80;
 
     /// <param name="amount">0 none, 1 all.</param>
@@ -130,6 +156,7 @@ public partial class Scatter : Node3D
             float presence = Mathf.SmoothStep(-1, 0, x) * (1 - Mathf.SmoothStep(0, 1, x)) * amount;
             bool visible = any && presence > 0.01f;
             RenderingServer.InstanceSetVisible(g.Instance, visible);
+            g.Shown = visible;
             if (!visible) continue;
             double u = Lattice.Modulo(view.Point.Re, Bits, level, 1024), w = Lattice.Modulo(view.Point.Im, Bits, level, 1024);
             static float Bits32(int v) => BitConverter.Int32BitsToSingle(v);
@@ -138,7 +165,7 @@ public partial class Scatter : Node3D
                 (float)(u - Math.Floor(u)), (float)(w - Math.Floor(w)), Bits32((int)u), Bits32((int)w),
                 Bits32(count), Terrain.Half, cell, Bits32(g.Kind.Side),
                 (float)(Math.ScaleB(1, level) / view.Unit), Bits32((level & 255) * 8 + g.Index), presence, Bits32(g.Index),
-                g.Kind.Size, g.Kind.Shadow ? g.Kind.Size * shadow : 0, rules.Water, rules.Shape.Ridge ? 1 : 0,
+                g.Kind.Size, KeepAll ? 1e9f : g.Kind.Shadow ? g.Kind.Size * shadow : 0, rules.Water, rules.Shape.Ridge ? 1 : 0,
                 rules.Flatten, rules.Plateau, snow, colorPeriod,
             ];
             var data = MemoryMarshal.AsBytes(new ReadOnlySpan<float>([.. shared, .. own])).ToArray();

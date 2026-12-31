@@ -35,6 +35,7 @@ dotnet build game                          # build the game code
 & $godot --path game -- bench              # GPU speed and accuracy tables
 & $godot --path game -- shot=<folder>      # captures all places and looks (absolute path)
 & $godot --path game -- plants=<folder>    # plants from close by; "bare" leaves them out, to compare GPU times
+& $godot --path game -- stay               # plants must stay in place while flying past; exit code 1 on failure
 & $godot --path game -- dive=<folder>      # automated dive to 10^12x with frame times (absolute path)
 & $godot --path game -- mist=<folder>      # three places at six mist settings
 & $godot --path game -- smooth             # sudden changes of the picture while zooming; exit code 1 on failure

@@ -55,11 +55,14 @@ vec4 random(ivec2 at, int more) {
     return vec4(r & uvec4(0xffffffu)) / 16777216.0;
 }
 
-float patches(vec2 p) { // smooth, over several cells
-    ivec2 i = ivec2(floor(p));
-    vec2 f = fract(p);
+// Smooth noise over patches of 2^bits cells. A power of two, as the pattern has to go on where the cells start again at 0.
+float patches(ivec2 id, int bits) {
+    vec2 p = vec2(id) / float(1 << bits), f = fract(p);
+    ivec2 i = id >> bits;
+    int last = (1024 >> bits) - 1;
     f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(random(i, 50).x, random(i + ivec2(1, 0), 50).x, f.x), mix(random(i + ivec2(0, 1), 50).x, random(i + ivec2(1, 1), 50).x, f.x), f.y);
+    return mix(mix(random(i & last, 50).x, random((i + ivec2(1, 0)) & last, 50).x, f.x),
+        mix(random((i + ivec2(0, 1)) & last, 50).x, random((i + ivec2(1, 1)) & last, 50).x, f.x), f.y);
 }
 
 // Raw height in units, normal x/z, iteration count
@@ -82,6 +85,15 @@ vec4 land(vec2 p) {
     return vec4(0.0);
 }
 
+// Height as in terrain.gdshader
+float shaped(vec4 s) {
+    if (plateau > 0.0) {
+        float f = s.r / (plateau + abs(s.r));
+        return plateau * f * (1.0 + 0.35 * abs(f) * sin(TAU * s.a / 3.0));
+    }
+    return flatten > 0.0 ? sign(s.r) * log(1.0 + abs(s.r) * flatten / 12.0) * 12.0 / flatten : s.r;
+}
+
 void main() {
     ivec2 at = ivec2(gl_GlobalInvocationID.xy) - side / 2;
     ivec2 id = lattice + at;
@@ -91,20 +103,18 @@ void main() {
     grown *= 1.0 - smoothstep(0.7, 1.0, length(p) / (float(side / 2 - 1) * spacing));
     if (grown <= 0.01) return;
     vec4 s = land(p);
+    float height = shaped(s);
 
-    // Height as in terrain.gdshader
-    float height = s.r;
-    if (plateau > 0.0) {
-        float f = s.r / (plateau + abs(s.r));
-        height = plateau * f * (1.0 + 0.35 * abs(f) * sin(TAU * s.a / 3.0));
-    } else if (flatten > 0.0) {
-        height = sign(s.r) * log(1.0 + abs(s.r) * flatten / 12.0) * 12.0 / flatten;
-    }
-    float level = sqrt(max(1.0 - dot(s.gb, s.gb), 0.0)); // upward part of the normal
-    float rise = ridge > 0.5 ? -height : height - water_level;
-    float cold = 0.5 + 0.5 * sin(TAU * s.a / (color_period * 0.7) + 1.0);
+    // Whether something grows is decided by one grid that covers all the lattice. The grids of the land get finer on approach, and
+    // plants would vanish or appear before the eyes of the viewer.
+    int fixed_grid = 0;
+    while (fixed_grid < count - 1 && cell * exp2(float(fixed_grid)) * half_cells * 0.75 < float(side / 2) * spacing) fixed_grid++;
+    vec4 t = grid(fixed_grid, p);
+    float level = sqrt(max(1.0 - dot(t.gb, t.gb), 0.0)); // upward part of the normal
+    float rise = ridge > 0.5 ? -shaped(t) : shaped(t) - water_level;
+    float cold = 0.5 + 0.5 * sin(TAU * t.a / (color_period * 0.7) + 1.0);
     float snowy = plateau > 0.0 ? 0.0 : smoothstep(1.0 - snow, 1.12 - snow, cold) * step(0.001, snow) * smoothstep(1.0, 4.0, rise);
-    float woods = patches(vec2(id) / (kind == 2 ? 24.0 : kind == 5 ? 12.0 : 7.0));
+    float woods = patches(id, kind == 2 ? 5 : kind == 5 ? 4 : 3);
     float north = smoothstep(0.35, 0.6, cold); // where conifers replace broadleaf trees
     float chance;
     if (kind == 0) chance = smoothstep(0.36, 0.56, woods) * smoothstep(0.72, 0.84, level) * smoothstep(1.2, 2.5, rise) * 0.85 * north;
@@ -115,6 +125,9 @@ void main() {
     else chance = (0.35 + 0.65 * smoothstep(0.3, 0.6, woods)) * smoothstep(0.70, 0.82, level) * smoothstep(0.9, 1.6, rise) * (1.0 - snowy);
     if (ridge > 0.5 && kind != 1) chance *= step(0.5, rise);
     if (r.z >= chance) return;
+    // Where the finer land turns out to be under water or a cliff, plants shrink, as gradually as that land is blended in.
+    if (kind != 1) grown *= smoothstep(0.0, 0.5, ridge > 0.5 ? -height : height - water_level) * smoothstep(0.35, 0.6, sqrt(max(1.0 - dot(s.gb, s.gb), 0.0)));
+    if (grown <= 0.01) return;
 
     float big = size * grown * (kind == 1 ? 0.25 + 1.6 * q.y * q.y * q.y : 0.65 + 0.7 * q.y);
     float turn = r.w * TAU;
@@ -128,6 +141,6 @@ void main() {
     Instance o;
     mat3 m = spin * mat3(vec3(stretch.x, 0.0, 0.0), vec3(0.0, stretch.y, 0.0), vec3(0.0, 0.0, stretch.z)) * big;
     for (int i = 0; i < 3; i++) o.rows[i] = vec4(m[0][i], m[1][i], m[2][i], base[i]);
-    o.custom = vec4(fract(s.a / color_period), q.z, kind == 2 ? s.gb : kind == 5 ? vec2(random(id >> 4, 60).x, 0.0) : vec2(snowy, 0.0));
+    o.custom = vec4(fract(s.a / color_period), q.z, kind == 2 ? s.gb : kind == 5 ? vec2(random((id >> 4) & 63, 60).x, 0.0) : vec2(snowy, 0.0));
     instances[atomicAdd(command[1], 1u)] = o;
 }

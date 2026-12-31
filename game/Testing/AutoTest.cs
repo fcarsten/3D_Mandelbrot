@@ -7,7 +7,7 @@ using MandelbrotFlyer.Engine;
 namespace MandelbrotFlyer.Testing;
 
 /// <summary>
-/// Unattended runs: "shot=&lt;folder&gt;" captures every place and look, "plants=&lt;folder&gt;" plants from close by, "dive=&lt;folder&gt;" flies from the full
+/// Unattended runs: "shot=&lt;folder&gt;" captures every place and look, "plants=&lt;folder&gt;" plants from close by, "stay" checks that none vanish while flying, "dive=&lt;folder&gt;" flies from the full
 /// set to 10^12x, "mist=&lt;folder&gt;"
 /// captures mist settings, "smooth" looks for sudden changes of the picture while zooming, "steps=&lt;folder&gt;" captures one place at three zoom steps, "low=&lt;folder&gt;" does a shorter one
 /// from the seahorse valley, "deep=&lt;folder&gt;" one to the zoom limit, "sync=&lt;seed&gt;" compares drawn and collision heights after
@@ -35,6 +35,7 @@ public abstract class AutoTest(Main main)
         foreach (var a in args)
         {
             if (a.StartsWith("shot=")) return new Shots(main, a[5..]);
+            if (a == "stay") return new Stay(main);
             if (a.StartsWith("plants=")) return new Plants(main, a[7..], args.Contains("bare"));
             if (a.StartsWith("dive=")) return new Dive(main, a[5..]);
             if (a.StartsWith("mist=")) return new Mist(main, a[5..]);
@@ -129,6 +130,91 @@ public abstract class AutoTest(Main main)
             Main.Tuning.Ridge = _index == places; // the first look also serves as the ridge check
             Main.ApplyTuning();
             GoTo(_index < places ? _index : 1);
+        }
+    }
+
+    /// <summary>Flies past plants in small steps. Each must stay where it is and keep its size until far away.</summary>
+    private sealed class Stay(Main main) : AutoTest(main)
+    {
+        private const int Moves = 45;
+        private static readonly string[] Names = ["conifers", "stones", "grass", "broadleaf trees", "bushes", "flowers"];
+        private static readonly float[] Full = [4.2f, 1, 0.55f, 4, 0.8f, 0.4f]; // usual sizes
+        // Distances within which nothing may change; further away plants shrink to nothing.
+        private static readonly float[] Reach = [60, 40, 8, 60, 40, 8];
+        // The first crosses zero, where the numbers of the lattice cells start again.
+        private static readonly (int Place, double X, double Y, double StepX, double StepY)[] Flights =
+            [(0, 2, -20, 1, 0), (0, -30, -58, 0, -1), (0, 30, 20, 1, 1), (1, 0, 0, 1, 0.5), (4, 0, 0, -0.5, 1), (8, 0, 0, 1, 1)];
+        private int _flight = -1, _step, _settled;
+        private readonly int[] _seen = new int[6], _gone = new int[6], _new = new int[6], _changed = new int[6];
+        private bool _ok = true;
+        private Dictionary<(int, int, int), float> _last = [];
+        private Viewpoint _start;
+
+        public override void AfterFrame(double delta)
+        {
+            if (_flight >= 0)
+            {
+                if (Main.Terrain.Busy || ++_settled < 3) return;
+                _settled = 0;
+                Compare();
+                if (++_step < Moves)
+                {
+                    var (_, _, _, x, y) = Flights[_flight];
+                    Shift(v => v.Move(x, y));
+                    return;
+                }
+                for (int i = 0; i < 6; i++)
+                {
+                    if (_seen[i] == 0) continue;
+                    bool ok = _gone[i] + _new[i] == 0 && _changed[i] <= 1 + _seen[i] / 5000; // two in the same 5 cm are confused
+                    _ok &= ok;
+                    GD.Print($"{(ok ? "ok  " : "FAIL")} flight {_flight}, {Names[i]}: {_seen[i]} seen, {_gone[i]} vanished, {_new[i]} appeared, {_changed[i]} changed their size suddenly");
+                }
+            }
+            if (++_flight >= Flights.Length)
+            {
+                Quit(_ok);
+                return;
+            }
+            var f = Flights[_flight];
+            var p = Places.All[f.Place];
+            Main.Scatter.KeepAll = true;
+            Main.World.Place(Main.Me, new StartPoint(new Viewpoint(p.Center, p.Width).Move(f.X, f.Y), 10, 0, 0));
+            _start = Main.Me.State.View;
+            _last = [];
+            _step = 0;
+            foreach (var a in (int[][])[_seen, _gone, _new, _changed]) Array.Clear(a);
+        }
+
+        private void Compare()
+        {
+            var o = _start.OffsetTo(View.Point);
+            var now = new Dictionary<(int, int, int), float>();
+            // By place in the plane, in steps of 5 cm; neighbouring steps are looked up, too.
+            foreach (var (kind, at, size) in Main.Scatter.ReadBack())
+                now[(kind, Mathf.RoundToInt((at.X + o.Real) * 20), Mathf.RoundToInt((at.Z + o.Imaginary) * 20))] = size;
+            float Away((int, int Y, int Z) k) => new Vector2((float)(k.Y / 20.0 - o.Real), (float)(k.Z / 20.0 - o.Imaginary)).Length();
+            static float? Find(Dictionary<(int, int, int), float> all, (int K, int X, int Z) k, float size)
+            {
+                float? best = null; // tufts of grass may be this close to each other
+                for (int x = -1; x <= 1; x++)
+                    for (int z = -1; z <= 1; z++)
+                        if (all.TryGetValue((k.K, k.X + x, k.Z + z), out float s) && (best == null || Math.Abs(s - size) < Math.Abs(best.Value - size))) best = s;
+                return best;
+            }
+            if (_last.Count > 0)
+            {
+                foreach (var (k, size) in _last)
+                {
+                    if (Away(k) > Reach[k.Item1] || size < 0.03f) continue;
+                    _seen[k.Item1]++;
+                    if (Find(now, k, size) is not { } s) _gone[k.Item1]++;
+                    else if (Math.Abs(s - size) > 0.2f * Full[k.Item1]) _changed[k.Item1]++;
+                }
+                foreach (var (k, size) in now)
+                    if (Away(k) < Reach[k.Item1] && size >= 0.03f && Find(_last, k, size) == null) _new[k.Item1]++;
+            }
+            _last = now;
         }
     }
 

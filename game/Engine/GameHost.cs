@@ -24,6 +24,7 @@ public abstract partial class GameHost : Node3D
     private TuningPanel _panel = null!;
     private GameView _view = null!;
     private readonly Scatter _scatter = new();
+    public Scatter Scatter => _scatter;
     private readonly CaveLights _caveLights = new() { Visible = false };
     private int _jumps = -1;      // of the local drone, as far as already handled
     private int? _look;           // chosen by the game
