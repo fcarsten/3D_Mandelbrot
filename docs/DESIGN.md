@@ -262,7 +262,7 @@ only the destinations of free flight. Two menu entries, on the ground and flying
 | | |
 |---|---|
 | Reference PC | RTX 4070, i7-13700K, 1440p at 144 Hz |
-| Measured there | Dive from the full set to 10^12× at 1280×720: median 6.9 ms (the limit of the screen), 99% of frames within 7.4 ms, worst 14.4 ms, detail never late. GPU time at rest 3.5 to 5 ms, at 2560×1440 7 to 9 ms |
+| Measured there | Dive from the full set to 10^12× at 1280×720: median 6.9 ms (the limit of the screen), 99% of frames within 7.4 ms, worst 19.7 ms, detail never late. GPU time at rest 4 to 6.5 ms, at 2560×1440 6.5 to 10.5 ms; plants are 0.1 to 1.7 ms of that |
 | Target, minimum | GTX 1660 class, 6 GB: 1080p, 60 fps, reduced detail. Not verified |
 | Target, recommended | RTX 3060 class: 1440p, 60 fps. Not verified |
 
