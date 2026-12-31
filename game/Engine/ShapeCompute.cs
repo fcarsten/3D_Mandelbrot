@@ -19,7 +19,7 @@ public sealed class ShapeCompute
         _pipeline = rd.ComputePipelineCreate(_shader);
     }
 
-    public void Dispatch(Rid field, Rid shape, Rid tint, Vector2I texel, Vector2I count, TerrainShape s, double cell)
+    public void Dispatch(Rid field, Rid shape, Rid tint, Vector2I texel, Vector2I count, TerrainShape s, double cell, Spot first)
     {
         var uniforms = new Godot.Collections.Array<RDUniform>();
         Rid[] images = [field, shape, tint];
@@ -34,7 +34,9 @@ public sealed class ShapeCompute
         [
             (float)(s.Ridge ? -s.Steepness : s.Steepness), (float)s.Terraces, (float)s.Period,
             (float)(TerrainShape.PlaneDistanceLimit / cell),
-            BitConverter.Int32BitsToSingle(texel.X), BitConverter.Int32BitsToSingle(texel.Y), 0, 0,
+            BitConverter.Int32BitsToSingle(texel.X), BitConverter.Int32BitsToSingle(texel.Y),
+            BitConverter.Int32BitsToSingle((int)first.X), BitConverter.Int32BitsToSingle((int)first.Y),
+            BitConverter.Int32BitsToSingle(first.Level), (float)s.Crags, 0, 0,
         ];
         var push = MemoryMarshal.AsBytes(values.AsSpan()).ToArray();
         long list = _rd.ComputeListBegin();

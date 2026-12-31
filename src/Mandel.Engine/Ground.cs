@@ -112,6 +112,16 @@ public sealed class ComputedGround(Viewpoint start, Func<Rules> rules) : IGround
         double rock = Rules.RockCell * view.Unit;
         double inside = !r.Solid ? 0 : TerrainShape.Inside((i, j) =>
             _tracker.Reference.Sample(offset + new Complex(i, j) * rock, rock, Reference.IterationsFor(view.Width)));
-        return r.Flattened((float)(r.Shape.Height(s, cell) * cellUnits), (float)s.Nu, (float)inside);
+        // Crags are tied to a lattice whose cells are a power of two in size.
+        int level = (int)Math.Floor(Math.Log2(cell));
+        double grid = Math.ScaleB(1, level), height;
+        if (r.Shape.Crags > 0)
+        {
+            var point = view.Point.Offset(x * view.Unit, z * view.Unit);
+            var at = new Spot(Lattice.Modulo(point.Re, point.Bits, level, Spot.Wrap), Lattice.Modulo(point.Im, point.Bits, level, Spot.Wrap), level);
+            height = r.Shape.Height(s with { D = s.D * cell / grid }, grid, at) * grid / view.Unit;
+        }
+        else height = r.Shape.Height(s, cell) * cellUnits;
+        return r.Flattened((float)height, (float)s.Nu, (float)inside);
     }
 }

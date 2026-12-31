@@ -15,17 +15,21 @@ Open work and parked ideas. Finished and rejected items are removed; git keeps t
 
 ## Graphics (`feature/graphics`)
 
-Goal: free flight as good-looking as Godot allows. First step built: surface relief, rock layers, clouds, reflections, indirect light.
+Goal: free flight as good-looking as Godot allows. Built: surface relief, rock layers and ledges,
+trees, stones and grass, clouds and their shadows, waves, reflections, indirect light.
 
 - [ ] Judge it by playing. The default mist went from 0.4 to 0.2, as it hid the water
-- [ ] Hills are still smooth, rounded shapes. Add real rock geometry, in the collision heights, too
-- [ ] Plants, stones and crystals placed by the fractal
-- [ ] Water: larger waves, transparency at the shore, surf
+- [ ] Speed: plants cost about 2 ms of GPU time, as every corner repeats the placement. Do it once for each plant in a compute
+      shader and leave out those not in view
+- [ ] Plants are simple: more kinds, better trees, crystals, flowers. Trees at full snow look like plaster
+- [ ] The drone flies through trees and stones. Let it collide, or keep plants out of its way?
+- [ ] Roam and Descent have the same plants and rocks now. Do they suit those games?
+- [ ] Water: transparency at the shore, surf
 - [ ] Far shadows and shading from the height grids, beyond the 350 m of the shadow maps
-- [ ] Clouds with volume, their shadows on the land, light shafts, times of day
+- [ ] Clouds with volume, light shafts, times of day
 - [ ] A better drone model; motion blur; sharper anti-aliasing
-- [ ] Measure at 1440p and 4K; all numbers so far are for 1280×720
-- [ ] The looks besides Natural were not tuned for the new light
+- [ ] Measure at 4K
+- [ ] Tune the looks besides Natural; Neon night is still dark over water
 
 ## Descent (parked)
 

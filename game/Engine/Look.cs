@@ -35,7 +35,7 @@ public sealed record Look(string Name)
             Low = new("1c2445"), High = new("2b2456"), Rock = new("1a1f3c"), Shore = new("1fb6ff"),
             Shallow = new("06283a"), Deep = new("02060d"), Peak = new("141b33"),
             SkyTop = new("02030a"), Horizon = new("141a3a"), Sun = new("8090ff"),
-            Mist = new("0e1534"), SunEnergy = 0.6f, Ambient = 0.6f, Glow = 1, Texture = 0.3f, Clouds = 0,
+            Mist = new("1a2350"), SunEnergy = 1.3f, Ambient = 1.8f, Glow = 1, Texture = 0.3f, Clouds = 0,
         },
         new("Relief model")
         {

@@ -38,6 +38,7 @@ public partial class Main : GameHost
     {
         t.Profile = "tunnels";
         t.Cave.SetDefault(9);
+        t.Crags.SetDefault(0); // the walls are meant to be even
         t.Solid.SetDefault(1);
         t.Map.SetDefault(MapView.Small);
         t.Steepness.SetDefault(1);

@@ -15,6 +15,7 @@ uniform float fade = 1.0;      // 0 looks like the coarser grid
 uniform vec4 hole;             // area drawn by the next finer grid: min x, min z, max x, max z
 
 #include "res://shaders/noise.gdshaderinc"
+#include "res://shaders/clouds.gdshaderinc"
 
 uniform float water_level = 0.4;   // render units
 uniform bool ridge = false;
@@ -190,6 +191,22 @@ void vertex() {
     world.y = height;
 #else
     world.y = ridge ? height : max(height, water_level);
+    // Waves, calm at the shore. They are lower than the least height of a drone, which does not notice them.
+    float deep = ridge ? 0.0 : smoothstep(0.02, 0.35, water_level - height + inside);
+    if (deep > 0.0) {
+        vec3 wave = vec3(0.0);
+        for (int i = 4; i < OCTAVES; i++) {
+            float w = noise_weight[i] * smoothstep(3.0, 4.0, octave_level(i)) * (1.0 - smoothstep(0.15, 0.35, cell_size / noise_size[i]));
+            if (w < 0.001) continue;
+            vec2 q = world.xz / noise_size[i] + noise_base[i];
+            float t = TIME * 0.45; // the same for all octaves, see octave_level
+            vec3 a = noise_slope(q + vec2(t, 0.4 * t)), b = noise_slope(q * 1.0 + vec2(-0.6 * t, 0.7 * t) + 40.0);
+            wave += w * vec3((a.x + b.x - 1.0) * noise_size[i], a.yz + b.yz);
+        }
+        const float tall = 0.16;
+        world.y += deep * clamp(tall * wave.x, -0.3, 0.3);
+        slope = -deep * tall * wave.yz;
+    } else if (!ridge && height < water_level) slope = vec2(0.0);
 #endif
     VERTEX.y = world.y;
 }
@@ -319,7 +336,7 @@ void fragment() {
             float t = TIME * 0.7; // the same for all octaves, see octave_level
             wave += w * 5.0 * (vec2(noise(q + vec2(t, 0.4 * t)), noise(q + vec2(-0.5 * t, t) + 40.0)) * 2.0 - 1.0);
         }
-        n = normalize(vec3(wave.x * 0.06, 1.0, wave.y * 0.06));
+        n = normalize(vec3(slope.x + wave.x * 0.05, 1.0, slope.y + wave.y * 0.05));
         ROUGHNESS = mix(mix(0.05, 0.2, smoothstep(0.02, 1.0, px)), 0.8, foam);
         SPECULAR = 0.5;
         METALLIC = 0.0;
@@ -383,6 +400,7 @@ void fragment() {
             EMISSION = vec3(rocky, (1.0 - snowy) * (1.0 - rocky), snowy * (1.0 - rocky)) * (1.0 - near_set);
         }
     }
+    ALBEDO *= sunlit(world.xz);
     if (show_materials) {
         if (water) EMISSION = vec3(1.0, 0.0, 1.0);
         ALBEDO = vec3(0.0);

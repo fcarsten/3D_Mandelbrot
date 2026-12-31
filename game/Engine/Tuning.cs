@@ -25,6 +25,7 @@ public sealed class Tuning
     private string File => Profile == null ? "user://tuning.cfg" : $"user://tuning-{Profile}.cfg";
 
     public readonly Slider Steepness = new("Steepness", 0.1, 1.5, 0.05, 0.6);
+    public readonly Slider Crags = new("Rocks and ledges", 0, 2, 0.1, 1);
     public readonly Slider Terraces = new("Terraces", 0, 0.8, 0.05, 0.35);
     public readonly Slider Period = new("Terrace spacing", 1, 16, 0.5, 4);
     public readonly Slider Water = new("Water level", 0, 4, 0.05, 0.4);
@@ -36,6 +37,7 @@ public sealed class Tuning
     public readonly Slider Cave = new("Tunnel height", 0, 30, 0.5, 0);
     public readonly Slider TunnelWidth = new("Tunnel width", 3, 40, 0.5, 10);
     public readonly Slider Solid = new("Rock inside the set", 0, 1, 1, 0);
+    public readonly Slider Plants = new("Plants and stones", 0, 1, 0.1, 1);
     public readonly Slider Colors = new("Colour spacing", 2, 100, 1, 24);
     public readonly Slider Haze = new("Haze", 0, 3, 0.05, 1);
     public readonly Slider SunHeight = new("Sun height", 3, 85, 1, 32);
@@ -48,10 +50,10 @@ public sealed class Tuning
     public bool Ridge { get; set; }
     public int Look { get; set; }
 
-    public Slider[] Sliders => [Steepness, Flatten, Plateau, Cave, TunnelWidth, Solid, Terraces, Period, Water, Mist, MistHeight, Snow, Colors, Haze, SunHeight, SunDirection, Map, MapLens, MapReach];
+    public Slider[] Sliders => [Steepness, Flatten, Plateau, Cave, TunnelWidth, Solid, Crags, Terraces, Period, Water, Mist, MistHeight, Snow, Plants, Colors, Haze, SunHeight, SunDirection, Map, MapLens, MapReach];
 
     /// <summary>The part that affects where things can fly.</summary>
-    public Rules Rules => new(new TerrainShape(Steepness.Value, Terraces.Value, Period.Value, Ridge), (float)Water.Value, (float)Flatten.Value,
+    public Rules Rules => new(new TerrainShape(Steepness.Value, Terraces.Value, Period.Value, Ridge, Crags.Value), (float)Water.Value, (float)Flatten.Value,
         SafeHeight: Mist.Value > 0 ? Math.Max(10, 2 * (float)MistHeight.Value) : 10, Plateau: (float)Plateau.Value,
         Cave: (float)Cave.Value, TunnelWidth: (float)TunnelWidth.Value, Solid: Solid.Value > 0.5);
 

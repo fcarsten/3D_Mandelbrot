@@ -49,9 +49,19 @@ terrain, not the height in the view, and therefore stay in place on a hill while
 and mist follow the view. A look (`Look.cs`) is a set of colours, sky and light.
 
 **Surface** (`terrain.gdshader`). `bumps` returns the height and slope of a relief made of the noise octaves below. Every octave is
-equally steep, so the surface looks alike at every scale. It tilts the normals only; the shape of the land and collisions
-are unchanged. Layers in the rock follow the iteration count, with finer ones towards the shore, so they stay in
+equally steep, so the surface looks alike at every scale. It tilts the normals only. Layers in the rock follow the iteration count, with finer ones towards the shore, so they stay in
 place while zooming. The sky is a shader with drifting clouds (`sky.gdshader`), which also lights the land and is mirrored in the water.
+
+**Rocks and ledges** (`Crags.cs`, `shape.glsl`) are part of the height, so collisions match. They are noise on the lattice of
+the plane, in sizes from about 1/2 to 1/60 of the distance to the shore. So they belong to a place, not to a scale, and finer ones
+appear towards the shore without end. Whole-number arithmetic makes both versions agree. Tunnels do without them.
+
+**Plants and stones** (`Scatter.cs`, `scatter.gdshader`) stand on lattices of the plane, too. While zooming, a lattice grows out of the
+ground as the previous one shrinks. The vertex shader finds place, height and chance of growth, so they cost no CPU time. They
+are decoration: nothing collides with them.
+
+**Waves and cloud shadows** are noise octaves tied to the plane, like those below. Waves are at most 0.3 m high, less than the
+least height of a drone, and calm at the shore. The shadows do not belong to the clouds seen in the sky.
 
 **Noise octaves** give the ground, the waves and the mist their texture. They are tied to the plane. An
 octave changes its index each time the scale doubles, so nothing may depend on the index, only on the
@@ -249,7 +259,7 @@ only the destinations of free flight. Two menu entries, on the ground and flying
 | | |
 |---|---|
 | Reference PC | RTX 4070, i7-13700K, 1440p at 144 Hz |
-| Measured there | Dive from the full set to 10^12× at 1280×720: 99% of frames within 7.1 ms, worst 13.5 ms, detail never late |
+| Measured there | Dive from the full set to 10^12× at 1280×720: median 8.1 ms, 99% of frames within 9.1 ms, worst 18.7 ms, detail never late. GPU time at rest 6 to 7 ms, at 2560×1440 10 to 12 ms |
 | Target, minimum | GTX 1660 class, 6 GB: 1080p, 60 fps, reduced detail. Not verified |
 | Target, recommended | RTX 3060 class: 1440p, 60 fps. Not verified |
 

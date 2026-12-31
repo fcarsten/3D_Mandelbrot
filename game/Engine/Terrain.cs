@@ -92,33 +92,54 @@ public partial class Terrain : Node3D, IGround
     {
         foreach (var s in _slots) s.Material.SetShaderParameter(name, value);
         _floorMaterial.SetShaderParameter(name, value);
+        foreach (var m in Guests) m.SetShaderParameter(name, value);
     }
+
+    /// <summary>Materials of things on the land, which get the same parameters. Add them before the first parameter is set.</summary>
+    public List<ShaderMaterial> Guests { get; } = [];
 
     /// <summary>Gives a map the grids of all levels and the rules of the heights.</summary>
     /// <returns>Distance up to which there is data.</returns>
     public float FillMap(ShaderMaterial m)
     {
-        int first = _finest;
-        while (!Slot(first).Shown || Slot(first).K != first) first++; // the last one is there, see HasGround
-        var levels = Enumerable.Range(first, _top + 1 - first).Select(Slot).ToArray();
-        var grids = new Godot.Collections.Array();
-        var places = new Godot.Vector4[Levels];
-        for (int i = 0; i < Levels; i++)
-        {
-            var s = levels[Math.Min(i, levels.Length - 1)];
-            grids.Add(s.ShapeTexture);
-            places[i] = Place(s);
-        }
-        m.SetShaderParameter("grids", grids);
-        m.SetShaderParameter("places", places);
-        m.SetShaderParameter("count", levels.Length);
-        m.SetShaderParameter("half_cells", (float)Half);
-        m.SetShaderParameter("cell", levels[0].Cell);
+        float reach = FillGrids([m]);
         m.SetShaderParameter("cave", _rules.Cave);
         m.SetShaderParameter("tunnel", _rules.TunnelWidth * (float)_rules.Shape.Steepness);
         m.SetShaderParameter("solid", _rules.Solid);
         m.SetShaderParameter("ridge", _rules.Shape.Ridge);
         m.SetShaderParameter("water_level", _rules.Water);
+        return reach;
+    }
+
+    /// <summary>Gives other shaders the grids of all levels.</summary>
+    /// <returns>Distance up to which there is data.</returns>
+    public float FillGrids(IEnumerable<ShaderMaterial> materials)
+    {
+        int first = _finest;
+        while (!Slot(first).Shown || Slot(first).K != first) first++; // the last one is there, see HasGround
+        var levels = Enumerable.Range(first, _top + 1 - first).Select(Slot).ToArray();
+        var grids = new Godot.Collections.Array();
+        var tints = new Godot.Collections.Array();
+        var places = new Godot.Vector4[Levels];
+        var blends = new float[Levels];
+        for (int i = 0; i < Levels; i++)
+        {
+            var s = levels[Math.Min(i, levels.Length - 1)];
+            grids.Add(s.ShapeTexture);
+            tints.Add(s.TintTexture);
+            places[i] = Place(s);
+            blends[i] = s.Blend;
+        }
+        foreach (var m in materials)
+        {
+            m.SetShaderParameter("grids", grids);
+            m.SetShaderParameter("tints", tints);
+            m.SetShaderParameter("places", places);
+            m.SetShaderParameter("blends", blends);
+            m.SetShaderParameter("count", levels.Length);
+            m.SetShaderParameter("half_cells", (float)Half);
+            m.SetShaderParameter("cell", levels[0].Cell);
+        }
         return 0.9f * Half * levels[^1].Cell;
     }
 
@@ -331,8 +352,11 @@ public partial class Terrain : Node3D, IGround
     {
         var (field, shape, tint, settings, cell) = (s.Field, s.Shape, s.Tint, _rules.Shape, s.PlaneCell);
         foreach (var p in Pieces(s, x, y, w, h))
+        {
+            var spot = Spot.Of(s.X + p.X, s.Y + p.Y, s.K);
             RenderingServer.CallOnRenderThread(Callable.From(() =>
-                _shaper!.Dispatch(field, shape, tint, p.Texel, p.Count, settings, cell)));
+                _shaper!.Dispatch(field, shape, tint, p.Texel, p.Count, settings, cell, spot)));
+        }
     }
 
     private static void Hide(Level s) => s.Shown = s.Root.Visible = false;
@@ -413,7 +437,7 @@ public partial class Terrain : Node3D, IGround
     private void UpdateBounds(Level s)
     {
         (s.BoundsDue, s.BoundsCell) = (false, s.Cell);
-        float reach = Math.Abs(GridHeight(s, 0, 0).X) + 6 * (float)_rules.Shape.Steepness * Cells * s.Cell;
+        float reach = Math.Abs(GridHeight(s, 0, 0).X) + 8 * (float)_rules.Shape.Steepness * Cells * s.Cell;
         if (reach < s.Reach && reach > s.Reach / 2) return; // avoid needless updates
         s.Reach = reach * 1.2f;
         var bounds = new Aabb(-Chunk / 2f, -s.Reach, -Chunk / 2f, Chunk, 2 * s.Reach, Chunk);
@@ -442,6 +466,24 @@ public partial class Terrain : Node3D, IGround
         SetParameter("noise_size", sizes);
         SetParameter("noise_weight", weights);
         SetParameter("octave_shift", (float)(first - exact));
+
+        const int clouds = 5;
+        const float least = 25;
+        exact = Math.Log2(least * Unit);
+        first = (int)Math.Floor(exact);
+        (bases, sizes, weights) = (new Godot.Vector2[clouds], new float[clouds], new float[clouds]);
+        for (int i = 0; i < clouds; i++)
+        {
+            double x = first + i - exact;
+            sizes[i] = least * MathF.Pow(2, (float)x);
+            // The largest count most, so that shadows are as wide as clouds.
+            weights[i] = Mathf.SmoothStep(-1, 0.5f, (float)x) * (1 - Mathf.SmoothStep(clouds - 2.5f, clouds - 1, (float)x)) * 0.3f;
+            bases[i] = new Godot.Vector2((float)Lattice.Modulo(_view.Point.Re, Bits, first + i, wrap),
+                (float)Lattice.Modulo(_view.Point.Im, Bits, first + i, wrap));
+        }
+        SetParameter("cloud_base", bases);
+        SetParameter("cloud_size", sizes);
+        SetParameter("cloud_weight", weights);
     }
 
     /// <summary>
@@ -508,9 +550,10 @@ public partial class Terrain : Node3D, IGround
     {
         double cell = s.PlaneCell;
         var fetch = Samples(s);
+        var spot = Spot.Of(s.X, s.Y, s.K);
         int iu = (int)MathF.Floor(u), iw = (int)MathF.Floor(w);
         Godot.Vector2 At(int a, int b) =>
-            new((float)_rules.Shape.SmoothedHeight((i, j) => fetch(a + i, b + j), cell) * s.Cell, (float)fetch(a, b).Nu);
+            new((float)_rules.Shape.SmoothedHeight((i, j) => fetch(a + i, b + j), cell, spot.Move(a, b)) * s.Cell, (float)fetch(a, b).Nu);
         return At(iu, iw).Lerp(At(iu + 1, iw), u - iu).Lerp(At(iu, iw + 1).Lerp(At(iu + 1, iw + 1), u - iu), w - iw);
     }
 
