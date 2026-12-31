@@ -729,7 +729,7 @@ public abstract class AutoTest(Main main)
     {
         private readonly List<double> _times = [];
         private double _time, _nextPhoto = 1;
-        private int _wait = 60, _photos, _skip, _late, _hidden;
+        private int _wait = 60, _photos, _skip, _late, _hidden, _bare;
         private float _tightest = float.MaxValue, _camera = float.MaxValue, _turn;
         private double _narrowest = 1, _widest;
 
@@ -759,6 +759,9 @@ public abstract class AutoTest(Main main)
             return new PilotInput(1, 0, climb, zoom, heading, -0.15f, (byte)(_time % 24 < 12 ? 0 : 1));
         }
 
+        /// <summary>Room above and below a point; negative in rock.</summary>
+        private float Free(Vector3 at) => Math.Min(Main.Top(at.X, at.Z) - at.Y, at.Y - Main.Surface(at.X, at.Z));
+
         public override void AfterFrame(double delta)
         {
             if (_wait > 0)
@@ -770,10 +773,11 @@ public abstract class AutoTest(Main main)
             if (_skip > 0) _skip--;
             else _times.Add(delta * 1000);
             if (Main.Terrain.Missing > 0) _late++;
-            _tightest = Math.Min(_tightest, Main.Top(0, 0) - Main.Shown.Y);
+            if (!Main.Terrain.HasGround) _bare++;
+            _tightest = Math.Min(_tightest, Free(new Vector3(0, Main.Shown.Y, 0)));
             var c = Main.Camera.Position;
-            _camera = Math.Min(_camera, Main.Top(c.X, c.Z) - c.Y);
-            if (Enumerable.Range(1, 19).Any(i => Main.Top(c.X * i / 20, c.Z * i / 20) < Mathf.Lerp(Main.Shown.Y, c.Y, i / 20f))) _hidden++;
+            _camera = Math.Min(_camera, Free(c));
+            if (Enumerable.Range(1, 19).Any(i => Free(new Vector3(0, Main.Shown.Y, 0).Lerp(c, i / 20f)) < 0)) _hidden++;
             (_narrowest, _widest) = (Math.Min(_narrowest, View.Width), Math.Max(_widest, View.Width));
             if (_time > _nextPhoto)
             {
@@ -783,8 +787,8 @@ public abstract class AutoTest(Main main)
                 Save($"{folder}/tunnel{_photos++:00}.png");
             }
             if (_time < 48) return;
-            bool ok = _tightest > 0.2f && _camera > 0 && _hidden < _times.Count / 50;
-            GD.Print($"{(ok ? "ok  " : "FAIL")} {Main.World.Game.Id}: least room above the drone {_tightest:0.0}, above the camera {_camera:0.0}, drone hidden in {100.0 * _hidden / _times.Count:0.0}% of frames, widths {_narrowest:0.0e+0} to {_widest:0.0e+0}");
+            bool ok = _tightest > 0.2f && _camera > 0 && _bare == 0 && _hidden < _times.Count / 50;
+            GD.Print($"{(ok ? "ok  " : "FAIL")} {Main.World.Game.Id}: least room above and below the drone {_tightest:0.0}, the camera {_camera:0.0}, drone hidden in {100.0 * _hidden / _times.Count:0.0}% of frames, no land at all in {_bare} frames, widths {_narrowest:0.0e+0} to {_widest:0.0e+0}");
             GD.Print($"{Summary(_times)}, detail late in {100.0 * _late / _times.Count:0.0}% of frames");
             Quit(ok);
         }
@@ -824,25 +828,27 @@ public abstract class AutoTest(Main main)
             }
             _frames++;
             _time += delta;
-            float top = Main.Top(0, 0);
+            float room = Main.Top(0, 0), top = Main.Top(0, 0) - Main.Shown.Y;
             if (Main.Pilot.Ghost)
             {
-                if (_time < 3 || top > -1 && _time < 12) return;
+                if (_time < 2.4f || room > -1 && _time < 12) return;
                 double way = _start.OffsetTo(View.Point).Magnitude;
                 Save($"{folder}/walls{_place - 1:00}a.png");
-                bool rock = top <= -1;
+                bool rock = room <= -1;
                 _passed = true;
                 _failed |= !rock || way < 15;
-                GD.Print($"{(rock && way >= 15 ? "ok  " : "FAIL")} place {_place - 1}: {way:0} m straight on, ceiling there {top:0.0}");
+                GD.Print($"{(rock && way >= 15 ? "ok  " : "FAIL")} place {_place - 1}: {way:0} m straight on, room there {room:0.0}");
                 (_time, _frames) = (0, 0);
                 Press();
                 return;
             }
             if (_time < 1) return;
-            bool ok = top - Main.Shown.Y > 0.3f && _passed; // the key must have worked
+            var c = Main.Camera.Position;
+            float free = Math.Min(Main.Top(c.X, c.Z) - c.Y, c.Y - Main.Surface(c.X, c.Z));
+            bool ok = top > 0.3f && room > 1.5f && free > 0 && _passed; // the key must have worked
             _passed = false;
             _failed |= !ok;
-            GD.Print($"{(ok ? "ok  " : "FAIL")} place {_place - 1}: walls on, room above the drone {top - Main.Shown.Y:0.0}");
+            GD.Print($"{(ok ? "ok  " : "FAIL")} place {_place - 1}: walls on, room above the drone {top:0.0}, around the camera {free:0.0}");
             Save($"{folder}/walls{_place - 1:00}b.png");
             if (_place > 5)
             {

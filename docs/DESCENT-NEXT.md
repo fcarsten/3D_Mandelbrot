@@ -1,6 +1,6 @@
 # Descent: what comes next
 
-**Status: parked proposal, nothing decided or built.** The current game is on the branch `feature/descent`; its rules
+**Status: parked proposal, nothing decided or built.** The current game is in `main`; its rules
 are in section 7 of [DESIGN.md](DESIGN.md) there. The owner's verdict after playing: the core is good, but it lacks a
 reason to care, meaningful decisions with risk and reward, and a tie between the world and the rules.
 

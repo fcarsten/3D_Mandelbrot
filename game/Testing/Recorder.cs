@@ -6,7 +6,8 @@ namespace MandelbrotFlyer.Testing;
 /// <summary>
 /// "debug=&lt;folder&gt;": for finding a problem together while someone plays. Writes a log with the exact state twice a
 /// second and a picture every two seconds. F9 or pressing the right stick marks a moment. Lines in command.txt in the same
-/// folder are carried out: "say &lt;text&gt;", "set &lt;slider&gt;=&lt;value&gt;", "look &lt;number&gt;", "materials on|off", "mark".
+/// folder are carried out: "say &lt;text&gt;", "set &lt;slider&gt;=&lt;value&gt;", "look &lt;number&gt;", "materials on|off", "mark",
+/// "go &lt;x&gt; &lt;z&gt; &lt;zoom factor&gt; &lt;heading in degrees&gt;" (all relative to now).
 /// "replay=&lt;folder&gt;" shows a recording again, see <see cref="Replay"/>.
 /// </summary>
 public partial class Recorder(Main main, string folder) : Node
@@ -109,10 +110,23 @@ public partial class Recorder(Main main, string folder) : Node
                 case "look": known = Set(main, $"Look={value}"); break;
                 case "materials": main.Terrain.SetParameter("show_materials", value == "on"); break;
                 case "mark": Mark(); break;
+                case "go": known = Go(value); break;
                 default: known = false; break;
             }
             Write($"command\t{(known ? "done" : "NOT UNDERSTOOD")}\t{line}");
         }
+    }
+
+    private bool Go(string value)
+    {
+        var parts = value.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var v = new float[4];
+        if (parts.Length != 4) return false;
+        for (int i = 0; i < 4; i++)
+            if (!float.TryParse(parts[i], System.Globalization.CultureInfo.InvariantCulture, out v[i])) return false;
+        var p = main.Me;
+        main.World.Place(p, new StartPoint(p.State.View.Move(v[0], v[1]).Zoom(1 / v[2]), p.State.Chosen, p.State.Heading + Mathf.DegToRad(v[3]), p.State.Pitch));
+        return true;
     }
 
     /// <summary>Applies "name=value;name=value".</summary>

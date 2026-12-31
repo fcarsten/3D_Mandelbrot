@@ -4,11 +4,10 @@ Open work and parked ideas. Finished and rejected items are removed; git keeps t
 
 ## Waiting for the owner
 
-- [ ] Tunnels (`feature/tunnels`, branched off `feature/ground-zoom`): does flying through tunnels have promise?
-- [ ] Roam (`feature/ground-zoom`, branched off `feature/descent`): first impression "quite nice". Develop it further?
+- [ ] Tunnels: does flying through tunnels have promise?
+- [ ] Roam: first impression "quite nice". Develop it further?
 - [ ] Free flight and Descent still colour the land by iteration count, so snow and grass around the player change with
       depth. Change it there too? Hills grow in those games, so it needs another solution than in Roam
-- [ ] Merge `feature/descent` into `main`?
 - [ ] Descent: the four questions in [DESCENT-NEXT.md](DESCENT-NEXT.md)
 - [ ] Descent: drone only, with no character on the ground to begin with? (Suggested: yes)
 - [ ] Descent: are the sounds good? They have only been generated, never judged
@@ -28,7 +27,7 @@ Open work and parked ideas. Finished and rejected items are removed; git keeps t
 - [ ] Something to find or do when zoomed in, so that there is a reason to stop and explore
 - [ ] Crossing open water is dull and takes most of a trip. Ideas: higher camera when zoomed out, faster at large scale
 - [ ] Zooming in inland ends after a while, as nothing finer is there. Idea: point to the nearest shore
-
+- [ ] `game=roam smooth` sometimes finds a jump of 2.5 times the usual in its first pass, near width 6e-3 (1 of 4 runs)
 - [ ] Ridge mode and snow above 0 were not looked at since the last change of materials
 
 ## Tunnels (experiment)
@@ -63,6 +62,8 @@ Open work and parked ideas. Finished and rejected items are removed; git keeps t
 
 ## Parked
 
+- [ ] Canyons, the other side of the tunnels' rock below a flat ceiling: judged by the owner to have little promise. Kept on
+      `feature/canyons`, with its own notes in the documents there; its general fixes are in `main`
 - [ ] Multiplayer: network connection and joining a game. The engine is prepared for it
 - [ ] VR with Quest 3 through the PC
 - [ ] Zoom beyond 3·10^29. Limited by 32-bit numbers on the graphics card; probably no game needs it

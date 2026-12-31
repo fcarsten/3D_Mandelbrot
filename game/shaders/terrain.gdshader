@@ -22,7 +22,7 @@ uniform float flatten = 0.0;       // see Terrain.Flatten
 uniform float plateau = 0.0;       // above 0: replaces flatten, see Rules.Flattened
 uniform float cave = 0.0;          // with CAVE: height of the tunnels, see Rules.Cave
 uniform float tunnel = 10.0;       // raw height at which the ceiling reaches the floor
-uniform bool solid = false;        // rock inside the set, see Rules.Solid
+uniform bool solid = false;  // rock inside the set, see Rules.Solid
 uniform float color_period = 24.0;
 
 // Look
@@ -59,16 +59,64 @@ uniform sampler2D rock_b : filter_linear, repeat_enable; // the coarser one
 uniform vec4 rock_place_a;  // position of the grid, texture coordinates there
 uniform vec4 rock_place_b;
 uniform float rock_cell = 1.0; // of the finer one
+uniform float rock_cell_b = 2.0;
 uniform float rock_mix = 0.0;
 
+
 float rock(vec2 p) {
-    vec2 a = (p - rock_place_a.xy) / rock_cell, b = (p - rock_place_b.xy) / (rock_cell * 2.0);
+    vec2 a = (p - rock_place_a.xy) / rock_cell, b = (p - rock_place_b.xy) / rock_cell_b;
     vec2 e = abs(b) / float(half_cells);
     if (max(e.x, e.y) > 0.95) return 0.0; // far beyond the view
     e = abs(a) / float(half_cells);
     float share = mix(at(rock_a, a + rock_place_a.zw).a, at(rock_b, b + rock_place_b.zw).a,
         max(rock_mix, smoothstep(0.75, 0.95, max(e.x, e.y))));
     return 1.5 * smoothstep(0.25, 0.65, share); // as in Rules.Flattened
+}
+#endif
+
+#ifdef CAVE
+// Raw height in cells, normal x/z, iteration count, with a cubic curve between the grid points, as straight
+// interpolation has kinks at each of them. Four samples between the points give the same as sixteen at the points.
+vec4 smooth_at(sampler2D shape, sampler2D tint, vec2 texel) {
+    vec2 i = floor(texel), f = texel - i, e = 1.0 - f;
+    vec2 w0 = e * e * e / 6.0, w1 = (4.0 - 6.0 * f * f + 3.0 * f * f * f) / 6.0, w3 = f * f * f / 6.0;
+    vec2 low = w0 + w1, high = 1.0 - low;
+    vec2 a = i - 1.0 + w1 / low, b = i + 1.0 + w3 / high;
+    vec4 sum = vec4(0.0);
+    for (int k = 0; k < 4; k++) {
+        bool right = (k & 1) == 1, down = (k & 2) == 2;
+        vec2 t = vec2(right ? b.x : a.x, down ? b.y : a.y);
+        sum += (right ? high.x : low.x) * (down ? high.y : low.y) * vec4(at(shape, t).rgb, at(tint, t).r);
+    }
+    return sum;
+}
+
+// Raw height in units, slope of it, iteration count, blended between the grids like the vertices.
+vec4 raw(vec2 p) {
+    vec2 g = (p - level_position) / cell_size, a = abs(g) / float(half_cells);
+    vec4 s = smooth_at(shape_fine, tint_fine, g + base_fine);
+    vec4 r = vec4(s.r * cell_size, -s.gb / sqrt(max(1.0 - dot(s.gb, s.gb), 0.02)), s.a);
+    float k = outermost ? 0.0 : max(smoothstep(0.75, 0.98, max(a.x, a.y)), 1.0 - fade);
+    if (k > 0.0) {
+        s = smooth_at(shape_coarse, tint_coarse, g * 0.5 + base_coarse);
+        r = mix(r, vec4(s.r * cell_size * 2.0, -s.gb / sqrt(max(1.0 - dot(s.gb, s.gb), 0.02)), s.a), k);
+    }
+    return r;
+}
+
+// On steep walls, a grid cell spans several metres of height, and straight triangles are too coarse for the lines
+// there. But the height of a point tells how far it is from the middle of the wall, so its exact place can be found.
+// Returns the raw values there.
+vec4 on_wall(vec3 point, vec4 r) {
+    vec2 p = point.xz;
+    for (int i = 0; i < 3; i++) {
+        float u = sqrt(max(1.0 - point.y / cave, 0.0));
+        float missing = u * tunnel * (r.x < 0.0 ? -1.0 : 1.0) - r.x;
+        vec2 step = r.yz * missing / max(dot(r.yz, r.yz), 0.05);
+        p += step * min(1.0, cell_size / max(length(step), 1e-6));
+        r = raw(p);
+    }
+    return r;
 }
 #endif
 
@@ -96,12 +144,13 @@ void vertex() {
     vec2 relief = vec2(0.0); // slope from the iteration count
 #ifdef CAVE
     float u = abs(s.r) / tunnel;
+    vec2 widen = vec2(0.0); // slope of u from the share of the inside
     if (solid) {
         const float e = 0.3;
         u += rock(world.xz);
-        vec2 rise = vec2(rock(world.xz + vec2(e, 0)) - rock(world.xz - vec2(e, 0)), rock(world.xz + vec2(0, e)) - rock(world.xz - vec2(0, e))) / (2.0 * e);
-        relief = -2.0 * cave * u * rise;
+        widen = vec2(rock(world.xz + vec2(e, 0)) - rock(world.xz - vec2(e, 0)), rock(world.xz + vec2(0, e)) - rock(world.xz - vec2(0, e))) / (2.0 * e);
     }
+    relief = -2.0 * cave * u * widen;
     height = max(cave * (1.0 - u * u), -3.0); // deeper inside the rock nothing is visible
     steep = -2.0 * cave * u / tunnel * (s.r < 0.0 ? -1.0 : 1.0);
 #else
@@ -192,23 +241,35 @@ void fragment() {
     float px = max(length(dFdx(world.xz)), length(dFdy(world.xz)));
     vec3 n = vec3(slope.x, sqrt(max(1.0 - dot(slope, slope), 0.02)), slope.y);
 #ifdef CAVE
+    float count = nu;
+    vec3 flank = cross(dFdx(world), dFdy(world)); // of the triangle, which may be steep between two level corners
+    float wall = smoothstep(0.6, 1.2, length(flank.xz) / max(abs(flank.y), 1e-9));
+    if (solid && wall > 0.0) wall *= 1.0 - smoothstep(0.0, 0.05, rock(world.xz)); // cliffs have another cause
+    if (wall > 0.0) {
+        vec4 r = on_wall(world, raw(world.xz));
+        float u = min(abs(r.x) / tunnel, 1.0);
+        float fall = -2.0 * cave * u;
+        vec2 rise = r.yz * fall / tunnel * (r.x < 0.0 ? -1.0 : 1.0);
+        count = mix(nu, r.w, wall);
+        n = normalize(mix(n, normalize(vec3(-rise.x, 1.0, -rise.y)), wall));
+    }
     n = -n; // seen from below
-    float upright = smoothstep(0.80, 0.60, -n.y);
+    float upright = smoothstep(0.80, 0.60, abs(n.y));
     float g = grain(world.xz, mat2(1.0), px);
     if (upright > 0.0) {
         float px3 = max(length(dFdx(world)), length(dFdy(world)));
         g = mix(g, mix(grain(world.zy, mat2(vec2(0.0), vec2(1.0, 0.0)), px3), grain(world.xy, mat2(vec2(1.0, 0.0), vec2(0.0)), px3),
-            smoothstep(-0.2, 0.2, abs(slope.y) - abs(slope.x))), upright);
+            smoothstep(-0.2, 0.2, abs(n.z) - abs(n.x))), upright);
     }
-    float w = max(fwidth(nu), 1e-5);
+    float w = max(fwidth(count), 1e-5);
     // Neither inside the set, where there is no count, nor where it changes too much from one grid point to the next.
     float clear = (1.0 - smoothstep(0.0, 0.5, inside)) * (1.0 - smoothstep(0.4, 1.0, w / px * cell_size));
-    ALBEDO = mix(rock_color, shore_color, 0.35 + 0.3 * clear * sin(TAU * nu / color_period)) * (1.0 + 0.45 * g * texture_strength);
+    ALBEDO = mix(rock_color, shore_color, 0.35 + 0.3 * clear * sin(TAU * count / color_period)) * (1.0 + 0.45 * g * texture_strength);
     ROUGHNESS = 0.8;
     SPECULAR = 0.3;
     // Veins that glow faintly along lines of equal iteration count, so that distant walls can be made out.
-    float vein = contour_line(nu, 1.0, max(w, 0.03)) * (1.0 - smoothstep(0.15, 0.6, w)) * clear;
-    EMISSION = (0.5 + 0.5 * cos(TAU * (nu / color_period + vec3(0.0, 0.33, 0.67)))) * vein * (0.35 + glow);
+    float vein = contour_line(count, 1.0, max(w, 0.03)) * (1.0 - smoothstep(0.15, 0.6, w)) * clear;
+    EMISSION = (0.5 + 0.5 * cos(TAU * (count / color_period + vec3(0.0, 0.33, 0.67)))) * vein * (0.35 + glow);
 #else
     bool water = ridge ? inside > 0.5 : height < water_level;
 

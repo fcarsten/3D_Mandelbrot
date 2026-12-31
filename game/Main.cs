@@ -65,6 +65,7 @@ public partial class Main : GameHost
             }
             _test = AutoTest.Create(this, args);
             if (args.FirstOrDefault(a => a.StartsWith("debug=")) is { } d) AddChild(_recorder = new Recorder(this, d[6..]));
+            if (_test != null || args.Any(a => a == "quiet" || a.StartsWith("menu="))) BeQuiet();
             string? id = args.FirstOrDefault(a => a.StartsWith("game="))?[5..];
             if (id == null && _test == null)
             {

@@ -43,7 +43,10 @@ public struct DroneState
     {
         if (a.Jumps != b.Jumps) return b;
         var s = b;
-        var back = (a.View.Point - b.View.Point).ToComplex() * (1 - t);
+        var back = (a.View.Point - b.View.Point).ToComplex();
+        // Moved to the other side of a wall: no picture from inside it.
+        if (back.Magnitude / Math.Max(a.View.Unit, b.View.Unit) > 2 + 2 * Math.Max(a.Velocity.Length(), b.Velocity.Length()) * World.TickSeconds) return b;
+        back *= 1 - t;
         s.View = new Viewpoint(b.View.Point.Offset(back.Real, back.Imaginary), a.View.Width * Math.Pow(b.View.Width / a.View.Width, t));
         s.Y = a.Y + (b.Y - a.Y) * t;
         s.Velocity = Vector3.Lerp(a.Velocity, b.Velocity, t);

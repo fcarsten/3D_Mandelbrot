@@ -31,6 +31,7 @@ dotnet build game                          # build the game code
 & $godot --path game                       # menu, then a game; controls are shown on screen
 & $godot --path game -- game=explore       # skips the menu; also game=descent, game=roam,
                                            # game=tunnels, game=tunnelflight
+                                           # "quiet": no sound and no rumble; tests always run that way
 & $godot --path game -- bench              # GPU speed and accuracy tables
 & $godot --path game -- shot=<folder>      # captures all places and looks (absolute path)
 & $godot --path game -- dive=<folder>      # automated dive to 10^12x with frame times (absolute path)

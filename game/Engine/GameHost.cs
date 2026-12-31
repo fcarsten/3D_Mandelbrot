@@ -38,6 +38,15 @@ public abstract partial class GameHost : Node3D
     public World World { get; private set; } = null!;
     public Player Me { get; private set; } = null!;
 
+    private bool _quiet;
+
+    /// <summary>No sound and no rumble, for automated runs.</summary>
+    protected void BeQuiet()
+    {
+        _quiet = true;
+        AudioServer.SetBusMute(0, true);
+    }
+
     /// <summary>False if pressing the right stick is needed for something else.</summary>
     public bool RightStickFree { get; set; } = true;
 
@@ -174,7 +183,9 @@ public abstract partial class GameHost : Node3D
         var s = DroneState.Between(Me.Previous, Me.State, _clock.Fraction);
         Terrain.Follow(s.View, float.IsNaN(s.Land) ? s.Chosen : s.Y - _surface, delta);
         _surface = Terrain.HasGround ? Surface(0, 0) : 0;
-        if (Terrain.HasGround) s.Y = Math.Max(s.Y, _surface + Flight.Clearance * 0.8f); // blending may dip a little
+        // Blending may dip a little below the ground, or into a ceiling that sinks while zooming.
+        if (Terrain.HasGround && !Ghost) s.Y = Math.Min(s.Y, Top(0, 0) - Flight.Clearance * 0.8f);
+        if (Terrain.HasGround) s.Y = Math.Max(s.Y, _surface + Flight.Clearance * 0.8f);
         Shown = s;
 
         Camera.Follow(s, Pilot.Heading, Pilot.Pitch, Pilot.Cockpit, (x, z) => Terrain.HasGround ? Surface(x, z) : 0,
@@ -184,7 +195,7 @@ public abstract partial class GameHost : Node3D
         Hud.Begin(s, _surface, Ghost, delta);
         foreach (var e in World.TakeEvents())
         {
-            if (e is Bumped b && b.Player == Me.Id)
+            if (e is Bumped b && b.Player == Me.Id && !_quiet)
                 Input.StartJoyVibration(0, 0.3f, Math.Clamp(b.Speed / 30, 0.2f, 1), 0.2f);
             _view.On(e);
         }

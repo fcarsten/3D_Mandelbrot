@@ -79,6 +79,7 @@ the cell size of the one inside it.
 - Until a grid is ready the next coarser one is shown; then detail fades in. Grids blend into the coarser one
   towards their edge, so that no seams show.
 - Heights are stored in cells of their own grid, so 32-bit floats suffice at any depth.
+- While a new outermost grid is still being computed, the finer ones are drawn without it, so there is always land.
 - The work per frame is capped (`MaxBudget`). This keeps far away from the time after which Windows resets
   the graphics driver.
 
@@ -232,6 +233,9 @@ only the destinations of free flight. Two menu entries, on the ground and flying
   in the plane, on lattices that fade in and out with the zoom. Lines of equal iteration count glow, so that distant
   walls can be made out. No lamp casts shadows, so light passes through rock.
 - **The camera** comes closer where it would be in the rock or would lose sight of the drone.
+- **Lines and shading on walls** (`on_wall` in `terrain.gdshader`): a grid cell spans several metres of a steep wall, too coarse
+  for straight triangles, which would make the lines jagged. So each pixel finds its exact place on the wall from its height,
+  and reads the grids there with a cubic curve. Not at the cliffs around the inside of the set.
 
 ![On the ground, and flying](tunnels.png)
 
@@ -253,8 +257,8 @@ Only the reference PC has been measured. Integrated GPUs are best effort.
 | M0 to M2 | Technology, look, endless zoom | Done |
 | M3 | Drone, cameras, HUD, engine for games | Done |
 | Game 1 | Descent, first step: energy, gates, sonar | Built, to be judged by playing |
-| Roam | Ground-bound, zoom as fast travel | Experiment on `feature/ground-zoom`, to be judged by playing |
-| Tunnels | Below an upside-down landscape | Experiment on `feature/tunnels`, to be judged by playing |
+| Roam | Ground-bound, zoom as fast travel | Experiment, to be judged by playing |
+| Tunnels | Below an upside-down landscape | Experiment, to be judged by playing |
 | M4 | Bookmarks, settings, quality presets, minimap, wind and motor sound, exported `.exe` | Later |
 | VR | Quest 3 by Link or Virtual Desktop; 90 fps in stereo, eye distance in units, comfort options | Later |
 
