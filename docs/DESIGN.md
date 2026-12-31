@@ -240,7 +240,13 @@ only the destinations of free flight. Two menu entries, on the ground and flying
 
 An experiment, the counterpart of the tunnels: open is what is rock there. Again two menu entries share one class (`Canyons`).
 
-- **Ground and walls** (`Rules.Lid`): `1.75 · L · (1 − u²)²` for u < 1, with u = H / W, the ceiling at L = 8 m and W = 8 m. So walls
+- **Ceiling fixed at sea level** (`Rules.Hung`, on by default, slider at 0 for the version below). The ceiling is at height 0 of the
+  whole landscape, which hangs below it true to scale: depth = distance to the shore times steepness, without taming. So the
+  edge of the set forms ridges that touch the ceiling, with V-shaped valleys between them. Zooming in moves the ceiling
+  away, up to about 200 m, where zooming stops as there is no shore in reach. Lamps hang at most 9 m above the ground.
+- **Zooming keeps the drone's share of the way from ground to ceiling** there, so its true altitude. This differs from the
+  other modes, where the height above the ground stays. On foot, one stays on the ground.
+- **Ground and walls with a ceiling that follows the scale** (`Rules.Lid`): `1.75 · L · (1 − u²)²` for u < 1, with u = H / W, the ceiling at L = 8 m and W = 8 m. So walls
   run along the shores and rivers and pierce the flat ceiling; further away the ground is nearly flat. Low hills there
   follow the iteration count, so that they stay in place while zooming.
 - **Zooming in** makes room: walls keep their thickness, so they move apart and split into finer ones. In the middle of a

@@ -716,7 +716,7 @@ public abstract class AutoTest(Main main)
         private int? Kind(float x, float z)
         {
             float h = Main.Terrain.GroundHeight(x, z);
-            if (Main.World.Rules.Enclosed) return Main.Room(x, z) is var room && room > (Main.World.Rules.Cave > 0 ? 4 : 6) ? 1 : room < 0 ? 0 : null;
+            if (Main.World.Rules.Enclosed) return Main.Room(x, z) is var room && room > (Main.World.Rules.Cave > 0 ? 4 : 6) ? 1 : room < (Main.World.Rules.TrueToScale ? 0.5f : 0) ? 0 : null;
             return h < Main.World.Rules.Water * 0.5f ? 1 : h > 3 ? 0 : null;
         }
     }
@@ -811,6 +811,9 @@ public abstract class AutoTest(Main main)
 
         public override PilotInput NextInput() => _frames < 0 ? base.NextInput() : Main.Pilot.Take() with { Forward = Main.Pilot.Ghost ? 1 : 0 };
 
+        /// <summary>Room that is left only in a wall. A landscape true to scale touches the ceiling, but does not reach into it.</summary>
+        private float Solid => Main.World.Rules.TrueToScale ? 0.5f : -1;
+
         private static void Press() => Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = Key.G, Pressed = true });
 
         public override void AfterFrame(double delta)
@@ -831,10 +834,10 @@ public abstract class AutoTest(Main main)
             float room = Main.Room(0, 0), top = Main.Top(0, 0) - Main.Shown.Y;
             if (Main.Pilot.Ghost)
             {
-                if (_time < 2.4f || room > -1 && _time < 12) return;
+                if (_time < 2.4f || room > Solid && _time < 12) return;
                 double way = _start.OffsetTo(View.Point).Magnitude;
                 Save($"{folder}/walls{_place - 1:00}a.png");
-                bool rock = room <= -1;
+                bool rock = room <= Solid;
                 _passed = true;
                 _failed |= !rock || way < 15;
                 GD.Print($"{(rock && way >= 15 ? "ok  " : "FAIL")} place {_place - 1}: {way:0} m straight on, room there {room:0.0}");

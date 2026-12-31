@@ -21,7 +21,8 @@ public partial class CaveLights : Node3D
     private readonly List<(OmniLight3D Light, MeshInstance3D Bulb, StandardMaterial3D Glass)> _lamps = [];
     private sealed class Spot
     {
-        public float Top, Room, Shown;
+        public float Floor, Top, Shown;
+        public double Unit;
         public long Measured, Seen;
     }
 
@@ -48,8 +49,9 @@ public partial class CaveLights : Node3D
     }
 
     /// <param name="space">Heights of floor and ceiling at a position in the scene.</param>
+    /// <param name="trueToScale">Heights grow with the zoom, so lamps far below the ceiling hang on long ropes.</param>
     /// <param name="ghost">The drone may be inside the rock, where its own lights must stay on.</param>
-    public void Show(in DroneState s, float heading, float pitch, Func<float, float, (float Floor, float Top)> space, bool ghost)
+    public void Show(in DroneState s, float heading, float pitch, Func<float, float, (float Floor, float Top)> space, bool ghost, bool trueToScale)
     {
         float y = s.Y;
         float Room(float x, float z) => space(x, z) is var at ? Math.Min(at.Top - y, y - at.Floor) : 0; // above and below the drone
@@ -96,8 +98,9 @@ public partial class CaveLights : Node3D
                     _near.Add((spot, (float)o.Real, (float)o.Imaginary));
                     if (spot.Measured == 0) continue;
                     spot.Shown = Math.Min(spot.Shown + 0.02f, 1);
-                    float top = spot.Top;
-                    float strength = fade * spot.Shown * Mathf.SmoothStep(2, 4, spot.Room) * (1 - Mathf.SmoothStep(Reach * 0.75f, Reach, distance));
+                    float grown = trueToScale ? (float)(spot.Unit / unit) : 1; // since it was measured
+                    float room = (spot.Top - spot.Floor) * grown, top = Math.Min(spot.Top * grown, spot.Floor * grown + (trueToScale ? 9 : float.PositiveInfinity));
+                    float strength = fade * spot.Shown * Mathf.SmoothStep(2, 4, room) * (1 - Mathf.SmoothStep(Reach * 0.75f, Reach, distance));
                     if (strength > 0.02f) _wanted.Add((new Vector3((float)o.Real, top - 0.5f, (float)o.Imaginary), strength, Colors[(h >> 16) % Colors.Length]));
                 }
             }
@@ -106,7 +109,7 @@ public partial class CaveLights : Node3D
         foreach (var (spot, sx, sz) in _near.OrderBy(n => n.Spot.Measured).Take(MeasuredPerFrame))
         {
             var (floor, top) = space(sx, sz);
-            (spot.Top, spot.Room, spot.Measured) = (top, top - floor, _frame);
+            (spot.Floor, spot.Top, spot.Unit, spot.Measured) = (floor, top, unit, _frame);
         }
         if (_spots.Count > 500)
             foreach (var key in _spots.Where(p => p.Value.Seen < _frame).Select(p => p.Key).ToList()) _spots.Remove(key);

@@ -23,6 +23,7 @@ uniform float plateau = 0.0;       // above 0: replaces flatten, see Rules.Flatt
 uniform float cave = 0.0;          // with CAVE: height of the tunnels, see Rules.Cave
 uniform float tunnel = 10.0;       // raw height at which the ceiling reaches the floor
 uniform float lid = 0.0;           // with LID: height of the ceiling, see Rules.Lid
+uniform bool hung = false;          // with LID: true to scale below a ceiling at 0, see Rules.Hung
 uniform bool look_inside = false;  // see Rules.LooksInside
 uniform float color_period = 24.0;
 
@@ -163,6 +164,10 @@ void vertex() {
         widen = rise;
     }
 #ifdef LID
+    if (hung) {
+        height = -abs(s.r);
+        steep = s.r < 0.0 ? 1.0 : -1.0;
+    } else {
     float wall = max(0.0, 1.0 - u * u), far = u * u / (1.0 + u * u) * (1.0 - within), turn = TAU * n / HILL_PERIOD;
     height = WALL_TOP * lid * wall * wall + HILL_HEIGHT * far * sin(turn);
     float fall = -4.0 * WALL_TOP * lid * wall * u + HILL_HEIGHT * (1.0 - within) * sin(turn) * 2.0 * u / ((1.0 + u * u) * (1.0 + u * u));
@@ -176,6 +181,7 @@ void vertex() {
             at(tint_coarse, c + vec2(0, 1)).r - at(tint_coarse, c - vec2(0, 1)).r), blend);
     }
     relief = fall * widen + HILL_HEIGHT * far * cos(turn) * TAU / HILL_PERIOD * climb / (2.0 * cell_size);
+    }
 #else
     relief = -2.0 * cave * u * widen;
     height = max(cave * (1.0 - u * u), -3.0); // deeper inside the rock nothing is visible
@@ -273,6 +279,9 @@ void fragment() {
     vec3 flank = cross(dFdx(world), dFdy(world)); // of the triangle, which may be steep between two level corners
     float wall = smoothstep(0.6, 1.2, length(flank.xz) / max(abs(flank.y), 1e-9));
     if (look_inside && wall > 0.0) wall *= 1.0 - smoothstep(0.0, 0.05, rock(world.xz)); // cliffs have another cause
+#ifdef LID
+    if (hung) wall = 0.0; // slopes are even
+#endif
     if (wall > 0.0) {
         vec4 r = on_wall(world, raw(world.xz));
         float u = min(abs(r.x) / tunnel, 1.0);

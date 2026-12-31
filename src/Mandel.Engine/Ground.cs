@@ -17,9 +17,13 @@ namespace Mandel.Engine;
 /// </param>
 /// <param name="TunnelWidth">Distance from the middle of a tunnel to its wall, roughly, in units. With <see cref="Lid"/>, from the middle of a wall to its foot.</param>
 /// <param name="Solid">With <see cref="Cave"/> or <see cref="Lid"/>: the inside of the set is rock, instead of a wide hall.</param>
+/// <param name="Hung">
+/// With <see cref="Lid"/>: the ceiling is the sea level of the whole landscape, at height 0, instead of following the
+/// drone's scale. The landscape hangs below it, true to scale: the farther from the shore, the deeper.
+/// </param>
 /// <param name="SafeHeight">Zooming out does not lower a drone below this height above the water, so that it stays above the mist.</param>
 public readonly record struct Rules(TerrainShape Shape, float Water, float Flatten, float SafeHeight = 10, float Plateau = 0,
-    float Cave = 0, float TunnelWidth = 10, bool Solid = false, float Lid = 0)
+    float Cave = 0, float TunnelWidth = 10, bool Solid = false, float Lid = 0, bool Hung = false)
 {
     /// <summary>Cell size in units at which the inside of the set is looked at for <see cref="Solid"/>.</summary>
     public const float RockCell = 1.2f;
@@ -31,10 +35,16 @@ public readonly record struct Rules(TerrainShape Shape, float Water, float Flatt
     /// Whether heights depend on the share of the set's inside. The inside has no distance to the shore. So without looking
     /// at it, it is open in <see cref="Cave"/>, and rock with <see cref="Lid"/>.
     /// </summary>
-    public bool LooksInside => Cave > 0 ? Solid : Lid > 0 && !Solid;
+    public bool LooksInside => Cave > 0 ? Solid : Lid > 0 && !Solid && !Hung;
 
     /// <summary>Height above the floor that a place needs, or else it counts as a wall. More with a lid, where the walls start as slopes.</summary>
-    public float Headroom => Cave > 0 ? 1.9f : Math.Max(1.9f, Lid / 2);
+    public float Headroom => Cave > 0 || Hung ? 1.9f : Math.Max(1.9f, Lid / 2);
+
+    /// <summary>Height of a flat ceiling.</summary>
+    private float LidHeight => Hung ? 0 : Lid;
+
+    /// <summary>True if heights grow with the zoom like distances, seen from a flat ceiling at height 0.</summary>
+    public bool TrueToScale => Lid > 0 && Cave <= 0 && Hung;
 
     public static readonly Rules Default = new(TerrainShape.Default, 0.4f, 0.5f);
 
@@ -53,6 +63,7 @@ public readonly record struct Rules(TerrainShape Shape, float Water, float Flatt
     {
         if (Enclosed)
         {
+            if (TrueToScale) return -Math.Abs(h);
             float u = Math.Abs(h) / (float)Shape.Steepness / TunnelWidth, within = 0;
             if (LooksInside)
             {
@@ -84,7 +95,7 @@ public readonly record struct Rules(TerrainShape Shape, float Water, float Flatt
     public float Surface(float land, bool ghost = false) => Cave > 0 ? 0 : Lid > 0 ? ghost ? Math.Min(land, HillHeight) : land : Shape.Ridge ? land : Math.Max(land, Water);
 
     /// <summary>Highest point above the floor that is not rock.</summary>
-    public float Top(float land) => Cave > 0 ? land : Lid > 0 ? Lid : float.PositiveInfinity;
+    public float Top(float land) => Cave > 0 ? land : Lid > 0 ? LidHeight : float.PositiveInfinity;
 
     /// <summary>Height between floor and ceiling, negative in a wall, infinite under the open sky.</summary>
     public float Room(float land) => Top(land) - Surface(land);

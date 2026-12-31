@@ -191,7 +191,7 @@ public abstract partial class GameHost : Node3D
 
         Camera.Follow(s, Pilot.Heading, Pilot.Pitch, Pilot.Cockpit, (x, z) => Terrain.HasGround ? Surface(x, z) : 0,
             Ghost ? (_, _) => float.PositiveInfinity : Top, delta);
-        if (_caveLights.Visible) _caveLights.Show(s, Pilot.Heading, Pilot.Pitch, (x, z) => Terrain.HasGround ? (Surface(x, z), Top(x, z)) : (0, 0), Ghost);
+        if (_caveLights.Visible) _caveLights.Show(s, Pilot.Heading, Pilot.Pitch, (x, z) => Terrain.HasGround ? (Surface(x, z), Top(x, z)) : (0, 0), Ghost, World.Rules.TrueToScale);
         ShowDrones(delta);
         Hud.Begin(s, _surface, Ghost, delta);
         foreach (var e in World.TakeEvents())

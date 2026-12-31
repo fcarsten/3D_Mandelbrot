@@ -71,11 +71,13 @@ public partial class Terrain : Node3D, IGround
             SetParameter("plateau", value.Plateau);
             SetParameter("cave", value.Cave);
             SetParameter("lid", value.Lid);
+            SetParameter("hung", value.TrueToScale);
             SetParameter("look_inside", value.LooksInside);
             SetParameter("tunnel", value.TunnelWidth * (float)value.Shape.Steepness);
             _floor.Visible = value.Enclosed;
             // With a lid, it hangs above and faces down.
-            (_floor.Position, _floor.RotationDegrees) = (new(0, value.Lid, 0), new(value.Lid > 0 ? 180 : 0, 0, 0));
+            (_floor.Position, _floor.RotationDegrees) = (new(0, value.Enclosed ? value.Cave > 0 ? 0 : value.Top(0) : 0, 0), new(value.Lid > 0 ? 180 : 0, 0, 0));
+            _floor.Scale = Godot.Vector3.One * (value.TrueToScale ? 2.5f : 1); // seen from far below
             SetParameter("ridge", value.Shape.Ridge);
         }
     }
@@ -118,7 +120,8 @@ public partial class Terrain : Node3D, IGround
         m.SetShaderParameter("half_cells", (float)Half);
         m.SetShaderParameter("cell", levels[0].Cell);
         m.SetShaderParameter("cave", _rules.Cave);
-        m.SetShaderParameter("tunnel", _rules.TunnelWidth * (float)_rules.Shape.Steepness);
+        // The map shows ground from about 0.67 times this on, which is where there is headroom.
+        m.SetShaderParameter("tunnel", _rules.TrueToScale ? _rules.Headroom / 0.67f : _rules.TunnelWidth * (float)_rules.Shape.Steepness);
         m.SetShaderParameter("lid", _rules.Lid);
         m.SetShaderParameter("look_inside", _rules.LooksInside);
         m.SetShaderParameter("ridge", _rules.Shape.Ridge);
@@ -593,7 +596,7 @@ public partial class Terrain : Node3D, IGround
     public (float Worst, int Invalid, bool OutOfBounds) CheckHeights(Random random, float waterLevel)
     {
         var rd = RenderingServer.GetRenderingDevice();
-        if (_rules.Enclosed) waterLevel = -3; // as in the shader: deeper inside the rock nothing is visible
+        if (_rules.Enclosed) waterLevel = _rules.TrueToScale ? float.MinValue : -3; // as in the shader: deeper inside the rock nothing is visible
         float worst = 0;
         int invalid = 0;
         bool outside = false;
@@ -655,6 +658,7 @@ public partial class Terrain : Node3D, IGround
                 shownHeight = Math.Clamp(height, Math.Min(more, less), Math.Max(more, less));
             }
             float error = Math.Abs(shownHeight - height) / Math.Max(s.Cell / FinestCell, 1);
+            if (_rules.TrueToScale) error /= Math.Max(Math.Abs(height) / 1000, 1); // may be thousands of km deep, too much for a float
             if (!(error <= worst)) worst = error;
         }
         return (worst, invalid, outside);

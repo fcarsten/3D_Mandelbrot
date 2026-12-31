@@ -47,6 +47,10 @@ Open work and parked ideas. Finished and rejected items are removed; git keeps t
 
 - [ ] Judge by playing: are they better than the tunnels? Wall width, ceiling height, height of the hills
 - [ ] The walls themselves are still made of coarse triangles, which may show at their outlines with a high ceiling
+- [ ] Try the ceiling fixed at sea level (`Rules.Hung`, slider "Ceiling fixed at sea level"): better than the ceiling that
+      stays 8 m up? There, zooming keeps the drone at the same share of the way from ground to ceiling, so its height above the ground
+      changes, unlike everywhere else. If kept: improve the camera on steep slopes,
+      which hide the drone in 1 to 3% of frames on foot (`tunnel=` allows 2%), and adapt `smooth`, which reports tiny brightness changes there as jumps
 - [ ] Wide canyons are bare in the middle. Ideas: higher hills, pillars, something to find
 - [ ] The destinations lie on the edge of the set, so inside walls. One arrives next to them
 

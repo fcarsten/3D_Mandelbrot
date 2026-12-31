@@ -66,6 +66,13 @@ public static class Flight
             {
                 growth = style.Hover > 0 ? rules.Surface(ground.Height(next, 0, 0)) - rules.Surface(ground.Height(s.View, 0, 0))
                     : rules.Surface(ground.Land(next, 0, 0)) - rules.Surface(ground.Land(s.View, 0, 0));
+                if (rules.TrueToScale && style.Hover <= 0 && !float.IsNaN(s.Land))
+                {
+                    // Stays at the same share of the way from the ground to the ceiling, so its height grows, too.
+                    float larger = (float)(s.View.Width / next.Width);
+                    (s.Y, s.Land, s.Chosen, s.Lift) = (s.Y * larger, s.Land * larger, s.Chosen * larger, s.Lift * larger);
+                    growth = 0;
+                }
                 s.View = next;
             }
         }
@@ -80,7 +87,7 @@ public static class Flight
         if (rules.Enclosed && !ghost)
         {
             KeepInTunnel(ref s, start, style, ground, rules, ref impact);
-            growth = 0; // of a wall that the drone was just moved away from
+            if (!rules.TrueToScale) growth = 0; // of a wall that the drone was just moved away from
             flat = new Vector2(s.Velocity.X, s.Velocity.Z);
         }
 
@@ -94,7 +101,7 @@ public static class Flight
             const float rate = 10, foot = 0.8f;
             var next = flat / rate; // looking ahead makes up for the smoothing, on slopes in both directions
             // Nobody climbs higher on a wall than it lets them.
-            float highest = r.Lid > 0 ? r.Lid - r.Headroom : float.PositiveInfinity;
+            float highest = r.Lid > 0 ? r.Top(0) - r.Headroom : float.PositiveInfinity;
             float Step(float x, float z) => Math.Min(Surface(next.X + x, next.Y + z), highest);
             float under = (2 * Step(0, 0) + Step(-foot, 0) + Step(foot, 0) + Step(0, -foot) + Step(0, foot)) / 6;
             s.Y = float.IsNaN(s.Land) ? under + style.Hover : s.Y + growth;
@@ -104,6 +111,7 @@ public static class Flight
         }
         var ahead = flat * 0.4f; // where the drone will be in 0.4 seconds
         float land = (Land(Vector2.Zero) + Land(ahead)) / 2, floor = Surface(0, 0) + Clearance;
+        float limit = r.TrueToScale ? Math.Max(Ceiling, -land) : Ceiling; // of the height above the land
         float Top(Vector2 at) => ghost ? float.PositiveInfinity : r.Top(ground.Height(view, at.X, at.Y)) - Clearance;
         float top = Top(Vector2.Zero), topAhead = Top(ahead);
         if (float.IsNaN(s.Land)) (s.Land, s.Lift, s.Y) = (land, 0, land + s.Chosen);
@@ -126,7 +134,7 @@ public static class Flight
         {
             // The height is held above the general lie of the land, so that ground growing with the zoom
             // does not feel like sinking. Small bumps are ignored unless they come too close.
-            s.Chosen = Math.Clamp(s.Chosen + s.Velocity.Y * dt, Clearance, r.Enclosed && !ghost ? Math.Max(r.Cave, r.Lid) : Ceiling);
+            s.Chosen = Math.Clamp(s.Chosen + s.Velocity.Y * dt, Clearance, r.Enclosed && !r.TrueToScale && !ghost ? Math.Max(r.Cave, r.Lid) : limit);
             float lowest = Math.Max(floor, Surface(ahead.X, ahead.Y) + Clearance);
             float change = Math.Max(0, lowest - s.Land - s.Chosen) + Math.Min(0, Math.Min(top, topAhead) - s.Land - s.Chosen);
             s.Lift += (change - s.Lift) * Follow(4);
@@ -135,7 +143,7 @@ public static class Flight
         else
         {
             // Level flight, but land that grows with the zoom lifts the drone along.
-            s.Y = Math.Min(s.Y + s.Velocity.Y * dt + growth, s.Land + Ceiling);
+            s.Y = Math.Min(s.Y + s.Velocity.Y * dt + growth, s.Land + limit);
             if (s.Y < floor)
             {
                 const float e = 0.5f;
@@ -151,7 +159,7 @@ public static class Flight
                 s.Y = top;
             }
             // Keeps the height hold up to date, so that the style can change in flight.
-            s.Chosen = Math.Clamp(s.Y - s.Land, Clearance, Ceiling);
+            s.Chosen = Math.Clamp(s.Y - s.Land, Clearance, limit);
             s.Lift = s.Y - s.Land - s.Chosen;
         }
         return s;

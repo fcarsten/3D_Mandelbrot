@@ -50,6 +50,7 @@ public partial class Main : GameHost
     {
         t.Profile = "canyons";
         t.Lid.SetDefault(8);
+        t.Hung.SetDefault(1);
         t.TunnelWidth.SetDefault(8);
         t.Solid.SetDefault(1);
         t.Map.SetDefault(MapView.Small);
