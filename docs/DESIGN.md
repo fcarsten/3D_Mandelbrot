@@ -50,7 +50,7 @@ and mist follow the view. A look (`Look.cs`) is a set of colours, sky and light.
 
 **Surface** (`terrain.gdshader`). `bumps` returns the height and slope of a relief made of the noise octaves below. Every octave is
 equally steep, so the surface looks alike at every scale. It tilts the normals only. Layers in the rock follow the iteration count, with finer ones towards the shore, so they stay in
-place while zooming. The sky is a shader with drifting clouds (`sky.gdshader`), which also lights the land and is mirrored in the water.
+place while zooming. The sky is a shader (`sky.gdshader`), which also lights the land and is mirrored in the water.
 
 **Rocks and ledges** (`Crags.cs`, `shape.glsl`) are part of the height, so collisions match. They are noise on the lattice of
 the plane, in sizes from about 1/2 to 1/60 of the distance to the shore. So they belong to a place, not to a scale, and finer ones
@@ -70,8 +70,15 @@ the ground in the height grid, and mixes sand, light patterns and the colour of 
 Water outside the set is at most as deep as the water level, 0.4 m. It is drawn deeper than that, and the set itself deeper still,
 so that it stands out in dark blue.
 
-**Waves and cloud shadows** are noise octaves tied to the plane, like those below. Waves are at most 0.3 m high, less than the
-least height of a drone, and calm at the shore. The shadows do not belong to the clouds seen in the sky.
+**Clouds** (`clouds.gdshaderinc`) are one field of noise octaves tied to the plane. The sky draws it as a volume, by steps along the line
+of sight, at half the resolution; the land takes its shadows from it, and the haze its shafts of light. So all three fit together, and
+clouds move past while flying. They stay 300 m above the drone, so nobody flies into them. "Cloud quality" is the number of
+steps. A low sun turns light, horizon and clouds warm.
+
+**Mist and haze** (`mist.gdshaderinc`) are the same for land and plants. Whatever stands on the land needs them, or it seems to float.
+
+**Waves** are noise octaves tied to the plane, like those below. Waves are at most 0.3 m high, less than the
+least height of a drone, and calm at the shore.
 
 **Noise octaves** give the ground, the waves and the mist their texture. They are tied to the plane. An
 octave changes its index each time the scale doubles, so nothing may depend on the index, only on the
@@ -269,7 +276,7 @@ only the destinations of free flight. Two menu entries, on the ground and flying
 | | |
 |---|---|
 | Reference PC | RTX 4070, i7-13700K, 1440p at 144 Hz |
-| Measured there | Dive from the full set to 10^12× at 1280×720: median 6.9 ms (the limit of the screen), 99% of frames within 7.4 ms, usually one of 18 to 30 ms, detail never late. GPU time at rest 3.5 to 6 ms, at 2560×1440 6.5 to 11 ms; plants are up to 0.7 ms of that, clear water up to 1.4 ms |
+| Measured there | Dive from the full set to 10^12× at 1280×720: median 6.9 ms (the limit of the screen), 99% of frames within 7.4 ms, usually one of 16 to 30 ms, detail never late. GPU time at rest 4.5 to 6 ms, at 2560×1440 8 to 11.5 ms; there, clouds cost up to 2 ms, clear water 1.4 ms, plants 0.5 ms |
 | Target, minimum | GTX 1660 class, 6 GB: 1080p, 60 fps, reduced detail. Not verified |
 | Target, recommended | RTX 3060 class: 1440p, 60 fps. Not verified |
 

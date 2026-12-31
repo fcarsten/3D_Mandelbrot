@@ -16,15 +16,13 @@ Open work and parked ideas. Finished and rejected items are removed; git keeps t
 ## Graphics (`feature/graphics`)
 
 Goal: free flight as good-looking as Godot allows. Built: surface relief, rock layers and ledges,
-conifers, broadleaf trees, bushes, flowers, grass and stones, clouds and their shadows, waves, clear
+conifers, broadleaf trees, bushes, flowers, grass and stones, clouds with
+volume, their shadows and shafts of light, sunset, waves, clear
 shallow water with surf, reflections, indirect light.
-
-Next, in this order:
-
-- [ ] Clouds with volume, light shafts, times of day. The shadows on the land do not belong to the clouds in the sky yet
 
 To judge by playing:
 
+- [ ] Clouds: they grow and move apart while zooming in, as the land does. Pleasant or distracting? Are shafts of light strong enough?
 - [ ] Water: is it calm enough, does the surf look right in motion, do the light patterns on the ground flicker?
 - [ ] Do plants flicker, or visibly change their shape on approach (at a height of about 60 pixels)?
 - [ ] The default mist went from 0.4 to 0.2, as it hid the water
@@ -33,9 +31,12 @@ To judge by playing:
 
 Later:
 
+- [ ] Time of day: a clock that moves the sun, night with moon and stars. "Sun height" already gives sunset colours by hand
+- [ ] Flying above or through clouds. They keep a height of 300 m above the drone now
+- [ ] The drone gets no mist, unlike land and plants
 - [ ] Each dive has one frame of 18 to 30 ms, with the old and the new water. Once, one of 137 ms was seen. Find the cause
 - [ ] Stones and plants do not show under water, nor do they stand in it
-- [ ] Stones on steep slopes and at the water's edge seem to float. Sink them deeper there, or leave them out
+- [ ] Stones on steep slopes stick out on the lower side. They only seemed to float because mist did not reach them; look again
 - [ ] Plants: several shapes for each kind, bark, crystals. Leaves of bushes are too large, and crowns still look a little like cards
 - [ ] Debug display: copy the position, and start or jump to one, to return to a spot where something was wrong
 - [ ] The drone flies through trees and stones. Let it collide, or keep plants out of its way?

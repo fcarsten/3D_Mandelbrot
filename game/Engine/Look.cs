@@ -51,7 +51,6 @@ public sealed record Look(string Name)
         [
             ("low_color", Low), ("high_color", High), ("rock_color", Rock), ("shore_color", Shore),
             ("shallow_color", Shallow), ("deep_color", Deep), ("peak_color", Peak),
-            ("mist_color", Mist ?? Horizon.Lerp(Colors.White, 0.25f)), ("haze_color", Horizon),
             ("rainbow", Rainbow), ("glow", Glow), ("texture_strength", Texture),
         ];
         foreach (var (name, value) in values) terrain.SetParameter(name, value);

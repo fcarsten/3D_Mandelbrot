@@ -7,7 +7,7 @@ using MandelbrotFlyer.Engine;
 namespace MandelbrotFlyer.Testing;
 
 /// <summary>
-/// Unattended runs: "shot=&lt;folder&gt;" captures every place and look, "plants=&lt;folder&gt;" plants from close by, "stay" checks that none vanish while flying, "dive=&lt;folder&gt;" flies from the full
+/// Unattended runs: "shot=&lt;folder&gt;" captures every place and look, "plants=&lt;folder&gt;" plants from close by, "sun=&lt;folder&gt;" the sun at several heights, "stay" checks that none vanish while flying, "dive=&lt;folder&gt;" flies from the full
 /// set to 10^12x, "mist=&lt;folder&gt;"
 /// captures mist settings, "smooth" looks for sudden changes of the picture while zooming, "steps=&lt;folder&gt;" captures one place at three zoom steps, "low=&lt;folder&gt;" does a shorter one
 /// from the seahorse valley, "deep=&lt;folder&gt;" one to the zoom limit, "sync=&lt;seed&gt;" compares drawn and collision heights after
@@ -35,6 +35,7 @@ public abstract class AutoTest(Main main)
         foreach (var a in args)
         {
             if (a.StartsWith("shot=")) return new Shots(main, a[5..]);
+            if (a.StartsWith("sun=")) return new Sun(main, a[4..]);
             if (a == "stay") return new Stay(main);
             if (a.StartsWith("plants=")) return new Plants(main, a[7..], args.Contains("bare"));
             if (a.StartsWith("dive=")) return new Dive(main, a[5..]);
@@ -130,6 +131,45 @@ public abstract class AutoTest(Main main)
             Main.Tuning.Ridge = _index == places; // the first look also serves as the ridge check
             Main.ApplyTuning();
             GoTo(_index < places ? _index : 1);
+        }
+    }
+
+    /// <summary>Captures the sun at several heights, looking towards it and away from it, with GPU times.</summary>
+    private sealed class Sun(Main main, string folder) : AutoTest(main)
+    {
+        private static readonly double[] Heights = [60, 32, 18, 9, 4];
+        private static readonly (int Place, double X, double Y)[] Spots = [(0, 25, -20), (7, 0, 0)];
+        private readonly List<double> _times = [];
+        private int _index = -1, _settled;
+
+        public override void AfterFrame(double delta)
+        {
+            var viewport = Main.GetViewport().GetViewportRid();
+            RenderingServer.ViewportSetMeasureRenderTime(viewport, true);
+            if (_index >= 0)
+            {
+                if (Main.Terrain.Busy) return;
+                if (++_settled > 15) _times.Add(RenderingServer.ViewportGetMeasuredRenderTimeGpu(viewport));
+                if (_settled < 45) return;
+                GD.Print($"sun{_index:00} at {Heights[_index / 4]} degrees: GPU {Summary(_times)}");
+                Save($"{folder}/sun{_index:00}.png");
+            }
+            Main.ShowOverlay(false);
+            (_settled, _index) = (0, _index + 1);
+            _times.Clear();
+            if (_index >= Heights.Length * 4)
+            {
+                Quit(true);
+                return;
+            }
+            Main.Tuning.SunHeight.Value = Heights[_index / 4];
+            Main.ApplyTuning();
+            float direction = Mathf.DegToRad((float)Main.Tuning.SunDirection.Value);
+            var (place, x, y) = Spots[_index / 2 % 2];
+            var p = Places.All[place];
+            float heading = direction + (_index % 2 == 0 ? MathF.PI : 0); // towards the sun, then away from it
+            Main.World.Place(Main.Me, new StartPoint(new Viewpoint(p.Center, p.Width).Move(x, y), 8, heading, 0.12f));
+            Main.Pilot.Cockpit = true;
         }
     }
 

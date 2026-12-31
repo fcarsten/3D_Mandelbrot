@@ -4,8 +4,6 @@ render_mode cull_disabled, skip_vertex_transform;
 // Draws plants and stones that scatter.glsl has placed. INSTANCE_CUSTOM: x = iteration count within the colour period, y = random,
 // z = snow; for grass z and w = normal x/z of the ground; for flowers z = kind of blossom. COLOR: see Scatter.cs.
 
-#include "res://shaders/clouds.gdshaderinc"
-
 uniform int kind = 0;        // 0 conifers, 1 stones, 2 grass, 3 broadleaf trees, 4 bushes, 5 flowers
 uniform vec3 low_color : source_color;
 uniform vec3 high_color : source_color;
@@ -15,11 +13,18 @@ uniform vec3 peak_color : source_color;
 uniform float glow = 0.0;
 uniform float rainbow = 0.0;
 
+uniform bool ridge = false;
+uniform float water_level = 0.4;
+uniform vec3 sun_direction = vec3(0.0, 1.0, 0.0);
+uniform vec3 sun_color : source_color;
+#include "res://shaders/noise.gdshaderinc"
 #include "res://shaders/clouds.gdshaderinc"
+#include "res://shaders/mist.gdshaderinc"
 
 uniform float texture_strength = 1.0; // 0 for looks without colours of their own for blossoms and autumn
 
 varying vec3 tone;
+varying vec4 veil; // mist and haze, worked out for the corners only
 varying vec3 snowy; // amount, how much stays here, grain
 varying vec3 inside; // position in the mesh, different for each stone
 
@@ -71,6 +76,7 @@ void vertex() {
         tone *= COLOR.r;
     }
     tone *= sunlit(base.xz);
+    veil = air(CAMERA_POSITION_WORLD, at);
 }
 
 void fragment() {
@@ -111,6 +117,7 @@ void fragment() {
         white = smoothstep(0.35, 0.6, snowy.x * stays + 0.2 * snowy.z);
     }
     ALBEDO = mix(tone * shade, peak_color * 0.9, white);
+    FOG = veil;
     ROUGHNESS = 0.9;
     SPECULAR = 0.2;
     if (kind != 1) BACKLIGHT = tone * (1.0 - white) * (kind == 2 || kind == 5 ? 0.5 : 0.35);

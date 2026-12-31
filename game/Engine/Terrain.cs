@@ -471,24 +471,54 @@ public partial class Terrain : Node3D, IGround
         SetParameter("noise_size", sizes);
         SetParameter("noise_weight", weights);
         SetParameter("octave_shift", (float)(first - exact));
+        SetClouds();
+    }
 
-        const int clouds = 5;
-        const float least = 25;
-        exact = Math.Log2(least * Unit);
-        first = (int)Math.Floor(exact);
-        (bases, sizes, weights) = (new Godot.Vector2[clouds], new float[clouds], new float[clouds]);
-        for (int i = 0; i < clouds; i++)
+    /// <summary>Noise octaves of the clouds, see clouds.gdshaderinc.</summary>
+    private void SetClouds()
+    {
+        const int octaves = 8, wrap = 1024;
+        const float smallest = 6.25f;
+        double exact = Math.Log2(smallest * Unit);
+        int first = (int)Math.Floor(exact);
+        var bases = new Godot.Vector2[octaves];
+        float[] sizes = new float[octaves], weights = new float[octaves], detail = new float[octaves];
+        for (int i = 0; i < octaves; i++)
         {
-            double x = first + i - exact;
-            sizes[i] = least * MathF.Pow(2, (float)x);
-            // The largest count most, so that shadows are as wide as clouds.
-            weights[i] = Mathf.SmoothStep(-1, 0.5f, (float)x) * (1 - Mathf.SmoothStep(clouds - 2.5f, clouds - 1, (float)x)) * 0.3f;
+            float x = (float)(first + i - exact); // octaves above the smallest size, from -1 to octaves - 1
+            sizes[i] = smallest * MathF.Pow(2, x);
+            weights[i] = Mathf.SmoothStep(2.5f, 5.5f, x) * (1 - Mathf.SmoothStep(octaves - 2, octaves - 1, x));
+            detail[i] = Mathf.SmoothStep(-1, 0, x) * (1 - Mathf.SmoothStep(3, 5, x)) * (0.4f + 0.2f * x);
             bases[i] = new Godot.Vector2((float)Lattice.Modulo(_view.Point.Re, Bits, first + i, wrap),
                 (float)Lattice.Modulo(_view.Point.Im, Bits, first + i, wrap));
         }
         SetParameter("cloud_base", bases);
         SetParameter("cloud_size", sizes);
-        SetParameter("cloud_weight", weights);
+        SetParameter("cloud_weight", Share(weights));
+        SetParameter("cloud_detail", Share(detail));
+
+        static float[] Share(float[] w)
+        {
+            float sum = w.Sum();
+            return [.. w.Select(v => v / sum)];
+        }
+    }
+
+    /// <summary>A random number for each cell of a cube of 64, which repeats.</summary>
+    public static ImageTexture3D CloudTexture()
+    {
+        const int side = 64;
+        var random = new Random(1);
+        var layers = new Godot.Collections.Array<Image>();
+        for (int i = 0; i < side; i++)
+        {
+            var bytes = new byte[side * side];
+            random.NextBytes(bytes);
+            layers.Add(Image.CreateFromData(side, side, false, Image.Format.R8, bytes));
+        }
+        var texture = new ImageTexture3D();
+        texture.Create(Image.Format.R8, side, side, side, false, layers);
+        return texture;
     }
 
     /// <summary>
