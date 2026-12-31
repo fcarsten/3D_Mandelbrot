@@ -19,6 +19,15 @@ public readonly record struct BigComplex(BigInteger Re, BigInteger Im, int Bits)
 
     public Complex ToComplex() => new(ToDouble(Re, Bits), ToDouble(Im, Bits));
 
+    /// <summary>Both parts as decimal numbers with this many digits after the point, rounded down.</summary>
+    public (string Re, string Im) ToDecimal(int digits) => (ToDecimal(Re, Bits, digits), ToDecimal(Im, Bits, digits));
+
+    private static string ToDecimal(BigInteger v, int bits, int digits)
+    {
+        string s = ((BigInteger.Abs(v) * BigInteger.Pow(10, digits)) >> bits).ToString().PadLeft(digits + 1, '0');
+        return (v.Sign < 0 ? "-" : "+") + s[..^digits] + (digits > 0 ? "." + s[^digits..] : "");
+    }
+
     /// <summary>Exact conversion of a double, truncated to the available fractional bits.</summary>
     private static BigInteger ToFixed(double v, int bits)
     {

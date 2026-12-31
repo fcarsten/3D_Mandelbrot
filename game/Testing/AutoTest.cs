@@ -7,7 +7,7 @@ using MandelbrotFlyer.Engine;
 namespace MandelbrotFlyer.Testing;
 
 /// <summary>
-/// Unattended runs: "shot=&lt;folder&gt;" captures every place and look, "dive=&lt;folder&gt;" flies from the full
+/// Unattended runs: "shot=&lt;folder&gt;" captures every place and look, "plants=&lt;folder&gt;" plants from close by, "dive=&lt;folder&gt;" flies from the full
 /// set to 10^12x, "mist=&lt;folder&gt;"
 /// captures mist settings, "smooth" looks for sudden changes of the picture while zooming, "steps=&lt;folder&gt;" captures one place at three zoom steps, "low=&lt;folder&gt;" does a shorter one
 /// from the seahorse valley, "deep=&lt;folder&gt;" one to the zoom limit, "sync=&lt;seed&gt;" compares drawn and collision heights after
@@ -35,6 +35,7 @@ public abstract class AutoTest(Main main)
         foreach (var a in args)
         {
             if (a.StartsWith("shot=")) return new Shots(main, a[5..]);
+            if (a.StartsWith("plants=")) return new Plants(main, a[7..], args.Contains("bare"));
             if (a.StartsWith("dive=")) return new Dive(main, a[5..]);
             if (a.StartsWith("mist=")) return new Mist(main, a[5..]);
             if (a == "smooth") return new Smooth(main);
@@ -128,6 +129,42 @@ public abstract class AutoTest(Main main)
             Main.Tuning.Ridge = _index == places; // the first look also serves as the ridge check
             Main.ApplyTuning();
             GoTo(_index < places ? _index : 1);
+        }
+    }
+
+    /// <summary>Captures plants, first from above and then from low above the ground, with GPU times.</summary>
+    private sealed class Plants(Main main, string folder, bool bare) : AutoTest(main)
+    {
+        private static readonly (int Place, double X, double Y, float Heading)[] Spots =
+            [(0, 0, 60, 0), (0, 25, -20, 0.6f), (0, -40, -10, 2.5f), (0, 10, 38, 4), (1, 20, 0, 1), (2, 0, -25, 0), (3, 15, 15, 5), (5, -20, 10, 3), (8, 10, 20, 2), (12, 30, 30, 1)];
+        private readonly List<double> _times = [];
+        private int _index = -1, _settled;
+
+        public override void AfterFrame(double delta)
+        {
+            var viewport = Main.GetViewport().GetViewportRid();
+            RenderingServer.ViewportSetMeasureRenderTime(viewport, true);
+            if (_index >= 0)
+            {
+                if (Main.Terrain.Busy) return;
+                if (++_settled > 15) _times.Add(RenderingServer.ViewportGetMeasuredRenderTimeGpu(viewport));
+                if (_settled < 45) return;
+                GD.Print($"plants{_index}: GPU {Summary(_times)}");
+                Save($"{folder}/plants{_index}.png");
+            }
+            Main.ShowOverlay(false);
+            (_settled, _index) = (0, _index + 1);
+            _times.Clear();
+            if (bare) Main.Tuning.Plants.Value = 0;
+            if (_index >= Spots.Length)
+            {
+                Quit(true);
+                return;
+            }
+            var (place, x, y, heading) = Spots[_index];
+            var p = Places.All[place];
+            Main.World.Place(Main.Me, new StartPoint(new Viewpoint(p.Center, p.Width).Move(x, y), _index == 0 ? 55 : 4, heading, _index == 0 ? -0.75f : -0.12f));
+            Main.Pilot.Cockpit = true;
         }
     }
 

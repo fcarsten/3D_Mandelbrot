@@ -34,12 +34,14 @@ public abstract partial class GameHost : Node3D
     public Tuning Tuning { get; } = new();
     public Pilot Pilot { get; } = new();
     public Hud Hud { get; } = new();
+    private readonly DebugDisplay _debug = new();
     public Tones Tones { get; } = new();
     public MapView Map { get; } = new();
     public World World { get; private set; } = null!;
     public Player Me { get; private set; } = null!;
 
     private bool _quiet;
+    private double _work; // milliseconds spent in the last frame
 
     /// <summary>No sound and no rumble, for automated runs.</summary>
     protected void BeQuiet()
@@ -95,6 +97,7 @@ public abstract partial class GameHost : Node3D
         AddChild(_ui);
         _ui.AddChild(Map);
         _ui.AddChild(Hud);
+        _ui.AddChild(_debug);
         _panel = new TuningPanel(Tuning, ApplyTuning) { Position = new Vector2(14, 14), Visible = false };
         _ui.AddChild(_panel);
         game.Settings?.Invoke(Tuning);
@@ -190,6 +193,7 @@ public abstract partial class GameHost : Node3D
 
     protected void Advance(double delta)
     {
+        long start = System.Diagnostics.Stopwatch.GetTimestamp();
         Pilot.Look(delta, FlightStyle.All[Me.State.Style].TurnSpeed);
         for (int i = _clock.Advance(delta); i > 0; i--)
         {
@@ -213,6 +217,7 @@ public abstract partial class GameHost : Node3D
             (float)Tuning.SunHeight.Value);
         ShowDrones(delta);
         Hud.Begin(s, _surface, Ghost, delta);
+        _debug.Show(Tuning.Debug.Value > 0, s, _surface, Terrain.Busy, _panel, _work, delta);
         foreach (var e in World.TakeEvents())
         {
             if (e is Bumped b && b.Player == Me.Id && !_quiet)
@@ -221,6 +226,7 @@ public abstract partial class GameHost : Node3D
         }
         _view.Show(s, delta);
         Map.Show(s, Pilot.Heading, Terrain, Tuning, Hud.Marks);
+        _work = System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds;
     }
 
     /// <summary>Drones of other players may be at another scale; they appear larger or smaller accordingly.</summary>
@@ -268,6 +274,10 @@ public abstract partial class GameHost : Node3D
             case (Key.R, _): Tuning.Ridge = !Tuning.Ridge; ApplyTuning(); break;
             case (Key.Tab, _) or (_, JoyButton.X): _panel.Visible = !_panel.Visible; break;
             case (Key.M, _): Tones.Muted = !Tones.Muted; break;
+            case (Key.F3, _):
+                Tuning.Debug.Value = 1 - Tuning.Debug.Value;
+                _panel.Refresh();
+                break;
             case (Key.H, _) or (_, JoyButton.Start): Hud.ToggleHelp(); break;
         }
     }

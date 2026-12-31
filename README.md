@@ -34,6 +34,7 @@ dotnet build game                          # build the game code
                                            # "quiet": no sound and no rumble; tests always run that way
 & $godot --path game -- bench              # GPU speed and accuracy tables
 & $godot --path game -- shot=<folder>      # captures all places and looks (absolute path)
+& $godot --path game -- plants=<folder>    # plants from close by; "bare" leaves them out, to compare GPU times
 & $godot --path game -- dive=<folder>      # automated dive to 10^12x with frame times (absolute path)
 & $godot --path game -- mist=<folder>      # three places at six mist settings
 & $godot --path game -- smooth             # sudden changes of the picture while zooming; exit code 1 on failure
@@ -59,6 +60,9 @@ dotnet build game                          # build the game code
 
 In the tunnels, G or pressing the right stick switches the walls off and on. While recording, the right stick is taken by
 the marks, so only G does.
+
+F3 shows frame times and the exact position of the drone, as does the last slider (X on the gamepad), which can be saved.
+The GPU time leaves out the computing of land, which the frame time includes.
 
 `debug=<folder>` records while someone plays: exact states, pictures, and moments marked with F9 or by pressing the
 right stick. It also carries out commands from a file, so that an AI agent can follow and take part. `replay=<folder>`

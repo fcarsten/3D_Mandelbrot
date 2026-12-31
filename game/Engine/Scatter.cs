@@ -6,7 +6,7 @@ using Mandel.Engine;
 namespace MandelbrotFlyer.Engine;
 
 /// <summary>
-/// Trees, stones and grass. They stand at fixed places in the plane, on lattices of every size; while zooming in, a lattice
+/// Trees, bushes, flowers, grass and stones. They stand at fixed places in the plane, on lattices of every size; while zooming in, a lattice
 /// grows out of the ground as the one before it becomes sparse. A compute shader finds those in view and their heights,
 /// so they cost no time on the CPU. Decoration only: nothing collides with them.
 /// </summary>
@@ -31,7 +31,12 @@ public partial class Scatter : Node3D
 
     public Scatter()
     {
-        Kind[] kinds = [new(Tree(), 4.5f, 96, 3.6f, true), new(Stone(), 2.6f, 64, 1, true), new(Grass(), 0.4f, 128, 0.55f, false)];
+        // In the order of the numbers in the shaders
+        Kind[] kinds =
+        [
+            new(Conifer(), 4.5f, 96, 4.2f, true), new(Stone(), 2.6f, 64, 1, true), new(Grass(), 0.4f, 128, 0.55f, false),
+            new(Broadleaf(), 5.5f, 80, 4, true), new(Bush(), 1.9f, 96, 0.8f, true), new(Flowers(), 0.5f, 96, 0.4f, false),
+        ];
         var shader = GD.Load<Shader>("res://shaders/scatter.gdshader");
         for (int i = 0; i < kinds.Length; i++)
         {
@@ -132,7 +137,7 @@ public partial class Scatter : Node3D
             [
                 (float)(u - Math.Floor(u)), (float)(w - Math.Floor(w)), Bits32((int)u), Bits32((int)w),
                 Bits32(count), Terrain.Half, cell, Bits32(g.Kind.Side),
-                (float)(Math.ScaleB(1, level) / view.Unit), Bits32((level & 255) * 4 + g.Index), presence, Bits32(g.Index),
+                (float)(Math.ScaleB(1, level) / view.Unit), Bits32((level & 255) * 8 + g.Index), presence, Bits32(g.Index),
                 g.Kind.Size, g.Kind.Shadow ? g.Kind.Size * shadow : 0, rules.Water, rules.Shape.Ridge ? 1 : 0,
                 rules.Flatten, rules.Plateau, snow, colorPeriod,
             ];
@@ -175,39 +180,162 @@ public partial class Scatter : Node3D
         rd.FreeRid(set);
     }
 
-    // Vertex colours: r = brightness, g = share of the wind, b = 1 for wood.
+    // Vertex colours: r = brightness, g = share of the wind, b = 0 leaf, 0.5 petal, 1 wood, a = how much snow stays there.
+    // Leaves have the normals of the whole crown, so that light falls softly on it. Only stones need clockwise faces.
 
-    private static Mesh Tree()
+    // Texture coordinates cut the outline of small leaves or needles out of a face, see scatter.gdshader; zero leaves it whole.
+
+    private static void Face(SurfaceTool t, params ReadOnlySpan<(Vector3 At, Vector3 Normal, Color Color)> corners) =>
+        Cut(t, default, default, default, corners);
+
+    private static void Cut(SurfaceTool t, Vector2 first, Vector2 second, Vector2 third, params ReadOnlySpan<(Vector3 At, Vector3 Normal, Color Color)> corners)
+    {
+        for (int i = 0; i < 3; i++)
+        {
+            var (at, normal, color) = corners[i];
+            t.SetUV(i == 0 ? first : i == 1 ? second : third);
+            t.SetColor(color);
+            t.SetNormal(normal);
+            t.AddVertex(at);
+        }
+    }
+
+    private static Vector3 Around(float angle) => new(MathF.Cos(angle), 0, MathF.Sin(angle));
+
+    /// <summary>A tapering limb between two points; without a width at the end, a cone.</summary>
+    private static void Limb(SurfaceTool t, Vector3 from, Vector3 to, float low, float high, int sides, Color bottom, Color top)
+    {
+        var along = (to - from).Normalized();
+        var x = along.Cross(MathF.Abs(along.Y) > 0.9f ? Vector3.Right : Vector3.Up).Normalized();
+        var y = along.Cross(x);
+        Vector3 Way(int i) => x * MathF.Cos(MathF.Tau * i / sides) + y * MathF.Sin(MathF.Tau * i / sides);
+        for (int i = 0; i < sides; i++)
+        {
+            Vector3 a = Way(i), b = Way(i + 1);
+            Face(t, (from + a * low, a, bottom), (from + b * low, b, bottom), (to + a * high, a, top));
+            if (high > 0) Face(t, (from + b * low, b, bottom), (to + b * high, b, top), (to + a * high, a, top));
+        }
+    }
+
+    private static Mesh Conifer()
     {
         var t = new SurfaceTool();
         t.Begin(Mesh.PrimitiveType.Triangles);
-        Cone(t, 0, 0.32f, 0.035f, 0.025f, 3, new Color(1, 0, 1), new Color(1, 0.1f, 1));
-        (float From, float To, float Radius)[] layers = [(0.16f, 0.52f, 0.25f), (0.36f, 0.72f, 0.20f), (0.55f, 0.88f, 0.145f), (0.72f, 1.02f, 0.09f)];
-        foreach (var (from, to, radius) in layers) Cone(t, from, to, radius, 0, 6, new Color(0.7f, from, 0), new Color(1.25f, to, 0));
+        var random = new Random(11);
+        Limb(t, Vector3.Zero, Vector3.Up * 0.99f, 0.028f, 0.001f, 5, new Color(0.9f, 0, 1, 0), new Color(0.9f, 0.5f, 1, 0));
+        Limb(t, Vector3.Up * 0.2f, Vector3.Up * 0.86f, 0.11f, 0, 6, new Color(0.35f, 0.1f, 0, 0), new Color(0.5f, 0.5f, 0, 0)); // dark inside
+        const int whorls = 14;
+        for (int w = 0; w < whorls; w++)
+        {
+            float share = w / (whorls - 1f), y = 0.17f + 0.81f * share, reach = 0.045f + 0.235f * MathF.Pow(1 - share, 0.85f);
+            int branches = 7 - (int)(3 * share);
+            float turn = random.NextSingle();
+            for (int i = 0; i < branches; i++)
+            {
+                float angle = MathF.Tau * (i + turn + 0.35f * random.NextSingle()) / branches, length = reach * (0.8f + 0.35f * random.NextSingle());
+                Vector3 way = Around(angle), across = new(-way.Z, 0, way.X);
+                float sway = 0.15f + 0.6f * y;
+                Vector3 At(float along, float side) => // branches hang, with their ends turned up a little
+                    Vector3.Up * (y + length * (0.12f - 0.75f * along + 0.32f * along * along) - MathF.Abs(side) * 0.35f) + way * (length * along) + across * side;
+                Color Shade(float along) => new(0.45f + 0.8f * along, sway * along, 0, 1 - 0.55f * along);
+                Vector3 normal = (way * 0.8f + Vector3.Up * 0.6f).Normalized(), left = (normal - across * 0.5f).Normalized(), right = (normal + across * 0.5f).Normalized();
+                // Twigs on both sides give the branch a jagged outline.
+                for (int k = 0; k < 3; k++)
+                {
+                    float from = k * 0.25f, to = from + 0.45f + 0.05f * k, wide = length * (0.40f - 0.10f * k);
+                    foreach (int side in (int[])[-1, 1])
+                        Cut(t, new(from + 0.01f, 0), new(to, 1), new(from + 0.38f, 0), (At(from, 0), normal, Shade(from)), (At(to, side * wide), side < 0 ? left : right, Shade(to) with { A = 0.35f }), (At(from + 0.38f, 0), normal, Shade(from + 0.38f)));
+                }
+            }
+        }
         return t.Commit();
     }
 
-    private static void Cone(SurfaceTool t, float from, float to, float low, float high, int sides, Color bottom, Color top)
+    /// <summary>A ball of leaves around a dark inside.</summary>
+    private static void Leaves(SurfaceTool t, Random random, Vector3 middle, float radius, int count, float size, Vector3 crown, float sway)
     {
-        for (int i = 0; i < sides; i++)
+        Color dark = new(0.4f, sway * 0.5f, 0, 0);
+        for (int i = 0; i < 5; i++)
         {
-            Vector3 Way(float k) => new(MathF.Cos(MathF.Tau * k / sides), 0, MathF.Sin(MathF.Tau * k / sides));
-            // Branches: every other corner sticks out and hangs down.
-            Vector3 Low(int k) => Way(k) * low * (high == 0 && k % 2 == 0 ? 0.72f : 1) + Vector3.Up * (from + (high == 0 && k % 2 == 0 ? 0.04f : 0));
-            void Add(Vector3 at, float k, Color c)
-            {
-                t.SetColor(c);
-                t.SetNormal((Way(k) + Vector3.Up * (low - high) / (to - from)).Normalized());
-                t.AddVertex(at);
-            }
-            Add(Low(i + 1), i + 1, bottom);
-            Add(Way(i) * high + Vector3.Up * to, i + 0.5f, top);
-            Add(Low(i), i, bottom);
-            if (high == 0) continue;
-            Add(Low(i + 1), i + 1, bottom);
-            Add(Way(i + 1) * high + Vector3.Up * to, i + 1, top);
-            Add(Way(i) * high + Vector3.Up * to, i, top);
+            Vector3 a = Around(MathF.Tau * i / 5), b = Around(MathF.Tau * (i + 1) / 5);
+            foreach (var pole in (Vector3[])[Vector3.Up, Vector3.Down])
+                Face(t, (middle + a * radius * 0.8f, a, dark), (middle + b * radius * 0.8f, b, dark), (middle + pole * radius * 0.7f, pole, dark));
         }
+        for (int i = 0; i < count; i++)
+        {
+            float y = 1 - 2 * (i + 0.5f) / count; // evenly spread over the ball
+            var way = Around(i * 2.39996f) * MathF.Sqrt(1 - y * y) + Vector3.Up * y;
+            var at = middle + way * radius * new Vector3(1, 0.85f, 1) * (0.85f + 0.25f * random.NextSingle());
+            var loose = new Vector3(random.NextSingle() - 0.5f, random.NextSingle() - 0.5f, random.NextSingle() - 0.5f);
+            var along = way.Cross(loose).Normalized();
+            var across = (way + loose * 1.2f).Cross(along).Normalized();
+            float s = size * (0.75f + 0.5f * random.NextSingle());
+            var normal = (way + (at - crown).Normalized()).Normalized();
+            float light = 0.72f + 0.3f * normal.Y + 0.22f * random.NextSingle();
+            Color c = new(light, sway, 0, Math.Clamp(0.55f + 0.6f * way.Y, 0, 1));
+            s *= 1.35f;
+            Vector3 a = at - along * s, b = at + across * s, tip = at + along * s + way * s * 0.3f, d = at - across * s;
+            Cut(t, new(-1, -1), new(1, -1), new(1, 1), (a, normal, c), (b, normal, c), (tip, normal, c));
+            Cut(t, new(-1, -1), new(1, 1), new(-1, 1), (a, normal, c), (tip, normal, c), (d, normal, c));
+        }
+    }
+
+    private static Mesh Broadleaf()
+    {
+        var t = new SurfaceTool();
+        t.Begin(Mesh.PrimitiveType.Triangles);
+        var random = new Random(4);
+        Color wood = new(1, 0, 1, 0), twig = new(0.9f, 0.3f, 1, 0);
+        Vector3 fork = new(0.02f, 0.36f, -0.01f), crown = new(0, 0.6f, 0);
+        Limb(t, Vector3.Zero, fork, 0.045f, 0.03f, 6, wood, wood);
+        (Vector3 At, float Radius)[] balls =
+        [
+            (new(0, 0.82f, 0.02f), 0.17f), (new(0.2f, 0.62f, 0.05f), 0.17f), (new(-0.12f, 0.64f, 0.19f), 0.17f), (new(-0.17f, 0.58f, -0.12f), 0.18f),
+            (new(0.08f, 0.66f, -0.19f), 0.16f), (new(0.12f, 0.5f, 0.2f), 0.12f), (new(0, 0.6f, 0), 0.2f),
+        ];
+        foreach (var (at, radius) in balls)
+        {
+            Limb(t, fork, at, 0.02f, 0.006f, 3, wood, twig);
+            Leaves(t, random, at, radius, 66, 0.046f, crown, 0.3f + 0.6f * at.Y);
+        }
+        return t.Commit();
+    }
+
+    private static Mesh Bush()
+    {
+        var t = new SurfaceTool();
+        t.Begin(Mesh.PrimitiveType.Triangles);
+        var random = new Random(9);
+        (Vector3 At, float Radius)[] balls = [(new(0, 0.38f, 0), 0.4f), (new(0.36f, 0.24f, 0.1f), 0.3f), (new(-0.2f, 0.22f, 0.32f), 0.28f), (new(-0.15f, 0.26f, -0.33f), 0.27f)];
+        foreach (var (at, radius) in balls) Leaves(t, random, at, radius, 46, 0.105f, new Vector3(0, 0.1f, 0), 0.5f);
+        return t.Commit();
+    }
+
+    private static Mesh Flowers()
+    {
+        var t = new SurfaceTool();
+        t.Begin(Mesh.PrimitiveType.Triangles);
+        var random = new Random(2);
+        for (int i = 0; i < 4; i++)
+        {
+            var way = Around(MathF.Tau * (i + 0.6f * random.NextSingle()) / 4);
+            var across = new Vector3(-way.Z, 0, way.X);
+            float height = 0.65f + 0.35f * random.NextSingle();
+            Vector3 foot = way * 0.12f, top = way * 0.42f + Vector3.Up * height;
+            Color low = new(0.6f, 0, 0), high = new(1, 0.8f, 0), petal = new(1.1f, 0.8f, 0.5f), heart = new(0.7f, 0.8f, 0.5f);
+            Face(t, (foot - across * 0.025f, Vector3.Up, low), (foot + across * 0.025f, Vector3.Up, low), (top, Vector3.Up, high));
+            foreach (int side in (int[])[-1, 1])
+                Face(t, (foot, Vector3.Up, low), (foot + across * side * 0.2f + Vector3.Up * 0.25f, Vector3.Up, high), (foot + way * 0.08f + Vector3.Up * 0.2f, Vector3.Up, high));
+            const int petals = 5;
+            var up = (Vector3.Up + way * 0.5f).Normalized();
+            Vector3 x = up.Cross(across).Normalized();
+            for (int k = 0; k < petals; k++)
+            {
+                Vector3 Rim(float turn) => top + (x * MathF.Cos(MathF.Tau * turn / petals) + across * MathF.Sin(MathF.Tau * turn / petals)) * 0.2f + up * 0.06f;
+                Face(t, (top, up, heart), (Rim(k + 0.05f), up, petal), (Rim(k + 0.85f), up, petal));
+            }
+        }
+        return t.Commit();
     }
 
     private static Mesh Stone()

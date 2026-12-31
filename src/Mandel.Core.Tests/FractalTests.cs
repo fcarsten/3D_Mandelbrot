@@ -21,6 +21,15 @@ public class FractalTests
         Assert.InRange(d, 0.25 / 2, 0.25 * 4);
     }
 
+    [Fact]
+    public void PositionsAreWrittenWithAllDigits()
+    {
+        var c = BigComplex.From(-0.75, 0.0625, 256).Offset(0, Math.ScaleB(1, -100));
+        Assert.Equal(("-0.750", "+0.062"), c.ToDecimal(3));
+        Assert.Equal("+0.0625000000000000000000000000007888", c.ToDecimal(34).Im); // 2^-100 = 7.888e-31
+        Assert.Equal(("-12", "+3"), BigComplex.From(-12, 3, 256).ToDecimal(0));
+    }
+
     [Theory]
     [InlineData(1.5)]
     [InlineData(-0.7766105925997019)]

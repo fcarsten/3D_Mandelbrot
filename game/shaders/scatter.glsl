@@ -32,7 +32,7 @@ layout(set = 0, binding = 4, std140) uniform Params {
     float spacing;       // size of a cell in units
     int seed;
     float presence;      // 0 to 1: share of the instances that have grown
-    int kind;            // 0 trees, 1 stones, 2 grass
+    int kind;            // 0 conifers, 1 stones, 2 grass, 3 broadleaf trees, 4 bushes, 5 flowers
     float size;
     float margin;        // distance outside the view up to which shadows matter
     float water_level;
@@ -104,10 +104,14 @@ void main() {
     float rise = ridge > 0.5 ? -height : height - water_level;
     float cold = 0.5 + 0.5 * sin(TAU * s.a / (color_period * 0.7) + 1.0);
     float snowy = plateau > 0.0 ? 0.0 : smoothstep(1.0 - snow, 1.12 - snow, cold) * step(0.001, snow) * smoothstep(1.0, 4.0, rise);
-    float woods = patches(vec2(id) / (kind == 2 ? 24.0 : 7.0));
+    float woods = patches(vec2(id) / (kind == 2 ? 24.0 : kind == 5 ? 12.0 : 7.0));
+    float north = smoothstep(0.35, 0.6, cold); // where conifers replace broadleaf trees
     float chance;
-    if (kind == 0) chance = smoothstep(0.36, 0.56, woods) * smoothstep(0.72, 0.84, level) * smoothstep(1.2, 2.5, rise) * 0.85;
+    if (kind == 0) chance = smoothstep(0.36, 0.56, woods) * smoothstep(0.72, 0.84, level) * smoothstep(1.2, 2.5, rise) * 0.85 * north;
     else if (kind == 1) chance = (0.12 + 0.5 * smoothstep(0.6, 0.8, woods)) * smoothstep(-0.15, 0.1, rise) * smoothstep(0.35, 0.6, level);
+    else if (kind == 3) chance = smoothstep(0.36, 0.56, woods) * smoothstep(0.76, 0.86, level) * smoothstep(1.0, 2.0, rise) * 0.8 * (1.0 - north);
+    else if (kind == 4) chance = smoothstep(0.42, 0.66, woods) * smoothstep(0.62, 0.76, level) * smoothstep(0.7, 1.4, rise) * 0.55 * (1.0 - 0.7 * snowy);
+    else if (kind == 5) chance = smoothstep(0.5, 0.7, woods) * smoothstep(0.8, 0.9, level) * smoothstep(0.9, 1.6, rise) * 0.8 * (1.0 - snowy);
     else chance = (0.35 + 0.65 * smoothstep(0.3, 0.6, woods)) * smoothstep(0.70, 0.82, level) * smoothstep(0.9, 1.6, rise) * (1.0 - snowy);
     if (ridge > 0.5 && kind != 1) chance *= step(0.5, rise);
     if (r.z >= chance) return;
@@ -124,6 +128,6 @@ void main() {
     Instance o;
     mat3 m = spin * mat3(vec3(stretch.x, 0.0, 0.0), vec3(0.0, stretch.y, 0.0), vec3(0.0, 0.0, stretch.z)) * big;
     for (int i = 0; i < 3; i++) o.rows[i] = vec4(m[0][i], m[1][i], m[2][i], base[i]);
-    o.custom = vec4(fract(s.a / color_period), q.z, kind == 2 ? s.gb : vec2(snowy, 0.0));
+    o.custom = vec4(fract(s.a / color_period), q.z, kind == 2 ? s.gb : kind == 5 ? vec2(random(id >> 4, 60).x, 0.0) : vec2(snowy, 0.0));
     instances[atomicAdd(command[1], 1u)] = o;
 }

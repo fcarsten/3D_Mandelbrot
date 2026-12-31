@@ -22,6 +22,7 @@ public partial class Hud : Control
         D-pad up     N       map: off, small, large
         D-pad down   L       colours
         Start        H       hide or show this
+                     F3      debug display
                      Esc     menu
         """;
 
@@ -103,7 +104,7 @@ public partial class Hud : Control
         };
         if (stop != "") Say(stop, 0.5);
         double zoom = 3 / s.View.Width;
-        _flight.Text = $"{FlightStyle.All[s.Style].Name}   {Godot.Engine.GetFramesPerSecond()} fps\n"
+        _flight.Text = $"{FlightStyle.All[s.Style].Name}\n"
             + $"Speed {s.Velocity.Length():0} m/s\nHeight {Math.Max(0, s.Y - surface):0} m\n"
             + $"Zoom {(zoom < 1e5 ? $"{zoom:#,0.#}x" : $"10^{Math.Log10(zoom):0.0}x")}" + (ghost ? "\nWalls off" : "");
         QueueRedraw();

@@ -16,10 +16,13 @@ Open work and parked ideas. Finished and rejected items are removed; git keeps t
 ## Graphics (`feature/graphics`)
 
 Goal: free flight as good-looking as Godot allows. Built: surface relief, rock layers and ledges,
-trees, stones and grass, clouds and their shadows, waves, reflections, indirect light.
+conifers, broadleaf trees, bushes, flowers, grass and stones, clouds and their shadows, waves, reflections, indirect light.
 
 - [ ] Judge it by playing. The default mist went from 0.4 to 0.2, as it hid the water
-- [ ] Plants are simple: more kinds, better trees, crystals, flowers. Trees at full snow look like plaster
+- [ ] Run `dive`, `smooth` and `plants=` with and without `bare` while nothing else uses the GPU, and update the speeds in `DESIGN.md`:
+      the new plants were only measured beside another running game
+- [ ] Plants: several shapes for each kind, bark, crystals. From a middle distance the leaves of trees still look like cards
+- [ ] Plants drawn from far away have as many corners as those close by. A simple shape for the distance would save GPU time
 - [ ] The drone flies through trees and stones. Let it collide, or keep plants out of its way?
 - [ ] Roam and Descent have the same plants and rocks now. Do they suit those games?
 - [ ] Water: transparency at the shore, surf
