@@ -19,8 +19,6 @@ Goal: free flight as good-looking as Godot allows. Built: surface relief, rock l
 trees, stones and grass, clouds and their shadows, waves, reflections, indirect light.
 
 - [ ] Judge it by playing. The default mist went from 0.4 to 0.2, as it hid the water
-- [ ] Speed: plants cost about 2 ms of GPU time, as every corner repeats the placement. Do it once for each plant in a compute
-      shader and leave out those not in view
 - [ ] Plants are simple: more kinds, better trees, crystals, flowers. Trees at full snow look like plaster
 - [ ] The drone flies through trees and stones. Let it collide, or keep plants out of its way?
 - [ ] Roam and Descent have the same plants and rocks now. Do they suit those games?

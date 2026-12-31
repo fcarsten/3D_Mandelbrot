@@ -64,7 +64,7 @@ This is the user's main PC. **Operational stability comes first.**
 - **No GPU read-back in the frame loop.** Collision uses the CPU implementation in `Mandel.Core`.
 - **Some formulas exist twice**, in C# and GLSL: `Fractal.cs` with `fractal.glsl` (compared by `bench`)
   and `TerrainShape.cs`, `Crags.cs` with `shape.glsl` (compared by `sync`). Change both together. The blending in
-  `terrain.gdshader` is mirrored by `Terrain.GroundHeight` and `Rules.Flattened`, also covered by `sync`, and by `scatter.gdshader`, which
+  `terrain.gdshader` is mirrored by `Terrain.GroundHeight` and `Rules.Flattened`, also covered by `sync`, and by `scatter.glsl`, which
   no test compares: look whether plants stand on the ground.
 - **Keep GPU jobs short.** Windows resets the driver after about 2 seconds in one job. `Terrain.cs`
   caps the iterations per frame; do not raise `MaxBudget` without measuring.

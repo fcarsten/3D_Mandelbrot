@@ -1,0 +1,129 @@
+#[compute]
+#version 450
+
+// Places plants and stones: every instance belongs to a cell of a lattice in the plane, and reads the ground there from the
+// grids of the terrain. Those that have grown and may be in view are written to the buffer of a MultiMesh, and their number to
+// its draw command. See Scatter.cs; scatter.gdshader draws them.
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+const int GRIDS = 9;
+const float TAU = 6.28318530718;
+
+struct Instance {
+    vec4 rows[3]; // transform
+    vec4 custom;  // see scatter.gdshader
+};
+
+layout(set = 0, binding = 0, std430) restrict writeonly buffer Instances { Instance instances[]; };
+layout(set = 0, binding = 1, std430) restrict buffer Command { uint command[]; }; // [1] = number of instances
+layout(set = 0, binding = 2) uniform sampler2D grids[GRIDS]; // shape textures, from fine to coarse
+layout(set = 0, binding = 3) uniform sampler2D tints[GRIDS];
+layout(set = 0, binding = 4, std140) uniform Params {
+    vec4 places[GRIDS];  // position in the scene, texel there
+    vec4 blends[GRIDS];  // x: see fade in terrain.gdshader
+    vec4 planes[6];      // of the view, pointing outwards
+    vec2 inside_cell;    // position of the viewer in its cell of the lattice, 0 to 1
+    ivec2 lattice;       // that cell, modulo 1024
+    int count;
+    float half_cells;
+    float cell;          // of the first grid; each following one has cells twice as large
+    int side;            // the cells form a square of this size
+    float spacing;       // size of a cell in units
+    int seed;
+    float presence;      // 0 to 1: share of the instances that have grown
+    int kind;            // 0 trees, 1 stones, 2 grass
+    float size;
+    float margin;        // distance outside the view up to which shadows matter
+    float water_level;
+    float ridge;
+    float flatten;
+    float plateau;
+    float snow;
+    float color_period;
+};
+
+uint mixed(uint h) {
+    h = (h ^ (h >> 15u)) * 2246822519u;
+    h = (h ^ (h >> 13u)) * 3266489917u;
+    return h ^ (h >> 16u);
+}
+
+vec4 random(ivec2 at, int more) {
+    uint h = mixed(uint(at.x & 1023) * 374761393u + uint(at.y & 1023) * 668265263u + uint(seed * 97 + more) * 2246822519u);
+    uvec4 r = uvec4(h, mixed(h + 1u), mixed(h + 2u), mixed(h + 3u));
+    return vec4(r & uvec4(0xffffffu)) / 16777216.0;
+}
+
+float patches(vec2 p) { // smooth, over several cells
+    ivec2 i = ivec2(floor(p));
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(random(i, 50).x, random(i + ivec2(1, 0), 50).x, f.x), mix(random(i + ivec2(0, 1), 50).x, random(i + ivec2(1, 1), 50).x, f.x), f.y);
+}
+
+// Raw height in units, normal x/z, iteration count
+vec4 grid(int level, vec2 p) {
+    float c = cell * exp2(float(level));
+    vec2 uv = ((p - places[level].xy) / c + places[level].zw + 0.5) / vec2(textureSize(grids[level], 0));
+    return vec4(textureLod(grids[level], uv, 0.0).rgb, textureLod(tints[level], uv, 0.0).r) * vec4(c, 1.0, 1.0, 1.0);
+}
+
+// The same choice and blending of grids as the terrain
+vec4 land(vec2 p) {
+    for (int i = 0; i < count; i++) {
+        vec2 a = abs(p - places[i].xy) / (cell * exp2(float(i)) * half_cells);
+        float r = max(a.x, a.y);
+        if (r >= 0.98 && i < count - 1) continue;
+        float k = i == count - 1 ? 0.0 : max(smoothstep(0.75, 0.98, r), 1.0 - blends[i].x);
+        vec4 s = grid(i, p);
+        return k > 0.0 ? mix(s, grid(i + 1, p), k) : s;
+    }
+    return vec4(0.0);
+}
+
+void main() {
+    ivec2 at = ivec2(gl_GlobalInvocationID.xy) - side / 2;
+    ivec2 id = lattice + at;
+    vec4 r = random(id, 0), q = random(id, 1);
+    vec2 p = (vec2(at) + r.xy - inside_cell) * spacing;
+    float grown = smoothstep(q.x * 0.6, q.x * 0.6 + 0.4, presence);
+    grown *= 1.0 - smoothstep(0.7, 1.0, length(p) / (float(side / 2 - 1) * spacing));
+    if (grown <= 0.01) return;
+    vec4 s = land(p);
+
+    // Height as in terrain.gdshader
+    float height = s.r;
+    if (plateau > 0.0) {
+        float f = s.r / (plateau + abs(s.r));
+        height = plateau * f * (1.0 + 0.35 * abs(f) * sin(TAU * s.a / 3.0));
+    } else if (flatten > 0.0) {
+        height = sign(s.r) * log(1.0 + abs(s.r) * flatten / 12.0) * 12.0 / flatten;
+    }
+    float level = sqrt(max(1.0 - dot(s.gb, s.gb), 0.0)); // upward part of the normal
+    float rise = ridge > 0.5 ? -height : height - water_level;
+    float cold = 0.5 + 0.5 * sin(TAU * s.a / (color_period * 0.7) + 1.0);
+    float snowy = plateau > 0.0 ? 0.0 : smoothstep(1.0 - snow, 1.12 - snow, cold) * step(0.001, snow) * smoothstep(1.0, 4.0, rise);
+    float woods = patches(vec2(id) / (kind == 2 ? 24.0 : 7.0));
+    float chance;
+    if (kind == 0) chance = smoothstep(0.36, 0.56, woods) * smoothstep(0.72, 0.84, level) * smoothstep(1.2, 2.5, rise) * 0.85;
+    else if (kind == 1) chance = (0.12 + 0.5 * smoothstep(0.6, 0.8, woods)) * smoothstep(-0.15, 0.1, rise) * smoothstep(0.35, 0.6, level);
+    else chance = (0.35 + 0.65 * smoothstep(0.3, 0.6, woods)) * smoothstep(0.70, 0.82, level) * smoothstep(0.9, 1.6, rise) * (1.0 - snowy);
+    if (ridge > 0.5 && kind != 1) chance *= step(0.5, rise);
+    if (r.z >= chance) return;
+
+    float big = size * grown * (kind == 1 ? 0.25 + 1.6 * q.y * q.y * q.y : 0.65 + 0.7 * q.y);
+    float turn = r.w * TAU;
+    mat3 spin = mat3(vec3(cos(turn), 0.0, sin(turn)), vec3(0.0, 1.0, 0.0), vec3(-sin(turn), 0.0, cos(turn)));
+    vec3 stretch = kind == 1 ? vec3(0.8 + 0.5 * q.z, 0.55 + 0.5 * q.w, 1.0) : vec3(1.0, 0.85 + 0.4 * q.z, 1.0);
+    vec3 base = vec3(p.x, height - (kind == 1 ? 0.18 : 0.04) * big, p.y);
+    for (int i = 0; i < 6; i++) {
+        if (dot(planes[i].xyz, base) - planes[i].w > margin + 1.5 * big) return;
+    }
+
+    Instance o;
+    mat3 m = spin * mat3(vec3(stretch.x, 0.0, 0.0), vec3(0.0, stretch.y, 0.0), vec3(0.0, 0.0, stretch.z)) * big;
+    for (int i = 0; i < 3; i++) o.rows[i] = vec4(m[0][i], m[1][i], m[2][i], base[i]);
+    o.custom = vec4(fract(s.a / color_period), q.z, kind == 2 ? s.gb : vec2(snowy, 0.0));
+    instances[atomicAdd(command[1], 1u)] = o;
+}

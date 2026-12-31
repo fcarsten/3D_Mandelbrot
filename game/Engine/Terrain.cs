@@ -13,7 +13,7 @@ namespace MandelbrotFlyer.Engine;
 public partial class Terrain : Node3D, IGround
 {
     public const int Levels = 9;
-    private const int Cells = 512, Half = Cells / 2;
+    public const int Cells = 512, Half = Cells / 2;
     private const int Size = Cells + 16;        // texture size; the margin serves normals and movement
     private const int Snap = 8;                 // grids move in steps of the compute group size
     private const int Chunk = 64;
@@ -102,45 +102,50 @@ public partial class Terrain : Node3D, IGround
     /// <returns>Distance up to which there is data.</returns>
     public float FillMap(ShaderMaterial m)
     {
-        float reach = FillGrids([m]);
+        var levels = ShownLevels();
+        var grids = new Godot.Collections.Array();
+        var places = new Godot.Vector4[Levels];
+        for (int i = 0; i < Levels; i++)
+        {
+            var s = levels[Math.Min(i, levels.Length - 1)];
+            grids.Add(s.ShapeTexture);
+            places[i] = Place(s);
+        }
+        m.SetShaderParameter("grids", grids);
+        m.SetShaderParameter("places", places);
+        m.SetShaderParameter("count", levels.Length);
+        m.SetShaderParameter("half_cells", (float)Half);
+        m.SetShaderParameter("cell", levels[0].Cell);
         m.SetShaderParameter("cave", _rules.Cave);
         m.SetShaderParameter("tunnel", _rules.TunnelWidth * (float)_rules.Shape.Steepness);
         m.SetShaderParameter("solid", _rules.Solid);
         m.SetShaderParameter("ridge", _rules.Shape.Ridge);
         m.SetShaderParameter("water_level", _rules.Water);
-        return reach;
+        return 0.9f * Half * levels[^1].Cell;
     }
 
-    /// <summary>Gives other shaders the grids of all levels.</summary>
-    /// <returns>Distance up to which there is data.</returns>
-    public float FillGrids(IEnumerable<ShaderMaterial> materials)
+    /// <summary>For compute shaders: position, texel and blending of all grids, as in scatter.glsl, and their textures.</summary>
+    /// <returns>Number of grids, and cell size of the finest.</returns>
+    public (int Count, float Cell) CopyGrids(float[] target, Rid[] shapes, Rid[] tints)
     {
-        int first = _finest;
-        while (!Slot(first).Shown || Slot(first).K != first) first++; // the last one is there, see HasGround
-        var levels = Enumerable.Range(first, _top + 1 - first).Select(Slot).ToArray();
-        var grids = new Godot.Collections.Array();
-        var tints = new Godot.Collections.Array();
-        var places = new Godot.Vector4[Levels];
-        var blends = new float[Levels];
+        var levels = ShownLevels();
         for (int i = 0; i < Levels; i++)
         {
             var s = levels[Math.Min(i, levels.Length - 1)];
-            grids.Add(s.ShapeTexture);
-            tints.Add(s.TintTexture);
-            places[i] = Place(s);
-            blends[i] = s.Blend;
+            var p = Place(s);
+            (target[i * 4], target[i * 4 + 1], target[i * 4 + 2], target[i * 4 + 3]) = (p.X, p.Y, p.Z, p.W);
+            target[(Levels + i) * 4] = s.Blend;
+            (shapes[i], tints[i]) = (s.Shape, s.Tint);
         }
-        foreach (var m in materials)
-        {
-            m.SetShaderParameter("grids", grids);
-            m.SetShaderParameter("tints", tints);
-            m.SetShaderParameter("places", places);
-            m.SetShaderParameter("blends", blends);
-            m.SetShaderParameter("count", levels.Length);
-            m.SetShaderParameter("half_cells", (float)Half);
-            m.SetShaderParameter("cell", levels[0].Cell);
-        }
-        return 0.9f * Half * levels[^1].Cell;
+        return (levels.Length, levels[0].Cell);
+    }
+
+    /// <summary>From fine to coarse. Only if <see cref="HasGround"/>.</summary>
+    private Level[] ShownLevels()
+    {
+        int first = _finest;
+        while (!Slot(first).Shown || Slot(first).K != first) first++; // the last one is there, see HasGround
+        return [.. Enumerable.Range(first, _top + 1 - first).Select(Slot)];
     }
 
     /// <summary>Position of a grid in the scene, and the texel there.</summary>

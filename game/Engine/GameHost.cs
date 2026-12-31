@@ -23,7 +23,7 @@ public abstract partial class GameHost : Node3D
     private Godot.Environment _environment = null!;
     private TuningPanel _panel = null!;
     private GameView _view = null!;
-    private readonly Scatter _scatter = new() { Visible = false };
+    private readonly Scatter _scatter = new();
     private readonly CaveLights _caveLights = new() { Visible = false };
     private int _jumps = -1;      // of the local drone, as far as already handled
     private int? _look;           // chosen by the game
@@ -209,7 +209,8 @@ public abstract partial class GameHost : Node3D
         Camera.Follow(s, Pilot.Heading, Pilot.Pitch, Pilot.Cockpit, (x, z) => Terrain.HasGround ? Surface(x, z) : 0,
             Ghost ? (_, _) => float.PositiveInfinity : Top, delta);
         if (_caveLights.Visible) _caveLights.Show(s, Pilot.Heading, Pilot.Pitch, (x, z) => Terrain.HasGround ? Top(x, z) : 0, Ghost);
-        _scatter.Show(s.View, Terrain, World.Rules.Cave > 0 ? 0 : (float)Tuning.Plants.Value);
+        _scatter.Show(s.View, Terrain, Camera, World.Rules.Cave > 0 ? 0 : (float)Tuning.Plants.Value, (float)Tuning.Snow.Value, (float)Tuning.Colors.Value,
+            (float)Tuning.SunHeight.Value);
         ShowDrones(delta);
         Hud.Begin(s, _surface, Ghost, delta);
         foreach (var e in World.TakeEvents())

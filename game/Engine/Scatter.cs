@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Godot;
 using Mandel.Core;
 using Mandel.Engine;
@@ -6,20 +7,26 @@ namespace MandelbrotFlyer.Engine;
 
 /// <summary>
 /// Trees, stones and grass. They stand at fixed places in the plane, on lattices of every size; while zooming in, a lattice
-/// grows out of the ground as the one before it becomes sparse. The shader finds the height of each one, so they
-/// cost no time on the CPU. Decoration only: nothing collides with them.
+/// grows out of the ground as the one before it becomes sparse. A compute shader finds those in view and their heights,
+/// so they cost no time on the CPU. Decoration only: nothing collides with them.
 /// </summary>
 public partial class Scatter : Node3D
 {
     /// <param name="Spacing">Least distance in units between lattice points.</param>
-    /// <param name="Side">Points along each side of the area around the viewer.</param>
+    /// <param name="Side">Points along each side of the area around the viewer, a multiple of 8.</param>
     private sealed record Kind(Mesh Mesh, float Spacing, int Side, float Size, bool Shadow);
 
-    private const int Lattices = 2, Bits = Places.Bits;
-    private readonly List<(Kind Kind, int Index, int Offset, ShaderMaterial Material, MultiMeshInstance3D Node)> _all = [];
-    private int _amount = -1;
+    private sealed record Group(Kind Kind, int Index, int Offset, ShaderMaterial Material, Rid Mesh, Rid Instance)
+    {
+        public Rid Buffer, Command, Params; // set on the render thread
+    }
 
-    /// <summary>Materials that need the grids and colours of the terrain.</summary>
+    private const int Lattices = 2, Bits = Places.Bits;
+    private readonly List<Group> _all = [];
+    private readonly Rid[] _shapes = new Rid[Terrain.Levels], _tints = new Rid[Terrain.Levels];
+    private Rid _shader, _pipeline, _sampler;
+
+    /// <summary>Materials that need the colours of the terrain.</summary>
     public IEnumerable<ShaderMaterial> Materials => _all.Select(a => a.Material);
 
     public Scatter()
@@ -33,42 +40,139 @@ public partial class Scatter : Node3D
             {
                 var material = new ShaderMaterial { Shader = shader };
                 material.SetShaderParameter("kind", i);
-                material.SetShaderParameter("size", kind.Size);
-                material.SetShaderParameter("side", kind.Side);
-                var many = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = kind.Mesh, InstanceCount = kind.Side * kind.Side };
-                for (int k = 0; k < many.InstanceCount; k++) many.SetInstanceTransform(k, Transform3D.Identity);
-                var node = new MultiMeshInstance3D
-                {
-                    Multimesh = many, MaterialOverride = material, CustomAabb = new Aabb(-1e4f, -1e4f, -1e4f, 2e4f, 2e4f, 2e4f),
-                    CastShadow = kind.Shadow ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off,
-                };
-                AddChild(node);
-                _all.Add((kind, i, j, material, node));
+                var many = RenderingServer.MultimeshCreate();
+                RenderingServer.MultimeshAllocateData(many, kind.Side * kind.Side, RenderingServer.MultimeshTransformFormat.Transform3D,
+                    colorFormat: false, customDataFormat: true, useIndirect: true);
+                RenderingServer.MultimeshSetMesh(many, kind.Mesh.GetRid());
+                var instance = RenderingServer.InstanceCreate();
+                RenderingServer.InstanceSetBase(instance, many);
+                RenderingServer.InstanceGeometrySetMaterialOverride(instance, material.GetRid());
+                RenderingServer.InstanceSetCustomAabb(instance, new Aabb(-1e4f, -1e4f, -1e4f, 2e4f, 2e4f, 2e4f));
+                RenderingServer.InstanceGeometrySetCastShadowsSetting(instance,
+                    kind.Shadow ? RenderingServer.ShadowCastingSetting.On : RenderingServer.ShadowCastingSetting.Off);
+                RenderingServer.InstanceSetVisible(instance, false);
+                _all.Add(new Group(kind, i, j, material, many, instance));
             }
         }
     }
 
-    /// <param name="amount">0 none, 1 all.</param>
-    public void Show(Viewpoint view, Terrain terrain, float amount)
+    public override void _Ready()
     {
-        Visible = amount > 0 && terrain.HasGround;
-        if (!Visible) return;
-        terrain.FillGrids(Materials);
-        foreach (var (kind, index, offset, material, node) in _all)
+        foreach (var g in _all) RenderingServer.InstanceSetScenario(g.Instance, GetWorld3D().Scenario);
+        RenderingServer.CallOnRenderThread(Callable.From(() =>
         {
-            double exact = Math.Log2(kind.Spacing * view.Unit);
-            int level = (int)Math.Floor(exact) + offset;
+            var rd = RenderingServer.GetRenderingDevice();
+            var spirv = GD.Load<RDShaderFile>("res://shaders/scatter.glsl").GetSpirV();
+            if (spirv.CompileErrorCompute != "") throw new InvalidOperationException(spirv.CompileErrorCompute);
+            _shader = rd.ShaderCreateFromSpirV(spirv, "scatter");
+            _pipeline = rd.ComputePipelineCreate(_shader);
+            const RenderingDevice.SamplerFilter linear = RenderingDevice.SamplerFilter.Linear;
+            const RenderingDevice.SamplerRepeatMode repeat = RenderingDevice.SamplerRepeatMode.Repeat;
+            _sampler = rd.SamplerCreate(new RDSamplerState { MinFilter = linear, MagFilter = linear, RepeatU = repeat, RepeatV = repeat });
+            foreach (var g in _all)
+            {
+                g.Buffer = RenderingServer.MultimeshGetBufferRdRid(g.Mesh);
+                g.Command = RenderingServer.MultimeshGetCommandBufferRdRid(g.Mesh);
+                g.Params = rd.UniformBufferCreate(ParamsSize);
+            }
+        }));
+    }
+
+    public override void _ExitTree()
+    {
+        RenderingServer.CallOnRenderThread(Callable.From(() =>
+        {
+            var rd = RenderingServer.GetRenderingDevice();
+            foreach (var g in _all) rd.FreeRid(g.Params);
+            rd.FreeRid(_sampler);
+            rd.FreeRid(_shader);
+        }));
+        foreach (var g in _all)
+        {
+            RenderingServer.FreeRid(g.Instance);
+            RenderingServer.FreeRid(g.Mesh);
+        }
+    }
+
+    private const int ParamsSize = (Terrain.Levels * 2 + 6) * 16 + 80;
+
+    /// <param name="amount">0 none, 1 all.</param>
+    /// <param name="sunHeight">In degrees; a low sun casts shadows into the view from far outside.</param>
+    public void Show(Viewpoint view, Terrain terrain, Camera3D camera, float amount, float snow, float colorPeriod, float sunHeight)
+    {
+        bool any = amount > 0 && terrain.HasGround;
+        var shared = new float[(Terrain.Levels * 2 + 6) * 4];
+        int count = 0;
+        float cell = 0;
+        if (any)
+        {
+            (count, cell) = terrain.CopyGrids(shared, _shapes, _tints);
+            var planes = camera.GetFrustum();
+            for (int i = 0; i < 6; i++)
+            {
+                int at = (Terrain.Levels * 2 + i) * 4;
+                (shared[at], shared[at + 1], shared[at + 2], shared[at + 3]) = (planes[i].Normal.X, planes[i].Normal.Y, planes[i].Normal.Z, planes[i].D);
+            }
+        }
+        var rules = terrain.Rules;
+        float shadow = Math.Min(2.5f / MathF.Tan(Mathf.DegToRad(Math.Max(sunHeight, 1))), 30); // length for a height of 1, with room for slopes
+        Rid[] shapes = [.. _shapes], tints = [.. _tints];
+        foreach (var g in _all)
+        {
+            double exact = Math.Log2(g.Kind.Spacing * view.Unit);
+            int level = (int)Math.Floor(exact) + g.Offset;
             float x = (float)(level - exact); // the lattice grows from -1 to 0, and is replaced from 0 to 1
             float presence = Mathf.SmoothStep(-1, 0, x) * (1 - Mathf.SmoothStep(0, 1, x)) * amount;
-            node.Visible = presence > 0.01f;
-            if (!node.Visible) continue;
+            bool visible = any && presence > 0.01f;
+            RenderingServer.InstanceSetVisible(g.Instance, visible);
+            if (!visible) continue;
             double u = Lattice.Modulo(view.Point.Re, Bits, level, 1024), w = Lattice.Modulo(view.Point.Im, Bits, level, 1024);
-            material.SetShaderParameter("lattice", new Vector2I((int)u, (int)w));
-            material.SetShaderParameter("inside_cell", new Vector2((float)(u - Math.Floor(u)), (float)(w - Math.Floor(w))));
-            material.SetShaderParameter("spacing", (float)(Math.ScaleB(1, level) / view.Unit));
-            material.SetShaderParameter("seed", (level & 255) * 4 + index);
-            material.SetShaderParameter("presence", presence);
+            static float Bits32(int v) => BitConverter.Int32BitsToSingle(v);
+            float[] own =
+            [
+                (float)(u - Math.Floor(u)), (float)(w - Math.Floor(w)), Bits32((int)u), Bits32((int)w),
+                Bits32(count), Terrain.Half, cell, Bits32(g.Kind.Side),
+                (float)(Math.ScaleB(1, level) / view.Unit), Bits32((level & 255) * 4 + g.Index), presence, Bits32(g.Index),
+                g.Kind.Size, g.Kind.Shadow ? g.Kind.Size * shadow : 0, rules.Water, rules.Shape.Ridge ? 1 : 0,
+                rules.Flatten, rules.Plateau, snow, colorPeriod,
+            ];
+            var data = MemoryMarshal.AsBytes(new ReadOnlySpan<float>([.. shared, .. own])).ToArray();
+            RenderingServer.CallOnRenderThread(Callable.From(() => Place(g, data, shapes, tints)));
         }
+    }
+
+    private void Place(Group g, byte[] data, Rid[] shapes, Rid[] tints)
+    {
+        var rd = RenderingServer.GetRenderingDevice();
+        rd.BufferUpdate(g.Params, 0, (uint)data.Length, data);
+        rd.BufferUpdate(g.Command, 4, 4, new byte[4]); // number of instances, counted by the shader
+        RDUniform Buffer(int binding, RenderingDevice.UniformType type, Rid buffer)
+        {
+            var u = new RDUniform { UniformType = type, Binding = binding };
+            u.AddId(buffer);
+            return u;
+        }
+        RDUniform Textures(int binding, Rid[] textures)
+        {
+            var u = new RDUniform { UniformType = RenderingDevice.UniformType.SamplerWithTexture, Binding = binding };
+            foreach (var t in textures)
+            {
+                u.AddId(_sampler);
+                u.AddId(t);
+            }
+            return u;
+        }
+        var set = rd.UniformSetCreate(
+        [
+            Buffer(0, RenderingDevice.UniformType.StorageBuffer, g.Buffer), Buffer(1, RenderingDevice.UniformType.StorageBuffer, g.Command),
+            Textures(2, shapes), Textures(3, tints), Buffer(4, RenderingDevice.UniformType.UniformBuffer, g.Params),
+        ], _shader, 0);
+        long list = rd.ComputeListBegin();
+        rd.ComputeListBindComputePipeline(list, _pipeline);
+        rd.ComputeListBindUniformSet(list, set, 0);
+        rd.ComputeListDispatch(list, (uint)g.Kind.Side / 8, (uint)g.Kind.Side / 8, 1);
+        rd.ComputeListEnd();
+        rd.FreeRid(set);
     }
 
     // Vertex colours: r = brightness, g = share of the wind, b = 1 for wood.
