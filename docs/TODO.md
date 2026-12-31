@@ -13,6 +13,20 @@ Open work and parked ideas. Finished and rejected items are removed; git keeps t
 - [ ] Descent: are the sounds good? They have only been generated, never judged
 - [ ] Licence for the project, needed before sharing. MIT is a common, simple choice
 
+## Graphics (`feature/graphics`)
+
+Goal: free flight as good-looking as Godot allows. First step built: surface relief, rock layers, clouds, reflections, indirect light.
+
+- [ ] Judge it by playing. The default mist went from 0.4 to 0.2, as it hid the water
+- [ ] Hills are still smooth, rounded shapes. Add real rock geometry, in the collision heights, too
+- [ ] Plants, stones and crystals placed by the fractal
+- [ ] Water: larger waves, transparency at the shore, surf
+- [ ] Far shadows and shading from the height grids, beyond the 350 m of the shadow maps
+- [ ] Clouds with volume, their shadows on the land, light shafts, times of day
+- [ ] A better drone model; motion blur; sharper anti-aliasing
+- [ ] Measure at 1440p and 4K; all numbers so far are for 1280×720
+- [ ] The looks besides Natural were not tuned for the new light
+
 ## Descent (parked)
 
 - [ ] Prototype: hearts, gates that show their heart, rising mist, scarcer energy ([DESCENT-NEXT.md](DESCENT-NEXT.md))

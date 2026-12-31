@@ -104,13 +104,15 @@ public abstract class AutoTest(Main main)
         public override void AfterFrame(double delta)
         {
             int places = Places.All.Count;
+            var viewport = Main.GetViewport().GetViewportRid();
+            RenderingServer.ViewportSetMeasureRenderTime(viewport, true); // the frame time is capped by the monitor
             if (_index >= 0)
             {
                 if (Main.Terrain.Busy) return;
-                if (++_settled > 15) _times.Add(delta * 1000);
+                if (++_settled > 15) _times.Add(RenderingServer.ViewportGetMeasuredRenderTimeGpu(viewport));
                 if (_settled < 45) return;
                 string name = _index < places ? $"place{_index:00}" : $"look{_index - places}";
-                GD.Print($"{name} {Places.All[Math.Min(_index, places) % places].Name}, {Look.All[Main.Tuning.Look].Name}: {Summary(_times)}");
+                GD.Print($"{name} {Places.All[Math.Min(_index, places) % places].Name}, {Look.All[Main.Tuning.Look].Name}: GPU {Summary(_times)}");
                 Save($"{folder}/{name}.png");
             }
             Main.ShowOverlay(false);

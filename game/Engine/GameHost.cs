@@ -16,7 +16,7 @@ public abstract partial class GameHost : Node3D
     {
         ShadowEnabled = true, DirectionalShadowMaxDistance = 350, ShadowNormalBias = 1.5f,
     };
-    private readonly ProceduralSkyMaterial _sky = new() { SunAngleMax = 3 };
+    private readonly ShaderMaterial _sky = new();
     private readonly CanvasLayer _ui = new();
     private readonly TickClock _clock = new();
     private readonly Dictionary<int, DroneModel> _models = [];
@@ -65,14 +65,23 @@ public abstract partial class GameHost : Node3D
         AddChild(_caveLights);
         AddChild(Pilot);
         AddChild(Tones);
+        _sky.Shader = GD.Load<Shader>("res://shaders/sky.gdshader");
         _environment = new Godot.Environment
         {
             BackgroundMode = Godot.Environment.BGMode.Sky,
-            Sky = new Sky { SkyMaterial = _sky },
+            // Clouds move, so the light from the sky is updated in every frame, which needs this size.
+            Sky = new Sky { SkyMaterial = _sky, ProcessMode = Sky.ProcessModeEnum.Realtime, RadianceSize = Sky.RadianceSizeEnum.Size256 },
             TonemapMode = Godot.Environment.ToneMapper.Aces,
+            TonemapWhite = 6,
             AmbientLightSource = Godot.Environment.AmbientSource.Sky,
             SsaoEnabled = true,
             SsaoRadius = 2,
+            SsaoIntensity = 2.5f,
+            SsilEnabled = true, // light that one slope throws onto the next
+            SsilRadius = 6,
+            SsrEnabled = true,  // hills mirrored in the water
+            SsrMaxSteps = 48,
+            AdjustmentEnabled = true,
             GlowEnabled = true,
             GlowIntensity = 0.4f,
             FogEnabled = true,
@@ -119,8 +128,13 @@ public abstract partial class GameHost : Node3D
         _sun.RotationDegrees = new Vector3((float)-Tuning.SunHeight.Value, (float)Tuning.SunDirection.Value, 0);
         _sun.LightColor = look.Sun;
         _sun.LightEnergy = look.SunEnergy;
-        _sky.SkyTopColor = look.SkyTop;
-        _sky.SkyHorizonColor = _sky.GroundHorizonColor = _sky.GroundBottomColor = look.Horizon;
+        (_environment.AdjustmentContrast, _environment.AdjustmentSaturation) = (look.Contrast, look.Saturation);
+        _sky.SetShaderParameter("top_color", look.SkyTop);
+        _sky.SetShaderParameter("horizon_color", look.Horizon);
+        _sky.SetShaderParameter("sun_color", look.Sun);
+        _sky.SetShaderParameter("clouds", look.Clouds);
+        Terrain.SetParameter("sun_direction", _sun.Basis.Z);
+        Terrain.SetParameter("sun_color", look.Sun * Math.Min(look.SunEnergy, 1));
         _environment.AmbientLightEnergy = look.Ambient;
         _environment.FogLightColor = look.Horizon;
         _environment.FogDensity = haze;

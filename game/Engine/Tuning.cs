@@ -28,8 +28,8 @@ public sealed class Tuning
     public readonly Slider Terraces = new("Terraces", 0, 0.8, 0.05, 0.35);
     public readonly Slider Period = new("Terrace spacing", 1, 16, 0.5, 4);
     public readonly Slider Water = new("Water level", 0, 4, 0.05, 0.4);
-    public readonly Slider Mist = new("Mist", 0, 1, 0.05, 0.4);
-    public readonly Slider MistHeight = new("Mist height", 1, 30, 0.5, 5);
+    public readonly Slider Mist = new("Mist", 0, 1, 0.05, 0.2);
+    public readonly Slider MistHeight = new("Mist height", 1, 30, 0.5, 4);
     public readonly Slider Snow = new("Snow", 0, 1, 0.05, 0.2);
     public readonly Slider Flatten = new("Tame tall hills", 0, 2, 0.1, 0.5);
     public readonly Slider Plateau = new("Plateau height", 0, 40, 1, 0);

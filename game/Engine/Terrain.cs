@@ -423,8 +423,8 @@ public partial class Terrain : Node3D, IGround
     /// <summary>Surface texture: noise octaves tied to the plane, faded in and out as the scale changes.</summary>
     private void SetNoise()
     {
-        const int octaves = 7, wrap = 1024;
-        const float smallest = 0.15f;
+        const int octaves = 9, wrap = 1024;
+        const float smallest = 0.0375f;
         double exact = Math.Log2(smallest * Unit);
         int first = (int)Math.Floor(exact);
         var bases = new Godot.Vector2[octaves];

@@ -48,6 +48,11 @@ Colour follows ν, so palettes can change without touching the height. Snow and 
 terrain, not the height in the view, and therefore stay in place on a hill while zooming. Water, beaches
 and mist follow the view. A look (`Look.cs`) is a set of colours, sky and light.
 
+**Surface** (`terrain.gdshader`). `bumps` returns the height and slope of a relief made of the noise octaves below. Every octave is
+equally steep, so the surface looks alike at every scale. It tilts the normals only; the shape of the land and collisions
+are unchanged. Layers in the rock follow the iteration count, with finer ones towards the shore, so they stay in
+place while zooming. The sky is a shader with drifting clouds (`sky.gdshader`), which also lights the land and is mirrored in the water.
+
 **Noise octaves** give the ground, the waves and the mist their texture. They are tied to the plane. An
 octave changes its index each time the scale doubles, so nothing may depend on the index, only on the
 size, or the pattern jumps while zooming (`smooth` test).

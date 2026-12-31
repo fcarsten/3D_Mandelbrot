@@ -8,15 +8,15 @@ public sealed record Look(string Name)
     public required Color Low, High, Rock, Shore, Shallow, Deep, Peak;
     public required Color SkyTop, Horizon, Sun;
     public Color? Mist; // default: a lighter horizon
-    public float SunEnergy = 1.4f, Ambient = 0.55f, Rainbow, Glow, Texture = 1;
+    public float SunEnergy = 1.4f, Ambient = 0.55f, Rainbow, Glow, Texture = 1, Clouds = 0.5f, Contrast = 1, Saturation = 1;
 
     public static readonly Look[] All =
     [
         new("Natural")
         {
             Low = new("3f5a26"), High = new("77773f"), Rock = new("6d6259"), Shore = new("c9b58a"),
-            Shallow = new("3f9a94"), Deep = new("0b3550"), Peak = new("eef2f5"),
-            SkyTop = new("3a6fb5"), Horizon = new("b9cfe2"), Sun = new("fff0d8"),
+            Shallow = new("2f8f8c"), Deep = new("062a40"), Peak = new("dfe6ee"),
+            SkyTop = new("3a6fb5"), Horizon = new("b4cbe0"), Sun = new("ffe6c0"), SunEnergy = 2.2f, Ambient = 0.6f, Contrast = 1.08f, Saturation = 1.12f,
         },
         new("Desert dusk")
         {
@@ -35,13 +35,13 @@ public sealed record Look(string Name)
             Low = new("1c2445"), High = new("2b2456"), Rock = new("1a1f3c"), Shore = new("1fb6ff"),
             Shallow = new("06283a"), Deep = new("02060d"), Peak = new("141b33"),
             SkyTop = new("02030a"), Horizon = new("141a3a"), Sun = new("8090ff"),
-            Mist = new("0e1534"), SunEnergy = 0.6f, Ambient = 0.6f, Glow = 1, Texture = 0.3f,
+            Mist = new("0e1534"), SunEnergy = 0.6f, Ambient = 0.6f, Glow = 1, Texture = 0.3f, Clouds = 0,
         },
         new("Relief model")
         {
             Low = new("a8a49c"), High = new("a8a49c"), Rock = new("a8a49c"), Shore = new("a8a49c"),
             Shallow = new("8fa9b8"), Deep = new("5d7a8c"), Peak = new("a8a49c"),
-            SkyTop = new("8d9aa6"), Horizon = new("cfd5da"), Sun = new("ffffff"), SunEnergy = 1.1f, Ambient = 0.35f, Texture = 0,
+            SkyTop = new("8d9aa6"), Horizon = new("cfd5da"), Sun = new("ffffff"), SunEnergy = 1.1f, Ambient = 0.35f, Texture = 0, Clouds = 0,
         },
     ];
 

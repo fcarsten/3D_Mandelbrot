@@ -39,12 +39,16 @@ uniform float glow = 0.0;
 uniform float texture_strength = 1.0;
 uniform bool show_materials = false; // for the test of that name
 
+uniform vec3 sun_direction = vec3(0.0, 1.0, 0.0); // towards the sun
+uniform vec3 sun_color : source_color;
+
 varying vec3 world;
 varying vec2 slope;    // normal x/z
 varying float height;
 varying float level_ground; // upward part of the normal before flattening, so that materials stay in place
 varying float inside;
 varying float nu;
+varying float shore_distance; // roughly, in units
 varying float risen;   // with a plateau: share of its height that the land has reached
 const float PLATEAU_RELIEF = 0.35, PLATEAU_PERIOD = 3.0; // as in Rules.Flattened
 
@@ -181,6 +185,7 @@ void vertex() {
     slope = n3.xz;
     inside = s.a;
     nu = n;
+    shore_distance = abs(s.r);
 #ifdef CAVE
     world.y = height;
 #else
@@ -210,9 +215,9 @@ vec4 mist(vec3 eye, vec3 point) {
     vec2 p = (eye + ray * enter).xz;
     float px = dist * enter * 0.0015;
     float billow = 0.0;
-    for (int i = 3; i < OCTAVES; i++) {
+    for (int i = 5; i < OCTAVES; i++) {
         float w = noise_weight[i] * 1.6 * (1.0 - smoothstep(0.25, 0.9, px / noise_size[i]));
-        w *= smoothstep(2.0, 3.0, octave_level(i)); // the smallest octave fades in and out
+        w *= smoothstep(4.0, 5.0, octave_level(i)); // the smallest octave fades in and out
         vec2 drift = vec2(0.12, 0.07) * TIME; // the same for all octaves, see octave_level
         if (w > 0.001) billow += w * (noise(p / noise_size[i] + noise_base[i] + drift) * 2.0 - 1.0);
     }
@@ -231,6 +236,27 @@ vec4 mist(vec3 eye, vec3 point) {
 }
 #endif
 
+// Tilts a normal by the slope of a relief on the surface.
+vec3 tilt(vec3 n, vec3 slope3) {
+    return normalize(n - (slope3 - n * dot(slope3, n)));
+}
+
+// Layers in the rock along lines of equal iteration count, which stay in place while zooming. Their width in units
+// stays about the same, as finer ones fade in.
+float layers(float count, float distance_to_shore, float wobble) {
+    float level = log2(max(distance_to_shore, 0.25)) + 0.3, k = floor(level);
+    float q = count * exp2(k);
+    float a = noise(vec2(q + wobble * 0.5, 7.0)), b = noise(vec2(q * 2.0 + wobble * 0.5, 7.0));
+    return (mix(a, b, level - k) * 2.0 - 1.0) * (1.0 - smoothstep(1e5, 5e5, q)); // too fine for a float
+}
+
+// Size of a pixel on a surface. Seen at a shallow angle, it is long and narrow; a size in between keeps texture there
+// without flicker.
+float footprint(vec3 dx, vec3 dy) {
+    float a = length(dx), b = length(dy), most = max(a, b);
+    return max(sqrt(a * b), 0.4 * most);
+}
+
 float contour_line(float value, float spacing, float width) {
     float d = abs(fract(value / spacing + 0.5) - 0.5) * spacing / width;
     return 1.0 - smoothstep(0.5, 1.6, d);
@@ -239,6 +265,9 @@ float contour_line(float value, float spacing, float width) {
 void fragment() {
     if (all(greaterThan(world.xz, hole.xy)) && all(lessThan(world.xz, hole.zw))) discard;
     float px = max(length(dFdx(world.xz)), length(dFdy(world.xz)));
+#ifndef CAVE
+    px = footprint(vec3(dFdx(world.xz), 0.0), vec3(dFdy(world.xz), 0.0));
+#endif
     vec3 n = vec3(slope.x, sqrt(max(1.0 - dot(slope, slope), 0.02)), slope.y);
 #ifdef CAVE
     float count = nu;
@@ -276,38 +305,45 @@ void fragment() {
     if (water) {
         float depth = ridge ? 1.5 : water_level - height + inside * 1.5;
         ALBEDO = mix(shallow_color, deep_color, 1.0 - exp(-2.5 * depth));
-        float foam = ridge ? 0.0 : (1.0 - smoothstep(0.0, 0.05, depth)) * (1.0 - smoothstep(0.02, 0.2, px));
-        ALBEDO = mix(ALBEDO, vec3(0.9), foam * 0.6);
+        // Foam comes and goes along the shore, broken up by noise.
+        float lace = grain(world.xz + vec2(0.1, 0.06) * sin(TIME * 0.5), mat2(1.0), px);
+        float reach = 0.05 + 0.035 * sin(TIME * 0.8 + 3.0 * lace);
+        float foam = ridge ? 0.0 : smoothstep(reach + 0.05, reach - 0.03, depth + 0.10 * lace) * (1.0 - smoothstep(0.03, 0.4, px));
+        ALBEDO = mix(ALBEDO, vec3(0.9), foam * 0.75);
         vec2 wave = vec2(0.0);
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < 6; i++) {
             float w = noise_weight[i] * (1.0 - smoothstep(0.25, 0.9, px / noise_size[i]));
-            w *= 1.0 - smoothstep(2.0, 3.0, octave_level(i)); // the largest octave fades in and out
+            w *= 1.0 - smoothstep(4.0, 5.0, octave_level(i)); // the largest octave fades in and out
             if (w < 0.001) continue;
             vec2 q = world.xz / noise_size[i] + noise_base[i];
             float t = TIME * 0.7; // the same for all octaves, see octave_level
             wave += w * 5.0 * (vec2(noise(q + vec2(t, 0.4 * t)), noise(q + vec2(-0.5 * t, t) + 40.0)) * 2.0 - 1.0);
         }
-        n = normalize(vec3(wave.x * 0.035, 1.0, wave.y * 0.035));
-        ROUGHNESS = 0.12;
-        SPECULAR = 0.6;
+        n = normalize(vec3(wave.x * 0.06, 1.0, wave.y * 0.06));
+        ROUGHNESS = mix(mix(0.05, 0.2, smoothstep(0.02, 1.0, px)), 0.8, foam);
+        SPECULAR = 0.5;
         METALLIC = 0.0;
         EMISSION = deep_color * glow * 0.15;
     } else {
         // On steep faces use a vertical projection, otherwise the pattern smears.
         float upright = smoothstep(0.80, 0.60, n.y);
-        float g = grain(world.xz, mat2(1.0), px);
+        float steep_rock = 1.0 - smoothstep(0.55, 0.85, level_ground);
+        vec3 b = bumps(world.xz, mat2(1.0), px, steep_rock);
+        vec3 bend = vec3(b.y, 0.0, b.z);
+        float g = b.x;
         if (upright > 0.0) {
-            float px3 = max(length(dFdx(world)), length(dFdy(world)));
-            float side = mix(grain(world.zy, mat2(vec2(0.0), vec2(1.0, 0.0)), px3), grain(world.xy, mat2(vec2(1.0, 0.0), vec2(0.0)), px3),
-                smoothstep(-0.2, 0.2, abs(slope.y) - abs(slope.x)));
-            g = mix(g, side, upright);
+            float px3 = footprint(dFdx(world), dFdy(world));
+            float facing = smoothstep(-0.2, 0.2, abs(slope.y) - abs(slope.x));
+            vec3 x = bumps(world.zy, mat2(vec2(0.0), vec2(1.0, 0.0)), px3, steep_rock), z = bumps(world.xy, mat2(vec2(1.0, 0.0), vec2(0.0)), px3, steep_rock);
+            g = mix(g, mix(x.x, z.x, facing), upright);
+            bend = mix(bend, mix(vec3(0.0, x.z, x.y), vec3(z.y, z.z, 0.0), facing), upright);
         }
         g *= texture_strength;
         float rise = ridge ? -height : height - water_level;
         float near_set = 1.0 - smoothstep(0.15, 0.9, abs(rise) + g * 0.25);
         float band = 0.5 + 0.5 * sin(TAU * nu / color_period + g * 0.8);
         // Snow follows the iteration count, so it stays in place on a hill while zooming.
-        float cold = 0.5 + 0.5 * sin(TAU * nu / (color_period * 0.7) + 1.0) + g * 0.12;
+        float cold = 0.5 + 0.5 * sin(TAU * nu / (color_period * 0.7) + 1.0) + g * 0.35;
         float snowy = smoothstep(1.0 - snow, 1.12 - snow, cold) * step(0.001, snow) * smoothstep(1.0, 4.0, rise);
         snowy *= smoothstep(0.6, 0.85, level_ground);
         float rocky = 1.0 - smoothstep(0.62, 0.78, level_ground + g * 0.08);
@@ -319,14 +355,21 @@ void fragment() {
             float cold_region = 0.5 + 0.5 * sin(TAU * nu / (color_period * 4.0) + 1.0) + g * 0.02;
             snowy = smoothstep(1.0 - snow, 1.02 - snow, cold_region) * step(0.001, snow);
         }
-        vec3 col = mix(low_color, high_color, band);
+        float strata = layers(nu, shore_distance, g) * texture_strength;
+        vec3 stone = rock_color * (1.0 + 0.35 * strata) * mix(vec3(1.0), vec3(1.08, 1.0, 0.90), 0.5 + 0.5 * strata);
+        vec3 col = mix(low_color, high_color, clamp(band + 0.45 * g, 0.0, 1.0));
         col = mix(col, 0.5 + 0.45 * cos(TAU * (nu / color_period + vec3(0.0, 0.33, 0.67))), rainbow);
         col = mix(col, peak_color, snowy);
-        col = mix(col, rock_color, rocky * (1.0 - rainbow));
+        col = mix(col, stone, rocky * (1.0 - rainbow));
         col = mix(col, shore_color, near_set);
-        ALBEDO = col * (1.0 + 0.28 * g);
-        ROUGHNESS = 0.92;
-        SPECULAR = 0.25;
+        // Hollows in the surface are darker, get less light from the sky, and tilt the light of the sun.
+        float smoothed = max(snowy * (1.0 - rocky) * 0.75, near_set * 0.7);
+        ALBEDO = col * (1.0 + mix(0.45, 0.12, smoothed) * g);
+        AO = clamp(1.0 + 0.9 * g * (1.0 - smoothed), 0.35, 1.0);
+        AO_LIGHT_AFFECT = 0.25;
+        n = tilt(n, bend * texture_strength * mix(0.5, 0.8, rocky) * (1.0 - smoothed));
+        ROUGHNESS = mix(mix(0.95, 0.8, rocky), 0.55, snowy * (1.0 - rocky));
+        SPECULAR = 0.3;
         // Glowing contour lines of the iteration count,
         // spaced so that they stay about 10 to 20 pixels apart at any distance and zoom.
         float w = max(fwidth(nu), 1e-5);
@@ -352,6 +395,11 @@ void fragment() {
     vec4 m = mist(CAMERA_POSITION_WORLD, world);
     float haze = 1.0 - exp(-distance(CAMERA_POSITION_WORLD, world) * haze_density);
     float total = 1.0 - (1.0 - m.a) * (1.0 - haze);
-    FOG = vec4((m.rgb * m.a * (1.0 - haze) + haze_color * haze) / max(total, 1e-4), total);
+    // Haze and mist glow in the direction of the sun.
+    float toward = pow(max(dot(normalize(world - CAMERA_POSITION_WORLD), sun_direction), 0.0), 5.0);
+    m.rgb *= 0.86;
+    m.rgb += sun_color * 0.25 * toward;
+    vec3 air = haze_color + sun_color * 0.22 * toward;
+    FOG = vec4((m.rgb * m.a * (1.0 - haze) + air * haze) / max(total, 1e-4), total);
 #endif
 }
