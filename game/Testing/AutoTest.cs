@@ -147,7 +147,7 @@ public abstract class AutoTest(Main main)
         private int _flight = -1, _step, _settled;
         private readonly int[] _seen = new int[6], _gone = new int[6], _new = new int[6], _changed = new int[6];
         private bool _ok = true;
-        private Dictionary<(int, int, int), float> _last = [];
+        private Dictionary<(int, int, int), List<float>> _last = [];
         private Viewpoint _start;
 
         public override void AfterFrame(double delta)
@@ -166,7 +166,7 @@ public abstract class AutoTest(Main main)
                 for (int i = 0; i < 6; i++)
                 {
                     if (_seen[i] == 0) continue;
-                    bool ok = _gone[i] + _new[i] == 0 && _changed[i] <= 1 + _seen[i] / 5000; // two in the same 5 cm are confused
+                    bool ok = _gone[i] + _new[i] + _changed[i] == 0;
                     _ok &= ok;
                     GD.Print($"{(ok ? "ok  " : "FAIL")} flight {_flight}, {Names[i]}: {_seen[i]} seen, {_gone[i]} vanished, {_new[i]} appeared, {_changed[i]} changed their size suddenly");
                 }
@@ -189,29 +189,34 @@ public abstract class AutoTest(Main main)
         private void Compare()
         {
             var o = _start.OffsetTo(View.Point);
-            var now = new Dictionary<(int, int, int), float>();
+            var now = new Dictionary<(int, int, int), List<float>>();
             // By place in the plane, in steps of 5 cm; neighbouring steps are looked up, too.
             foreach (var (kind, at, size) in Main.Scatter.ReadBack())
-                now[(kind, Mathf.RoundToInt((at.X + o.Real) * 20), Mathf.RoundToInt((at.Z + o.Imaginary) * 20))] = size;
-            float Away((int, int Y, int Z) k) => new Vector2((float)(k.Y / 20.0 - o.Real), (float)(k.Z / 20.0 - o.Imaginary)).Length();
-            static float? Find(Dictionary<(int, int, int), float> all, (int K, int X, int Z) k, float size)
             {
-                float? best = null; // tufts of grass may be this close to each other
+                var k = (kind, Mathf.RoundToInt((at.X + o.Real) * 20), Mathf.RoundToInt((at.Z + o.Imaginary) * 20));
+                if (!now.TryGetValue(k, out var here)) now[k] = here = [];
+                here.Add(size); // tufts of grass may be this close to each other
+            }
+            float Away((int, int Y, int Z) k) => new Vector2((float)(k.Y / 20.0 - o.Real), (float)(k.Z / 20.0 - o.Imaginary)).Length();
+            static float? Find(Dictionary<(int, int, int), List<float>> all, (int K, int X, int Z) k, float size)
+            {
+                float? best = null;
                 for (int x = -1; x <= 1; x++)
                     for (int z = -1; z <= 1; z++)
-                        if (all.TryGetValue((k.K, k.X + x, k.Z + z), out float s) && (best == null || Math.Abs(s - size) < Math.Abs(best.Value - size))) best = s;
+                        foreach (float s in all.GetValueOrDefault((k.K, k.X + x, k.Z + z)) ?? [])
+                            if (best == null || Math.Abs(s - size) < Math.Abs(best.Value - size)) best = s;
                 return best;
             }
             if (_last.Count > 0)
             {
-                foreach (var (k, size) in _last)
+                foreach (var (k, size) in _last.SelectMany(p => p.Value.Select(s => (p.Key, s))))
                 {
                     if (Away(k) > Reach[k.Item1] || size < 0.03f) continue;
                     _seen[k.Item1]++;
                     if (Find(now, k, size) is not { } s) _gone[k.Item1]++;
                     else if (Math.Abs(s - size) > 0.2f * Full[k.Item1]) _changed[k.Item1]++;
                 }
-                foreach (var (k, size) in now)
+                foreach (var (k, size) in now.SelectMany(p => p.Value.Select(s => (p.Key, s))))
                     if (Away(k) < Reach[k.Item1] && size >= 0.03f && Find(_last, k, size) == null) _new[k.Item1]++;
             }
             _last = now;

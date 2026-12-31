@@ -62,7 +62,8 @@ height and chance of growth, and passes on only those that may be in view or cas
 less than 0.1 ms. They are decoration: nothing collides with them.
 Whether something grows is read from one grid that covers all of its lattice, not from the finest, or plants would vanish on
 approach (`stay` test). Conifers and snow share the same regions of iteration counts, broadleaf trees take the rest, and autumn colours come in rings
-around the set. Small leaves and needles are cut out of larger faces, close by only.
+around the set. Below a height of about 60 pixels, trees and bushes have a simple shape with a
+fraction of the corners. Small leaves and needles are cut out of larger faces, close by only.
 
 **Waves and cloud shadows** are noise octaves tied to the plane, like those below. Waves are at most 0.3 m high, less than the
 least height of a drone, and calm at the shore. The shadows do not belong to the clouds seen in the sky.

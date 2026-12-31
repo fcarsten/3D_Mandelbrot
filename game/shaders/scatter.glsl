@@ -41,6 +41,8 @@ layout(set = 0, binding = 4, std140) uniform Params {
     float plateau;
     float snow;
     float color_period;
+    vec4 eye;            // position of the camera; w: size that needs detail at a distance of 1 is 1 / w
+    int shape;           // 0 = the only one, 1 = detailed, for close by, 2 = simple, for the distance
 };
 
 uint mixed(uint h) {
@@ -137,6 +139,9 @@ void main() {
     for (int i = 0; i < 6; i++) {
         if (dot(planes[i].xyz, base) - planes[i].w > margin + 1.5 * big) return;
     }
+
+    // Plants change at different distances, so that no line of change is seen.
+    if (shape != 0 && (big * eye.w > distance(eye.xyz, base) * (0.85 + 0.3 * q.w)) != (shape == 1)) return;
 
     Instance o;
     mat3 m = spin * mat3(vec3(stretch.x, 0.0, 0.0), vec3(0.0, stretch.y, 0.0), vec3(0.0, 0.0, stretch.z)) * big;

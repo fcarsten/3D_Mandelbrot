@@ -18,15 +18,28 @@ Open work and parked ideas. Finished and rejected items are removed; git keeps t
 Goal: free flight as good-looking as Godot allows. Built: surface relief, rock layers and ledges,
 conifers, broadleaf trees, bushes, flowers, grass and stones, clouds and their shadows, waves, reflections, indirect light.
 
-- [ ] Judge it by playing. The default mist went from 0.4 to 0.2, as it hid the water
-- [ ] Plants: several shapes for each kind, bark, crystals. From a middle distance the leaves of trees still look like cards
-- [ ] Plants drawn from far away have as many corners as those close by. A simple shape for the distance would save GPU time
-      (plants cost up to 1.7 ms, most over the whole set, where many are in view)
+Next, in this order:
+
+- [ ] Measure `dive` and `plants=` with and without `bare` while no other game runs, and update the speeds in `DESIGN.md`. The simple
+      shapes for distant plants were only measured beside another game. The worst frame of a dive was 19.7 ms before them
+- [ ] Water: clear and shallow at the shore, surf
+- [ ] Clouds with volume, light shafts, times of day. The shadows on the land do not belong to the clouds in the sky yet
+
+To judge by playing:
+
+- [ ] Do plants flicker, or visibly change their shape on approach (at a height of about 60 pixels)?
+- [ ] The default mist went from 0.4 to 0.2, as it hid the water
+- [ ] Shadows of plants with a very low sun
+- [ ] When all is well, merge `feature/graphics` into `main`
+
+Later:
+
+- [ ] Stones on steep slopes and at the water's edge seem to float. Sink them deeper there, or leave them out
+- [ ] Plants: several shapes for each kind, bark, crystals. Leaves of bushes are too large, and crowns still look a little like cards
+- [ ] Debug display: copy the position, and start or jump to one, to return to a spot where something was wrong
 - [ ] The drone flies through trees and stones. Let it collide, or keep plants out of its way?
 - [ ] Roam and Descent have the same plants and rocks now. Do they suit those games?
-- [ ] Water: transparency at the shore, surf
 - [ ] Far shadows and shading from the height grids, beyond the 350 m of the shadow maps
-- [ ] Clouds with volume, light shafts, times of day
 - [ ] A better drone model; motion blur; sharper anti-aliasing
 - [ ] Measure at 4K
 - [ ] Tune the looks besides Natural; Neon night is still dark over water

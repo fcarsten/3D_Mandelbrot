@@ -14,13 +14,19 @@ public partial class Scatter : Node3D
 {
     /// <param name="Spacing">Least distance in units between lattice points.</param>
     /// <param name="Side">Points along each side of the area around the viewer, a multiple of 8.</param>
-    private sealed record Kind(Mesh Mesh, float Spacing, int Side, float Size, bool Shadow);
+    /// <param name="Simple">Shape with fewer corners for the distance.</param>
+    private sealed record Kind(Mesh Mesh, Mesh? Simple, float Spacing, int Side, float Size, bool Shadow);
 
-    private sealed record Group(Kind Kind, int Index, int Offset, ShaderMaterial Material, Rid Mesh, Rid Instance)
+    private sealed record Group(Kind Kind, int Index, int Offset, Shape Shape, ShaderMaterial Material, Rid Mesh, Rid Instance)
     {
         public Rid Buffer, Command, Params; // set on the render thread
         public bool Shown;
     }
+
+    private enum Shape { Only, Detailed, Simple } // numbers as in scatter.glsl
+
+    /// <summary>Height in pixels below which the simple shape is used.</summary>
+    private const float SimpleBelow = 60;
 
     private const int Lattices = 2, Bits = Places.Bits;
     private readonly List<Group> _all = [];
@@ -35,21 +41,22 @@ public partial class Scatter : Node3D
         // In the order of the numbers in the shaders
         Kind[] kinds =
         [
-            new(Conifer(), 4.5f, 96, 4.2f, true), new(Stone(), 2.6f, 64, 1, true), new(Grass(), 0.4f, 128, 0.55f, false),
-            new(Broadleaf(), 5.5f, 80, 4, true), new(Bush(), 1.9f, 96, 0.8f, true), new(Flowers(), 0.5f, 96, 0.4f, false),
+            new(Conifer(false), Conifer(true), 4.5f, 96, 4.2f, true), new(Stone(), null, 2.6f, 64, 1, true), new(Grass(), null, 0.4f, 128, 0.55f, false),
+            new(Broadleaf(false), Broadleaf(true), 5.5f, 80, 4, true), new(Bush(false), Bush(true), 1.9f, 96, 0.8f, true), new(Flowers(), null, 0.5f, 96, 0.4f, false),
         ];
         var shader = GD.Load<Shader>("res://shaders/scatter.gdshader");
         for (int i = 0; i < kinds.Length; i++)
         {
             var kind = kinds[i];
-            for (int j = 0; j < Lattices; j++)
+            Shape[] shapes = kind.Simple == null ? [Shape.Only] : [Shape.Detailed, Shape.Simple];
+            foreach (var (j, shape) in Enumerable.Range(0, Lattices).SelectMany(j => shapes.Select(s => (j, s))))
             {
                 var material = new ShaderMaterial { Shader = shader };
                 material.SetShaderParameter("kind", i);
                 var many = RenderingServer.MultimeshCreate();
                 RenderingServer.MultimeshAllocateData(many, kind.Side * kind.Side, RenderingServer.MultimeshTransformFormat.Transform3D,
                     colorFormat: false, customDataFormat: true, useIndirect: true);
-                RenderingServer.MultimeshSetMesh(many, kind.Mesh.GetRid());
+                RenderingServer.MultimeshSetMesh(many, (shape == Shape.Simple ? kind.Simple! : kind.Mesh).GetRid());
                 var instance = RenderingServer.InstanceCreate();
                 RenderingServer.InstanceSetBase(instance, many);
                 RenderingServer.InstanceGeometrySetMaterialOverride(instance, material.GetRid());
@@ -57,7 +64,7 @@ public partial class Scatter : Node3D
                 RenderingServer.InstanceGeometrySetCastShadowsSetting(instance,
                     kind.Shadow ? RenderingServer.ShadowCastingSetting.On : RenderingServer.ShadowCastingSetting.Off);
                 RenderingServer.InstanceSetVisible(instance, false);
-                _all.Add(new Group(kind, i, j, material, many, instance));
+                _all.Add(new Group(kind, i, j, shape, material, many, instance));
             }
         }
     }
@@ -125,7 +132,7 @@ public partial class Scatter : Node3D
         return found;
     }
 
-    private const int ParamsSize = (Terrain.Levels * 2 + 6) * 16 + 80;
+    private const int ParamsSize = (Terrain.Levels * 2 + 6) * 16 + 112;
 
     /// <param name="amount">0 none, 1 all.</param>
     /// <param name="sunHeight">In degrees; a low sun casts shadows into the view from far outside.</param>
@@ -146,6 +153,8 @@ public partial class Scatter : Node3D
             }
         }
         var rules = terrain.Rules;
+        var eye = camera.GlobalPosition;
+        float pixels = camera.GetViewport().GetVisibleRect().Size.Y / (2 * MathF.Tan(Mathf.DegToRad(camera.Fov) / 2)); // of something of size 1 at a distance of 1
         float shadow = Math.Min(2.5f / MathF.Tan(Mathf.DegToRad(Math.Max(sunHeight, 1))), 30); // length for a height of 1, with room for slopes
         Rid[] shapes = [.. _shapes], tints = [.. _tints];
         foreach (var g in _all)
@@ -167,6 +176,8 @@ public partial class Scatter : Node3D
                 (float)(Math.ScaleB(1, level) / view.Unit), Bits32((level & 255) * 8 + g.Index), presence, Bits32(g.Index),
                 g.Kind.Size, KeepAll ? 1e9f : g.Kind.Shadow ? g.Kind.Size * shadow : 0, rules.Water, rules.Shape.Ridge ? 1 : 0,
                 rules.Flatten, rules.Plateau, snow, colorPeriod,
+                eye.X, eye.Y, eye.Z, pixels / SimpleBelow,
+                Bits32((int)g.Shape), 0, 0, 0,
             ];
             var data = MemoryMarshal.AsBytes(new ReadOnlySpan<float>([.. shared, .. own])).ToArray();
             RenderingServer.CallOnRenderThread(Callable.From(() => Place(g, data, shapes, tints)));
@@ -244,14 +255,14 @@ public partial class Scatter : Node3D
         }
     }
 
-    private static Mesh Conifer()
+    private static Mesh Conifer(bool simple)
     {
         var t = new SurfaceTool();
         t.Begin(Mesh.PrimitiveType.Triangles);
         var random = new Random(11);
-        Limb(t, Vector3.Zero, Vector3.Up * 0.99f, 0.028f, 0.001f, 5, new Color(0.9f, 0, 1, 0), new Color(0.9f, 0.5f, 1, 0));
+        Limb(t, Vector3.Zero, Vector3.Up * 0.99f, 0.028f, 0.001f, simple ? 3 : 5, new Color(0.9f, 0, 1, 0), new Color(0.9f, 0.5f, 1, 0));
         Limb(t, Vector3.Up * 0.2f, Vector3.Up * 0.86f, 0.11f, 0, 6, new Color(0.35f, 0.1f, 0, 0), new Color(0.5f, 0.5f, 0, 0)); // dark inside
-        const int whorls = 14;
+        int whorls = simple ? 9 : 14;
         for (int w = 0; w < whorls; w++)
         {
             float share = w / (whorls - 1f), y = 0.17f + 0.81f * share, reach = 0.045f + 0.235f * MathF.Pow(1 - share, 0.85f);
@@ -266,6 +277,12 @@ public partial class Scatter : Node3D
                     Vector3.Up * (y + length * (0.12f - 0.75f * along + 0.32f * along * along) - MathF.Abs(side) * 0.35f) + way * (length * along) + across * side;
                 Color Shade(float along) => new(0.45f + 0.8f * along, sway * along, 0, 1 - 0.55f * along);
                 Vector3 normal = (way * 0.8f + Vector3.Up * 0.6f).Normalized(), left = (normal - across * 0.5f).Normalized(), right = (normal + across * 0.5f).Normalized();
+                if (simple)
+                {
+                    foreach (int side in (int[])[-1, 1])
+                        Face(t, (At(0, 0), normal, Shade(0.1f)), (At(0.62f, side * length * 0.42f), side < 0 ? left : right, Shade(0.7f) with { A = 0.35f }), (At(1, 0), normal, Shade(0.85f)));
+                    continue;
+                }
                 // Twigs on both sides give the branch a jagged outline.
                 for (int k = 0; k < 3; k++)
                 {
@@ -279,8 +296,9 @@ public partial class Scatter : Node3D
     }
 
     /// <summary>A ball of leaves around a dark inside.</summary>
-    private static void Leaves(SurfaceTool t, Random random, Vector3 middle, float radius, int count, float size, Vector3 crown, float sway)
+    private static void Leaves(SurfaceTool t, Random random, Vector3 middle, float radius, int count, float size, Vector3 crown, float sway, bool simple)
     {
+        if (simple) (count, size) = (count / 5, size * 2);
         Color dark = new(0.4f, sway * 0.5f, 0, 0);
         for (int i = 0; i < 5; i++)
         {
@@ -307,14 +325,14 @@ public partial class Scatter : Node3D
         }
     }
 
-    private static Mesh Broadleaf()
+    private static Mesh Broadleaf(bool simple)
     {
         var t = new SurfaceTool();
         t.Begin(Mesh.PrimitiveType.Triangles);
         var random = new Random(4);
         Color wood = new(1, 0, 1, 0), twig = new(0.9f, 0.3f, 1, 0);
         Vector3 fork = new(0.02f, 0.36f, -0.01f), crown = new(0, 0.6f, 0);
-        Limb(t, Vector3.Zero, fork, 0.045f, 0.03f, 6, wood, wood);
+        Limb(t, Vector3.Zero, fork, 0.045f, 0.03f, simple ? 3 : 6, wood, wood);
         (Vector3 At, float Radius)[] balls =
         [
             (new(0, 0.82f, 0.02f), 0.17f), (new(0.2f, 0.62f, 0.05f), 0.17f), (new(-0.12f, 0.64f, 0.19f), 0.17f), (new(-0.17f, 0.58f, -0.12f), 0.18f),
@@ -322,19 +340,19 @@ public partial class Scatter : Node3D
         ];
         foreach (var (at, radius) in balls)
         {
-            Limb(t, fork, at, 0.02f, 0.006f, 3, wood, twig);
-            Leaves(t, random, at, radius, 66, 0.046f, crown, 0.3f + 0.6f * at.Y);
+            if (!simple) Limb(t, fork, at, 0.02f, 0.006f, 3, wood, twig);
+            Leaves(t, random, at, radius, 66, 0.046f, crown, 0.3f + 0.6f * at.Y, simple);
         }
         return t.Commit();
     }
 
-    private static Mesh Bush()
+    private static Mesh Bush(bool simple)
     {
         var t = new SurfaceTool();
         t.Begin(Mesh.PrimitiveType.Triangles);
         var random = new Random(9);
         (Vector3 At, float Radius)[] balls = [(new(0, 0.38f, 0), 0.4f), (new(0.36f, 0.24f, 0.1f), 0.3f), (new(-0.2f, 0.22f, 0.32f), 0.28f), (new(-0.15f, 0.26f, -0.33f), 0.27f)];
-        foreach (var (at, radius) in balls) Leaves(t, random, at, radius, 46, 0.105f, new Vector3(0, 0.1f, 0), 0.5f);
+        foreach (var (at, radius) in balls) Leaves(t, random, at, radius, 46, 0.105f, new Vector3(0, 0.1f, 0), 0.5f, simple);
         return t.Commit();
     }
 
