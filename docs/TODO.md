@@ -16,17 +16,16 @@ Open work and parked ideas. Finished and rejected items are removed; git keeps t
 ## Graphics (`feature/graphics`)
 
 Goal: free flight as good-looking as Godot allows. Built: surface relief, rock layers and ledges,
-conifers, broadleaf trees, bushes, flowers, grass and stones, clouds and their shadows, waves, reflections, indirect light.
+conifers, broadleaf trees, bushes, flowers, grass and stones, clouds and their shadows, waves, clear
+shallow water with surf, reflections, indirect light.
 
 Next, in this order:
 
-- [ ] Measure `dive` and `plants=` with and without `bare` while no other game runs, and update the speeds in `DESIGN.md`. The simple
-      shapes for distant plants were only measured beside another game. The worst frame of a dive was 19.7 ms before them
-- [ ] Water: clear and shallow at the shore, surf
 - [ ] Clouds with volume, light shafts, times of day. The shadows on the land do not belong to the clouds in the sky yet
 
 To judge by playing:
 
+- [ ] Water: is it calm enough, does the surf look right in motion, do the light patterns on the ground flicker?
 - [ ] Do plants flicker, or visibly change their shape on approach (at a height of about 60 pixels)?
 - [ ] The default mist went from 0.4 to 0.2, as it hid the water
 - [ ] Shadows of plants with a very low sun
@@ -34,6 +33,8 @@ To judge by playing:
 
 Later:
 
+- [ ] Each dive has one frame of 18 to 30 ms, with the old and the new water. Once, one of 137 ms was seen. Find the cause
+- [ ] Stones and plants do not show under water, nor do they stand in it
 - [ ] Stones on steep slopes and at the water's edge seem to float. Sink them deeper there, or leave them out
 - [ ] Plants: several shapes for each kind, bark, crystals. Leaves of bushes are too large, and crowns still look a little like cards
 - [ ] Debug display: copy the position, and start or jump to one, to return to a spot where something was wrong
@@ -87,7 +88,8 @@ Later:
 
 ## Small things
 
-- [ ] Tiny white dots were once seen along a border between detail levels. Mostly fixed; watch for them
+- [ ] Tiny white dots along the horizon: the cause was found (values out of range at the edges of triangles seen edge-on). Watch
+      whether any are left
 - [ ] `bench` prints four harmless `ERROR` lines about leaked resources when it ends
 - [ ] Measure speed in places with much open water, which cost the most
 

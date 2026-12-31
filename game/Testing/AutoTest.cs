@@ -223,11 +223,13 @@ public abstract class AutoTest(Main main)
         }
     }
 
-    /// <summary>Captures plants, first from above and then from low above the ground, with GPU times.</summary>
+    /// <summary>Captures plants, first from above and then from low above the ground, and shores, with GPU times.</summary>
     private sealed class Plants(Main main, string folder, bool bare) : AutoTest(main)
     {
         private static readonly (int Place, double X, double Y, float Heading)[] Spots =
-            [(0, 0, 60, 0), (0, 25, -20, 0.6f), (0, -40, -10, 2.5f), (0, 10, 38, 4), (1, 20, 0, 1), (2, 0, -25, 0), (3, 15, 15, 5), (5, -20, 10, 3), (8, 10, 20, 2), (12, 30, 30, 1)];
+            [(0, 0, 60, 0), (0, 25, -20, 0.6f), (0, -40, -10, 2.5f), (0, 10, 38, 4), (1, 20, 0, 1), (2, 0, -25, 0), (3, 15, 15, 5), (5, -20, 10, 3), (8, 10, 20, 2), (12, 30, 30, 1),
+                (0, 25, -20, 0.6f), (1, 20, 0, 1), (12, 30, 30, 1)];
+        private const int Shores = 10; // from here on, a look down at the shore
         private readonly List<double> _times = [];
         private int _index = -1, _settled;
 
@@ -254,7 +256,8 @@ public abstract class AutoTest(Main main)
             }
             var (place, x, y, heading) = Spots[_index];
             var p = Places.All[place];
-            Main.World.Place(Main.Me, new StartPoint(new Viewpoint(p.Center, p.Width).Move(x, y), _index == 0 ? 55 : 4, heading, _index == 0 ? -0.75f : -0.12f));
+            bool shore = _index >= Shores;
+            Main.World.Place(Main.Me, new StartPoint(new Viewpoint(p.Center, p.Width).Move(x, y), _index == 0 ? 55 : shore ? 2.5f : 4, heading, _index == 0 ? -0.75f : shore ? -0.4f : -0.12f));
             Main.Pilot.Cockpit = true;
         }
     }

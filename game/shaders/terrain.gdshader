@@ -279,13 +279,36 @@ float contour_line(float value, float spacing, float width) {
     return 1.0 - smoothstep(0.5, 1.6, d);
 }
 
+// Depth of the water as drawn
+float bed_depth(float real, float share_inside) {
+    // Triangles seen edge-on, as at the horizon, can give values far outside their range at the edges of a pixel.
+    return 2.2 * clamp(real, 0.0, 1.0) + 4.0 * clamp(share_inside, 0.0, 1.0); // the set itself is deep
+}
+
+// Net of light that waves throw onto the ground: -0.2 to about 0.7. Its octaves fade in and out by their size.
+float caustics(vec2 p, float px) {
+    float sum = 0.0;
+    for (int i = 1; i < 6; i++) {
+        float l = octave_level(i);
+        float w = smoothstep(1.5, 2.5, l) * (1.0 - smoothstep(3.5, 4.5, l)) * (1.0 - smoothstep(0.1, 0.4, px / noise_size[i]));
+        if (w < 0.001) continue;
+        vec2 q = p / noise_size[i] + noise_base[i];
+        float t = TIME * 0.5;
+        float net = 1.0 - abs(noise(q + vec2(t, 0.3 * t)) + noise(q + vec2(-0.4 * t, 0.8 * t) + 40.0) - 1.0) * 2.2;
+        net = max(net, 0.0);
+        sum += w * (net * net * net * 1.6 - 0.4);
+    }
+    return sum * 0.55;
+}
+
 void fragment() {
     if (all(greaterThan(world.xz, hole.xy)) && all(lessThan(world.xz, hole.zw))) discard;
     float px = max(length(dFdx(world.xz)), length(dFdy(world.xz)));
 #ifndef CAVE
     px = footprint(vec3(dFdx(world.xz), 0.0), vec3(dFdy(world.xz), 0.0));
 #endif
-    vec3 n = vec3(slope.x, sqrt(max(1.0 - dot(slope, slope), 0.02)), slope.y);
+    vec2 lean = slope * min(1.0, 0.99 / max(length(slope), 1e-6)); // see bed_depth
+    vec3 n = vec3(lean.x, sqrt(max(1.0 - dot(lean, lean), 0.02)), lean.y);
 #ifdef CAVE
     float count = nu;
     vec3 flank = cross(dFdx(world), dFdy(world)); // of the triangle, which may be steep between two level corners
@@ -320,13 +343,6 @@ void fragment() {
     bool water = ridge ? inside > 0.5 : height < water_level;
 
     if (water) {
-        float depth = ridge ? 1.5 : water_level - height + inside * 1.5;
-        ALBEDO = mix(shallow_color, deep_color, 1.0 - exp(-2.5 * depth));
-        // Foam comes and goes along the shore, broken up by noise.
-        float lace = grain(world.xz + vec2(0.1, 0.06) * sin(TIME * 0.5), mat2(1.0), px);
-        float reach = 0.05 + 0.035 * sin(TIME * 0.8 + 3.0 * lace);
-        float foam = ridge ? 0.0 : smoothstep(reach + 0.05, reach - 0.03, depth + 0.10 * lace) * (1.0 - smoothstep(0.03, 0.4, px));
-        ALBEDO = mix(ALBEDO, vec3(0.9), foam * 0.75);
         vec2 wave = vec2(0.0);
         for (int i = 0; i < 6; i++) {
             float w = noise_weight[i] * (1.0 - smoothstep(0.25, 0.9, px / noise_size[i]));
@@ -336,7 +352,45 @@ void fragment() {
             float t = TIME * 0.7; // the same for all octaves, see octave_level
             wave += w * 5.0 * (vec2(noise(q + vec2(t, 0.4 * t)), noise(q + vec2(-0.5 * t, t) + 40.0)) * 2.0 - 1.0);
         }
-        n = normalize(vec3(slope.x + wave.x * 0.05, 1.0, slope.y + wave.y * 0.05));
+        n = normalize(vec3(lean.x + wave.x * 0.05, 1.0, lean.y + wave.y * 0.05));
+        // Real depth is at most the water level, except inside the set. It is drawn deeper than it is.
+        float depth = ridge ? 1.5 : bed_depth(water_level - height, inside);
+        vec3 body = mix(shallow_color, deep_color, 1.0 - exp(-0.9 * depth));
+        vec3 passed = vec3(0.0); // share of the light that comes from the ground
+        ALBEDO = body;
+        float clear = exp(-1.3 * depth) * float(!ridge);
+        if (clear > 0.02) {
+            // Look through the surface, bent by the waves, to where the line of sight meets the ground.
+            vec3 look = normalize(world - CAMERA_POSITION_WORLD);
+            vec3 down = refract(look, normalize(vec3(n.x * 1.5, n.y, n.z * 1.5)), 0.75);
+            vec2 aside = down.xz / max(-down.y, 0.3) * (1.0 - smoothstep(0.03, 0.2, px));
+            vec2 g = (world.xz - level_position) / cell_size;
+            vec2 bed = world.xz + aside * depth;
+            float under = depth;
+            for (int i = 0; i < 2 && px < 0.2; i++) {
+                // Difference between two samples, so that the blending with the coarser grid does not matter.
+                vec4 here = at(shape_fine, g + base_fine), there = at(shape_fine, clamp(g + (bed - world.xz) / cell_size, vec2(-float(half_cells)), vec2(float(half_cells))) + base_fine);
+                under = bed_depth(water_level - height + (here.r - there.r) * cell_size, inside + there.a - here.a);
+                bed = world.xz + aside * min(under, depth + 0.6);
+            }
+            float g_bed = grain(bed, mat2(1.0), px) * texture_strength;
+            vec3 sand = shore_color * (0.78 + 0.30 * g_bed);
+            sand = mix(sand, rock_color * (0.7 + 0.5 * g_bed), smoothstep(0.15, 0.5, g_bed + 0.35 * under) * 0.6);
+            sand *= 1.0 + caustics(bed, px) * smoothstep(0.03, 0.4, under) * exp(-0.7 * under) * texture_strength;
+            // Water swallows the colours that it does not have itself.
+            vec3 own = shallow_color / max(max(shallow_color.r, max(shallow_color.g, shallow_color.b)), 1e-3);
+            float path = under * (1.0 + 1.0 / max(-down.y, 0.3)) * 0.5;
+            passed = exp(-path * (0.9 + 2.6 * (1.0 - own)));
+            ALBEDO = mix(body, sand, passed);
+        }
+        // Foam comes and goes along the shore, broken up by noise. Low surf runs in from further out.
+        float lace = grain(world.xz + vec2(0.1, 0.06) * sin(TIME * 0.5), mat2(1.0), px);
+        float reach = 0.10 + 0.07 * sin(TIME * 0.8 + 3.0 * lace);
+        float foam = ridge ? 0.0 : smoothstep(reach + 0.08, reach - 0.05, depth + 0.20 * lace);
+        float swell = fract(depth * 1.6 + TIME * 0.11 + 0.25 * lace);
+        float surf = smoothstep(0.80, 0.97, swell) * (1.0 - smoothstep(0.97, 1.0, swell)) * smoothstep(0.05, 0.25, depth) * (1.0 - smoothstep(0.35, 0.85, depth));
+        foam = max(foam, ridge ? 0.0 : surf * smoothstep(-0.1, 0.35, lace)) * (1.0 - smoothstep(0.03, 0.4, px));
+        ALBEDO = mix(ALBEDO, vec3(0.9), foam * 0.75);
         ROUGHNESS = mix(mix(0.05, 0.2, smoothstep(0.02, 1.0, px)), 0.8, foam);
         SPECULAR = 0.5;
         METALLIC = 0.0;
@@ -379,6 +433,8 @@ void fragment() {
         col = mix(col, peak_color, snowy);
         col = mix(col, stone, rocky * (1.0 - rainbow));
         col = mix(col, shore_color, near_set);
+        float wet = ridge ? 0.0 : 1.0 - smoothstep(0.02, 0.14 + 0.03 * sin(TIME * 0.8), rise + 0.05 * g);
+        col *= 1.0 - 0.22 * wet; // sand that a wave has just left
         // Hollows in the surface are darker, get less light from the sky, and tilt the light of the sun.
         float smoothed = max(snowy * (1.0 - rocky) * 0.75, near_set * 0.7);
         ALBEDO = col * (1.0 + mix(0.45, 0.12, smoothed) * g);

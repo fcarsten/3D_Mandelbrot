@@ -65,6 +65,11 @@ approach (`stay` test). Conifers and snow share the same regions of iteration co
 around the set. Below a height of about 60 pixels, trees and bushes have a simple shape with a
 fraction of the corners. Small leaves and needles are cut out of larger faces, close by only.
 
+**Water** is opaque for the engine; `terrain.gdshader` works out what lies below. It follows the line of sight, bent by the waves, to
+the ground in the height grid, and mixes sand, light patterns and the colour of the water by the way the light has travelled.
+Water outside the set is at most as deep as the water level, 0.4 m. It is drawn deeper than that, and the set itself deeper still,
+so that it stands out in dark blue.
+
 **Waves and cloud shadows** are noise octaves tied to the plane, like those below. Waves are at most 0.3 m high, less than the
 least height of a drone, and calm at the shore. The shadows do not belong to the clouds seen in the sky.
 
@@ -264,7 +269,7 @@ only the destinations of free flight. Two menu entries, on the ground and flying
 | | |
 |---|---|
 | Reference PC | RTX 4070, i7-13700K, 1440p at 144 Hz |
-| Measured there | Dive from the full set to 10^12× at 1280×720: median 6.9 ms (the limit of the screen), 99% of frames within 7.4 ms, worst 19.7 ms, detail never late. GPU time at rest 4 to 6.5 ms, at 2560×1440 6.5 to 10.5 ms; plants are 0.1 to 1.7 ms of that |
+| Measured there | Dive from the full set to 10^12× at 1280×720: median 6.9 ms (the limit of the screen), 99% of frames within 7.4 ms, usually one of 18 to 30 ms, detail never late. GPU time at rest 3.5 to 6 ms, at 2560×1440 6.5 to 11 ms; plants are up to 0.7 ms of that, clear water up to 1.4 ms |
 | Target, minimum | GTX 1660 class, 6 GB: 1080p, 60 fps, reduced detail. Not verified |
 | Target, recommended | RTX 3060 class: 1440p, 60 fps. Not verified |
 
