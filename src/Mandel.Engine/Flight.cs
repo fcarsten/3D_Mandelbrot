@@ -68,9 +68,9 @@ public static class Flight
                     : rules.Surface(ground.Land(next, 0, 0)) - rules.Surface(ground.Land(s.View, 0, 0));
                 if (rules.TrueToScale && style.Hover <= 0 && !float.IsNaN(s.Land))
                 {
-                    // Stays at the same share of the way from the ground to the ceiling, so its height grows, too.
-                    float larger = (float)(s.View.Width / next.Width);
-                    (s.Y, s.Land, s.Chosen, s.Lift) = (s.Y * larger, s.Land * larger, s.Chosen * larger, s.Lift * larger);
+                    // Stays at the same distance from the ceiling, while the ground moves away.
+                    s.Land *= (float)(s.View.Width / next.Width);
+                    s.Chosen = s.Y - s.Land - s.Lift;
                     growth = 0;
                 }
                 s.View = next;

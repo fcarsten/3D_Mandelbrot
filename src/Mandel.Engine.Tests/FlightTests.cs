@@ -175,7 +175,7 @@ public class FlightTests
     [Theory]
     [InlineData(Calm)]
     [InlineData(Sport)]
-    public void ZoomKeepsTheShareOfTheHeightBelowAFixedCeiling(byte style)
+    public void ZoomKeepsTheDistanceToAFixedCeiling(byte style)
     {
         var rules = Rules.Default with { Lid = 8, Hung = true, Shape = TerrainShape.Default with { Steepness = 1 } };
         for (int place = 1; place < 5; place++)
@@ -188,18 +188,17 @@ public class FlightTests
                 for (int i = 0; i < seconds * World.TicksPerSecond; i++)
                     s = Flight.Step(s, new PilotInput(0, 0, 0, zoom, start.Heading, 0, style), ground, rules, ZoomRange.Free, out _);
             }
-            float Share() => s.Y / ground.Height(s.View, 0, 0);
             Zoom(1, 1.5); // gives some room first
             Zoom(0, 2);
-            float before = Share(), depth = ground.Height(s.View, 0, 0);
+            float before = s.Y, depth = ground.Height(s.View, 0, 0);
             double width = s.View.Width;
             Zoom(1, 1.5);
             Assert.True(s.View.Width < 0.8 * width && ground.Height(s.View, 0, 0) < 1.2f * depth, $"place {place}: not zoomed");
-            Assert.Equal(before, Share(), 0.03);
+            Assert.Equal(before, s.Y, 0.3);
             Zoom(0, 2);
-            Assert.Equal(before, Share(), 0.03);
+            Assert.Equal(before, s.Y, 0.3);
             Zoom(-1, 1);
-            Assert.Equal(before, Share(), 0.03);
+            Assert.Equal(before, s.Y, 0.3);
         }
     }
 

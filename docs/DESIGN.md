@@ -244,8 +244,9 @@ An experiment, the counterpart of the tunnels: open is what is rock there. Again
   whole landscape, which hangs below it true to scale: depth = distance to the shore times steepness, without taming. So the
   edge of the set forms ridges that touch the ceiling, with V-shaped valleys between them. Zooming in moves the ceiling
   away, up to about 200 m, where zooming stops as there is no shore in reach. Lamps hang at most 9 m above the ground.
-- **Zooming keeps the drone's share of the way from ground to ceiling** there, so its true altitude. This differs from the
-  other modes, where the height above the ground stays. On foot, one stays on the ground.
+- **Zooming keeps the drone's distance to the ceiling** there, in metres, while the ground moves away. This differs from the
+  other modes, where the height above the ground stays. Zooming out, rising ground pushes the drone up. On foot, one stays
+  on the ground.
 - **Ground and walls with a ceiling that follows the scale** (`Rules.Lid`): `1.75 · L · (1 − u²)²` for u < 1, with u = H / W, the ceiling at L = 8 m and W = 8 m. So walls
   run along the shores and rivers and pierce the flat ceiling; further away the ground is nearly flat. Low hills there
   follow the iteration count, so that they stay in place while zooming.
