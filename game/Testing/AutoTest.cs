@@ -43,6 +43,7 @@ public abstract class AutoTest(Main main)
             if (a == "steady") return new Steady(main);
             if (a == "stay") return new Stay(main);
             if (a == "quit") return new QuitRun(main);
+            if (a.StartsWith("screen=")) return new ScreenRun(main, a[7..]);
             if (a.StartsWith("unfold=")) return new Unfold(main, a[7..]);
             if (a.StartsWith("plants=")) return new Plants(main, a[7..], args.Contains("bare"));
             if (a.StartsWith("capture=")) return new CaptureRun(main, a[8..]);
@@ -493,6 +494,43 @@ public abstract class AutoTest(Main main)
                     if (Math.Abs(p.R - q.R) + Math.Abs(p.G - q.G) + Math.Abs(p.B - q.B) > 0.06f) changed++;
                 }
             return (double)changed / all;
+        }
+    }
+
+    /// <summary>Alt+Enter changes to full screen and back, without the meaning that Enter alone has.</summary>
+    private sealed class ScreenRun(Main main, string folder) : AutoTest(main)
+    {
+        private double _time;
+        private int _step, _jumps;
+        private bool _ok = true;
+        private Vector2I _before;
+
+        public override bool TakesKeys => true;
+
+        public override PilotInput NextInput() => Main.Pilot.Take();
+
+        private static void AltEnter()
+        {
+            foreach (bool down in (bool[])[true, false])
+                Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = Key.Enter, AltPressed = true, Pressed = down });
+        }
+
+        public override void AfterFrame(double delta)
+        {
+            if ((_time += Math.Min(delta, 0.1)) < 2) return;
+            _time = 0;
+            var window = Main.GetWindow();
+            var monitor = DisplayServer.ScreenGetSize(window.CurrentScreen);
+            if (_step > 0)
+            {
+                bool full = _step == 1, ok = Main.Screen.Full == full && window.Size == (full ? monitor : _before) && Main.Me.State.Jumps == _jumps;
+                _ok &= ok;
+                GD.Print($"{(ok ? "ok  " : "FAIL")} {(full ? "full screen" : "window")}: {window.Size}, screen {monitor}");
+                Save($"{folder}/screen{_step}.png");
+            }
+            else (_before, _jumps) = (window.Size, Main.Me.State.Jumps);
+            if (_step++ < 2) AltEnter();
+            else Quit(_ok);
         }
     }
 

@@ -11,10 +11,10 @@ START
 
 NEEDED
   Windows 11 (64 bit) and a graphics card for games with a current driver (Vulkan). It was made and tested on
-  a GeForce RTX 4070 only. If it is slow: make the window smaller, or press Tab and lower "Cloud quality",
-  "Clouds" and "Plants and stones".
+  a GeForce RTX 4070 only. If it is slow: press Alt+Enter for a window, make that smaller, or press Tab and
+  lower "Cloud quality", "Clouds" and "Plants and stones".
 
-CONTROLS
+CONTROLS - gamepad, or keyboard and mouse
   Gamepad      Keyboard
   Left stick   WASD      fly
   Right stick  arrows    look (or right mouse button)
@@ -29,6 +29,7 @@ CONTROLS
   X            Tab       settings
   Start        H         show all controls
                T         hold: time of day flies
+               Alt+Enter full screen or window
                Esc       twice: quit
 
 TRY THIS
@@ -40,4 +41,5 @@ FILES
   Pictures (F12, R3) and videos (F11, hold R3) go to your Pictures and Videos folders.
   Settings are in %APPDATA%\Godot\app_userdata\Mandelbrot Flyer. To remove the program, delete both folders.
 
-Licences of the software used are in the folder "licences".
+Mandelbrot Flyer is free software under the MIT licence. Its text, and the licences of the software used, are in
+the folder "licences".

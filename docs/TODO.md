@@ -11,7 +11,6 @@ Open work and parked ideas. Finished and rejected items are removed; git keeps t
 - [ ] Descent: the four questions in [DESCENT-NEXT.md](DESCENT-NEXT.md)
 - [ ] Descent: drone only, with no character on the ground to begin with? (Suggested: yes)
 - [ ] Descent: are the sounds good? They have only been generated, never judged
-- [ ] Licence for the project, needed before sharing. MIT is a common, simple choice
 
 ## Graphics (`feature/graphics`)
 
@@ -97,7 +96,7 @@ Later:
 ## Program (M4)
 
 - [ ] Try the Windows demo on other PCs, above all with slower graphics cards and ones by AMD and Intel. Perhaps quality levels to choose from
-- [ ] An icon of its own for the program; full screen
+- [ ] Size of texts on screens with a high resolution; they keep their size in pixels
 - [ ] Linux build: videos use Media Foundation of Windows, so switch them off there. Untested
 - [ ] Quality presets for weaker graphics cards, chosen automatically
 - [ ] Measure on other hardware: GTX 1660 and RTX 3060 class are unverified targets

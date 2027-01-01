@@ -54,6 +54,7 @@ dotnet build game                          # build the game code
 & $godot --path game -- descent=<folder>   # a bot plays Descent for three layers
 & $godot --path game -- menu=<folder>      # menu, game started with button A, and back, three times
 & $godot --path game -- quit               # Esc ends the program only when pressed twice; must print "ok"
+& $godot --path game -- screen=<folder>    # Alt+Enter: full screen and back; exit code 1 on failure
 & $godot --path game -- cycle=<folder>     # zooming in and out again must not lower the drone
 & $godot --path game -- turn=<folder>      # banking in turns, both styles and cameras
 & $godot --path game -- land=<folder>      # landing on flat, sloping and steep ground and on water; feet must touch the ground
@@ -76,6 +77,17 @@ dotnet build game                          # build the game code
 The folder is that of Godot's export templates for 4.8, .NET edition (`Godot_v4.8-stable_mono_export_templates.tpz`, a zip file, from the
 official release). The script downloads nothing; the .NET 10 runtime installed on this PC goes into the package. The read-me for
 players is `packaging/README.txt`.
+
+The icon is drawn by `prototype/icon.py`.
+
+## Full screen
+
+Alt+Enter changes between full screen and a window, and the choice is remembered. At first the packaged program uses full screen, and a
+start from the project a window.
+
+## Licence
+
+[MIT](LICENSE). Godot, .NET and the libraries in them have licences of their own, which go into the package.
 
 ## Choosing the craft
 

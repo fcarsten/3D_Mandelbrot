@@ -71,6 +71,7 @@ debug/export_console_wrapper=0
 binary_format/embed_pck=false
 binary_format/architecture="x86_64"
 application/modify_resources=true
+application/icon="res://icon.ico"
 application/product_name="Mandelbrot Flyer"
 application/file_description="Mandelbrot Flyer"
 dotnet/include_scripts_content=false
@@ -91,6 +92,7 @@ if ($LASTEXITCODE -ne 0 -or -not (Test-Path "$app/MandelbrotFlyer.exe") -or (Sel
 Copy-Item "$PSScriptRoot/README.txt" $app
 New-Item -ItemType Directory "$app/licences" | Out-Null
 & $godot --path "$root/game" --headless --script "$PSScriptRoot/licences.gd" -- "$app/licences/Godot.txt" | Out-Null
+Copy-Item "$root/LICENSE" "$app/licences/Mandelbrot Flyer.txt"
 Copy-Item "$dotnet/LICENSE.txt" "$app/licences/NET.txt"
 Copy-Item "$dotnet/ThirdPartyNotices.txt" "$app/licences/NET-third-party.txt"
 Compress-Archive $app "$build/MandelbrotFlyer-windows.zip"

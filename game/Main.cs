@@ -47,6 +47,8 @@ public partial class Main : GameHost
 
     private AutoTest? _test;
     private CanvasLayer? _menu;
+
+    public Engine.Screen Screen { get; private set; } = null!;
     private Recorder? _recorder;
 
     public override void _Ready()
@@ -65,6 +67,7 @@ public partial class Main : GameHost
                 return;
             }
             _test = AutoTest.Create(this, args);
+            AddChild(Screen = new Engine.Screen(_test == null && !args.Any(a => a.StartsWith("menu="))));
             if (_test != null && args.Contains("large")) _test.CraftId = Craft.Large;
             if (args.FirstOrDefault(a => a.StartsWith("debug=")) is { } d) AddChild(_recorder = new Recorder(this, d[6..]));
             if (_test != null || args.Any(a => a == "quiet" || a.StartsWith("menu="))) BeQuiet();

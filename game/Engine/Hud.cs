@@ -27,6 +27,7 @@ public partial class Hud : Control
         hold R3      F11     video: start, end
                      U       hide all displays
                      F3      debug display
+                     Alt Enter  full screen / window
                      Esc     menu
         """;
 
