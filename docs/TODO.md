@@ -46,8 +46,8 @@ Later:
 - [ ] The drone flies through trees and stones. Let it collide, or keep plants out of its way?
 - [ ] Roam and Descent have the same plants and rocks now. Do they suit those games?
 - [ ] Far shadows and shading from the height grids, beyond the 350 m of the shadow maps
-- [ ] Choose a craft to replace the drone model and build it: ten first ideas, then dragonfly and crystal swarm in five styles and two
-      sizes ([VEHICLES.md](VEHICLES.md))
+- [ ] Build the solarpunk dragonfly, small and large, to replace the drone model, once the user approves the design
+      ([VEHICLES.md](VEHICLES.md)). Its headlights become the source of the light at night
 - [ ] Motion blur; sharper anti-aliasing
 - [ ] Measure at 4K
 - [ ] Tune the looks besides Natural; Neon night is still dark over water

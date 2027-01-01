@@ -1,6 +1,7 @@
 # Vehicle designs
 
-Sketches for the craft that replaces the simple drone. Nothing here is built yet, and no design has been chosen. All of them fit the
+Sketches for the craft that replaces the simple drone. Nothing here is built yet. The user's focus is D3, the solarpunk
+dragonfly, small and large; see the last section. All of them fit the
 present flight model, as only the appearance changes. The sketches judge shape and character; finished models would have more detail.
 
 The sketches are made by `prototype/vehicles/render.sh`; the head of that file explains its use.
@@ -53,4 +54,13 @@ What holds for all styles:
 - Small and crewed craft share their parts, so building both costs clearly less than two designs.
 - The style of the craft suggests a style for everything else that is built in the world, such as gates, menus and sounds.
 
-Claude's suggestion: D4, small and crewed, as the first model; S2 as the second craft. Undecided.
+Claude's suggestion was D4, then S2. The user chose D3.
+
+## Solarpunk dragonfly (D3) in detail
+
+![Small and large, four views each](designs/solarpunk-dragonfly.jpg)
+
+- No plants on the craft. Wings of solar cells, white ceramic hull, wooden frames, tail fins shaped like a leaf.
+- The eyes are the headlights: oval housings with reflector, bulb, ring of light and glass lens, turned slightly outwards and down.
+- Large version: cockpit and cabin are one hull of full height. Pilot in front, two rows of two seats behind; the last row can take
+  luggage. Windows at the height of the heads, a door with a step on each side, warm light inside at night.
