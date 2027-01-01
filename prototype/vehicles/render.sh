@@ -1,6 +1,6 @@
 #!/bin/sh
 # Renders the vehicle sketches: render.sh first|styles|solar <folder for the sheets> [designs]. Run from the root of the repository.
-# designs: 0 (small), 1 (large) for "solar"; numbers 1-10 for "first"; for "styles" three digits: concept 0-1, size 0-1, style 0-4, or c0, c1 for a whole concept.
+# designs: two digits for "solar", see its main.gd; numbers 1-10 for "first"; for "styles" three digits: concept 0-1, size 0-1, style 0-4, or c0, c1 for a whole concept.
 # Needs Python with Pillow and NumPy; PY=<path of python> selects one. The sheets need pictures of all designs.
 set -e
 d=prototype/vehicles/$1; out=$2; shift 2; PY=${PY:-python}

@@ -1,5 +1,5 @@
 extends Node2D
-# Arguments: 0 (small) and/or 1 (large); none for both
+# Arguments: two digits, size (0 small, 1 large) and landing gear (0 skids, 1 legs folded, 2 legs out); none for all
 var jobs = []
 var i = -1
 var wait = 0
@@ -15,15 +15,15 @@ func _ready():
 	var only = OS.get_cmdline_user_args()
 	var t = [tex("day"), tex("night")]
 	var code = FileAccess.get_file_as_string("res://d.txt")
-	for z in 2:
-		if only.size() > 0 and not (str(z) in only): continue
+	for z in 2: for g in 3:
+		if only.size() > 0 and not ("%d%d" % [z, g] in only): continue
 		for v in 8:
-			jobs.append([z, v, code.replace("SIZE_N", str(z)), t[1 if v % 4 == 3 else 0]])
+			jobs.append(["%d%d" % [z, g], v, code.replace("SIZE_N", str(z)).replace("LEGS_N", str(g)), t[1 if v % 4 == 3 else 0]])
 func _process(_d):
 	if i >= 0:
 		wait += 1
 		if wait < 4: return
-		get_viewport().get_texture().get_image().save_png("res://out_%d_%d.png" % [jobs[i][0], jobs[i][1]])
+		get_viewport().get_texture().get_image().save_png("res://out_%s_%d.png" % [jobs[i][0], jobs[i][1]])
 	i += 1
 	wait = 0
 	if i >= jobs.size():

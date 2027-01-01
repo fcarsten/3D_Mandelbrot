@@ -64,3 +64,11 @@ Claude's suggestion was D4, then S2. The user chose D3.
 - The eyes are the headlights: oval housings with reflector, bulb, ring of light and glass lens, turned slightly outwards and down.
 - Large version: cockpit and cabin are one hull of full height. Pilot in front, two rows of two seats behind; the last row can take
   luggage. Windows at the height of the heads, a door with a step on each side, warm light inside at night.
+
+### Variant with legs
+
+![With legs, five views each](designs/solarpunk-dragonfly-legs.jpg)
+
+Six jointed legs replace the skids, otherwise the craft is the same. They fold back along the belly in flight and come out near the
+ground, which shows that the craft can land. They take away the likeness to a helicopter. On the large version the front and middle
+legs sit before the door and the rear ones behind it, so that the door stays free. The version with skids is kept as the alternative.

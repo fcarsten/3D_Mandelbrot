@@ -6,6 +6,7 @@ def r(a,b):
     global s
     assert s.count(a)==1,(a[:60],s.count(a)); s=s.replace(a,b)
 r('CONCEPT_N','0'); r('STYLE_N','2')
+r('#define SIZE SIZE_N','#define SIZE SIZE_N\n#define LEGS LEGS_N // 0 skids, 1 legs folded in flight, 2 legs out for landing')
 r('INSIDE=20.0;','INSIDE=20.0,BEAM=21.0,DISH=22.0,SEAT=23.0;')
 r('R1=vec3(0.15,0.12,-0.02),R2=vec3(0.14,0.11,0.13)','R1=vec3(0.115,0.205,-0.03),R2=vec3(0.115,0.205,0.15)')
 r('(i==0?0.36:0.32),c;','(i==0?0.44:0.39),c;')
@@ -25,6 +26,32 @@ void headlight(inout vec2 r,vec3 m){vec3 q=lamp(m);if(length(q)>0.35){add(r,leng
  add(r,max(length(q-vec3(0,0,LR*0.45))-LR*0.30,-1.0),BEAM);
  add(r,(length(vec2(oval(q.xy,0.80),q.z-LR*0.16))-0.0042)*0.85,BEAM);
  add(r,cylz(q-vec3(0,0,LR*0.75),LR*0.16,LR*0.25),DARK);}
+void leg(inout vec2 r,vec3 m,vec3 hip,vec3 knee,vec3 foot,float w){
+ add(r,length(m-hip)-w*1.35,TRIM);add(r,cap(m,hip,knee,w*1.05,w*0.72),HULL);add(r,length(m-knee)-w*0.98,TRIM);
+ vec3 an=mix(knee,foot,0.86);add(r,cap(m,knee,an,w*0.62,w*0.40),FRAME);
+#if LEGS==2
+ add(r,cap(m,an,foot,w*0.45,w*0.40),DARK);add(r,ell(m-foot,vec3(w*1.25,w*0.45,w*1.7)),DARK);
+#else
+ add(r,cap(m,an,foot,w*0.50,w*0.35),DARK);
+#endif
+}
+void legs(inout vec2 r,vec3 m){
+#if SIZE==0
+ const float w=0.0125;
+#if LEGS==2
+ leg(r,m,vec3(0.080,-0.070,-0.200),vec3(0.185,-0.040,-0.285),vec3(0.240,-0.235,-0.350),w);leg(r,m,vec3(0.088,-0.072,-0.110),vec3(0.215,-0.035,-0.105),vec3(0.285,-0.235,-0.100),w);leg(r,m,vec3(0.080,-0.070,-0.020),vec3(0.190,-0.040,0.075),vec3(0.250,-0.235,0.160),w);
+#else
+ leg(r,m,vec3(0.080,-0.070,-0.200),vec3(0.108,-0.128,-0.105),vec3(0.045,-0.158,0.020),w);leg(r,m,vec3(0.088,-0.072,-0.110),vec3(0.118,-0.125,-0.010),vec3(0.060,-0.150,0.125),w);leg(r,m,vec3(0.080,-0.070,-0.020),vec3(0.105,-0.110,0.085),vec3(0.055,-0.130,0.235),w);
+#endif
+#else
+ const float w=0.020;
+#if LEGS==2
+ leg(r,m,vec3(0.135,-0.135,-0.290),vec3(0.285,-0.080,-0.400),vec3(0.345,-0.335,-0.490),w);leg(r,m,vec3(0.148,-0.130,-0.150),vec3(0.325,-0.070,-0.185),vec3(0.410,-0.335,-0.205),w);leg(r,m,vec3(0.135,-0.120,0.200),vec3(0.290,-0.075,0.320),vec3(0.355,-0.335,0.430),w);
+#else
+ leg(r,m,vec3(0.135,-0.135,-0.290),vec3(0.160,-0.215,-0.150),vec3(0.060,-0.255,0.050),w);leg(r,m,vec3(0.148,-0.130,-0.150),vec3(0.172,-0.208,-0.005),vec3(0.085,-0.245,0.205),w);leg(r,m,vec3(0.135,-0.120,0.200),vec3(0.155,-0.175,0.340),vec3(0.075,-0.175,0.560),w);
+#endif
+#endif
+}
 void leaftail(inout vec2 r,vec3 e,float k){e/=k;vec2 t=vec2(1e3,0.0);vec3 q=e-vec3(0,0,0.085);
  add(t,max(length(vec2(abs(q.x)+0.060,q.z))-0.135,abs(q.y-0.5*q.x*q.x)-0.004)*0.8,CRYS);add(t,cap(q,vec3(0,0,-0.12),vec3(0,0,0.115),0.007,0.004),TRIM);
  add(t,(length(vec2(length(vec2(abs(q.x)+0.060,q.z))-0.135,q.y-0.5*q.x*q.x))-0.0055)*0.8,TRIM);
@@ -55,7 +82,11 @@ vec2 map(vec3 p){vec2 r=vec2(1e3,0.0);vec3 m=vec3(abs(p.x),p.yz);
  float b=smin(ell(p-vec3(0,0,-0.10),vec3(0.118,0.118,0.22)),ell(p-vec3(0,0.005,-0.29),vec3(0.088,0.070,0.085)),0.05);add(r,smax(b,-recess(m),0.006)*0.9,HULL);
  add(r,max(b-0.006,min(abs(p.z+0.02),abs(p.z+0.19))-0.011),TRIM);add(r,max(b-0.007,max(abs(p.x)-0.010,max(-p.y,max(-0.19-p.z,p.z+0.02)))),TRIM);
  add(r,length(m-R1)-0.019,TRIM);add(r,length(m-R2)-0.017,TRIM);
+#if LEGS==0
  add(r,cap(m,vec3(0.06,-0.08,-0.20),vec3(0.13,-0.19,-0.22),0.010,0.008),FRAME);add(r,cap(m,vec3(0.06,-0.09,0.0),vec3(0.13,-0.19,0.02),0.010,0.008),FRAME);add(r,cap(m,vec3(0.13,-0.19,-0.30),vec3(0.13,-0.19,0.10),0.011,0.011),FRAME);
+#else
+ legs(r,m);
+#endif
 #else
  float b=hullD(p);
  if(b<0.06){float of=openF(p),ow=openW(p),o=min(of,ow);
@@ -71,7 +102,11 @@ vec2 map(vec3 p){vec2 r=vec2(1e3,0.0);vec3 m=vec3(abs(p.x),p.yz);
    add(r,min(box(p-vec3(0.066,-0.030,0.205),vec3(0.040,0.032,0.040),0.005),box(p-vec3(0.066,0.030,0.210),vec3(0.032,0.024,0.034),0.005)),CRATE);}
  }else add(r,b*0.9,HULL);
  add(r,length(m-R1)-0.024,TRIM);add(r,length(m-R2)-0.022,TRIM);
+#if LEGS==0
  add(r,cap(m,vec3(0.10,-0.13,-0.24),vec3(0.18,-0.285,-0.26),0.012,0.010),FRAME);add(r,cap(m,vec3(0.10,-0.13,0.14),vec3(0.18,-0.285,0.16),0.012,0.010),FRAME);add(r,cap(m,vec3(0.18,-0.285,-0.42),vec3(0.18,-0.285,0.30),0.014,0.014),FRAME);add(r,cap(m,vec3(0.18,-0.285,-0.42),vec3(0.18,-0.255,-0.47),0.014,0.011),FRAME);
+#else
+ legs(r,m);
+#endif
  add(r,cap(m,vec3(0.155,-0.175,-0.06),vec3(0.155,-0.175,0.09),0.012,0.012),FRAME); // step to the door
 #endif
  return r;}
