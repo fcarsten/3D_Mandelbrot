@@ -73,7 +73,14 @@ so that it stands out in dark blue.
 **Clouds** (`clouds.gdshaderinc`) are one field of noise octaves tied to the plane. The sky draws it as a volume, by steps along the line
 of sight, at half the resolution; the land takes its shadows from it, and the haze its shafts of light. So all three fit together, and
 clouds move past while flying. They stay 300 m above the drone, so nobody flies into them. "Cloud quality" is the number of
-steps. A low sun turns light, horizon and clouds warm.
+steps.
+
+**Time of day** (`Daylight.cs`, `GameHost.ShowTime`). The sun moves as on a day in late spring at 48 degrees north, a day taking 24
+minutes by default; the sun sets at about 19:10. The moon is always full, opposite the sun and a little higher, so that one of them is up at
+any time. One light serves both, as its shadows are expensive: it changes over at dusk, when neither shines. Clouds catch the sun
+longer than the land. At night, light of a fixed blue colour replaces most of the light from the sky, as the land would be black
+otherwise, and the drone has a headlight. Stars turn with the sky. Looks with a light of their own (Neon night, Relief model) have no
+time of day. Nothing in the rules depends on the time, so it is not part of the world state. Tests stop the clock.
 
 **Mist and haze** (`mist.gdshaderinc`) are the same for land and plants. Whatever stands on the land needs them, or it seems to float.
 

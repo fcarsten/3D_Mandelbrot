@@ -42,8 +42,10 @@ public sealed class Tuning
     public readonly Slider Haze = new("Haze", 0, 3, 0.05, 1);
     public readonly Slider Clouds = new("Clouds", 0, 2, 0.1, 1);
     public readonly Slider CloudSteps = new("Cloud quality", 8, 64, 8, 16);
-    public readonly Slider SunHeight = new("Sun height", 3, 85, 1, 32);
+    public readonly Slider Time = new("Time of day", 0, 24, 0.05, Daylight.Morning);
+    public readonly Slider DayLength = new("Minutes per day", 0, 60, 1, 24); // 0: time stands still
     public readonly Slider SunDirection = new("Sun direction", 0, 360, 5, 50);
+    public readonly Slider Headlight = new("Headlight at night", 0, 2, 0.1, 1);
 
     public readonly Slider Map = new("Map: off, small, large", 0, MapView.Sizes - 1, 1, MapView.Off);
     public readonly Slider MapLens = new("Map lens", 0, 8, 0.25, 5);
@@ -54,7 +56,7 @@ public sealed class Tuning
     public bool Ridge { get; set; }
     public int Look { get; set; }
 
-    public Slider[] Sliders => [Steepness, Flatten, Plateau, Cave, TunnelWidth, Solid, Crags, Terraces, Period, Water, Mist, MistHeight, Snow, Plants, Colors, Haze, Clouds, CloudSteps, SunHeight, SunDirection, Map, MapLens, MapReach, Debug];
+    public Slider[] Sliders => [Steepness, Flatten, Plateau, Cave, TunnelWidth, Solid, Crags, Terraces, Period, Water, Mist, MistHeight, Snow, Plants, Colors, Haze, Clouds, CloudSteps, Time, DayLength, SunDirection, Headlight, Map, MapLens, MapReach, Debug];
 
     /// <summary>The part that affects where things can fly.</summary>
     public Rules Rules => new(new TerrainShape(Steepness.Value, Terraces.Value, Period.Value, Ridge, Crags.Value), (float)Water.Value, (float)Flatten.Value,

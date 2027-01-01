@@ -17,7 +17,7 @@ Open work and parked ideas. Finished and rejected items are removed; git keeps t
 
 Goal: free flight as good-looking as Godot allows. Built: surface relief, rock layers and ledges,
 conifers, broadleaf trees, bushes, flowers, grass and stones, clouds with
-volume, their shadows and shafts of light, sunset, waves, clear
+volume, their shadows and shafts of light, a day with sunset, moon and stars, waves, clear
 shallow water with surf, reflections, indirect light.
 
 To judge by playing:
@@ -27,11 +27,14 @@ To judge by playing:
 - [ ] Do plants flicker, or visibly change their shape on approach (at a height of about 60 pixels)?
 - [ ] The default mist went from 0.4 to 0.2, as it hid the water
 - [ ] Shadows of plants with a very low sun
+- [ ] Time of day: is a day of 24 minutes right? Is the night bright enough, and the headlight pleasant? Should the clock run in
+      Roam, too, as it does now? It stands still in Descent
 - [ ] When all is well, merge `feature/graphics` into `main`
 
 Later:
 
-- [ ] Time of day: a clock that moves the sun, night with moon and stars. "Sun height" already gives sunset colours by hand
+- [ ] Phases of the moon, shooting stars, fireflies, crickets at night; glowing plants or windows
+- [ ] Each player has a clock of their own. With several players, the time of day must become part of the world
 - [ ] Flying above or through clouds. They keep a height of 300 m above the drone now
 - [ ] The drone gets no mist, unlike land and plants
 - [ ] Once, a frame of 137 ms was seen in a dive. The usual hitches of about 20 ms were memory clean-ups and are gone; watch

@@ -8,6 +8,13 @@ public sealed record Look(string Name)
     public required Color Low, High, Rock, Shore, Shallow, Deep, Peak;
     public required Color SkyTop, Horizon, Sun;
     public Color? Mist; // default: a lighter horizon
+
+    /// <summary>False for looks with a light of their own at any time.</summary>
+    public bool Day = true;
+
+    /// <summary>Stars at any time.</summary>
+    public bool Stars;
+
     public float SunEnergy = 1.4f, Ambient = 0.55f, Rainbow, Glow, Texture = 1, Clouds = 0.5f, Contrast = 1, Saturation = 1;
 
     public static readonly Look[] All =
@@ -35,13 +42,13 @@ public sealed record Look(string Name)
             Low = new("1c2445"), High = new("2b2456"), Rock = new("1a1f3c"), Shore = new("1fb6ff"),
             Shallow = new("06283a"), Deep = new("02060d"), Peak = new("141b33"),
             SkyTop = new("02030a"), Horizon = new("141a3a"), Sun = new("8090ff"),
-            Mist = new("1a2350"), SunEnergy = 1.3f, Ambient = 1.8f, Glow = 1, Texture = 0.3f, Clouds = 0,
+            Mist = new("1a2350"), SunEnergy = 1.3f, Ambient = 1.8f, Glow = 1, Texture = 0.3f, Clouds = 0, Day = false, Stars = true,
         },
         new("Relief model")
         {
             Low = new("a8a49c"), High = new("a8a49c"), Rock = new("a8a49c"), Shore = new("a8a49c"),
             Shallow = new("8fa9b8"), Deep = new("5d7a8c"), Peak = new("a8a49c"),
-            SkyTop = new("8d9aa6"), Horizon = new("cfd5da"), Sun = new("ffffff"), SunEnergy = 1.1f, Ambient = 0.35f, Texture = 0, Clouds = 0,
+            SkyTop = new("8d9aa6"), Horizon = new("cfd5da"), Sun = new("ffffff"), SunEnergy = 1.1f, Ambient = 0.35f, Texture = 0, Clouds = 0, Day = false,
         },
     ];
 

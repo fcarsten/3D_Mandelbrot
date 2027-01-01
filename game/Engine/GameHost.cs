@@ -20,6 +20,10 @@ public abstract partial class GameHost : Node3D
     private readonly CanvasLayer _ui = new();
     private readonly TickClock _clock = new();
     private readonly Dictionary<int, DroneModel> _models = [];
+    private readonly SpotLight3D _headlight = new()
+    {
+        SpotRange = 90, SpotAngle = 40, SpotAngleAttenuation = 1.6f, SpotAttenuation = 0.9f, LightColor = new Color("fff1d6"), Visible = false,
+    };
     private Godot.Environment _environment = null!;
     private TuningPanel _panel = null!;
     private GameView _view = null!;
@@ -71,6 +75,7 @@ public abstract partial class GameHost : Node3D
         AddChild(Camera);
         AddChild(_sun);
         AddChild(_caveLights);
+        AddChild(_headlight);
         AddChild(_scatter);
         Terrain.Guests.AddRange(_scatter.Materials);
         Terrain.Guests.Add(_sky);
@@ -109,6 +114,7 @@ public abstract partial class GameHost : Node3D
         _panel = new TuningPanel(Tuning, ApplyTuning) { Position = new Vector2(14, 14), Visible = false };
         _ui.AddChild(_panel);
         game.Settings?.Invoke(Tuning);
+        if (!interactive) Tuning.DayLength.SetDefault(0); // tests need the same light each time
         if (interactive)
         {
             Tuning.Load();
@@ -139,33 +145,14 @@ public abstract partial class GameHost : Node3D
         look.Apply(Terrain);
         Terrain.SetParameter("snow", (float)Tuning.Snow.Value);
         Terrain.SetParameter("color_period", (float)Tuning.Colors.Value);
-        _sun.RotationDegrees = new Vector3((float)-Tuning.SunHeight.Value, (float)Tuning.SunDirection.Value, 0);
-        // A low sun is weaker and warmer, and colours the horizon.
-        float low = 1 - Mathf.SmoothStep(2, 28, (float)Tuning.SunHeight.Value);
-        var sunColor = look.Sun * Colors.White.Lerp(new Color(1, 0.52f, 0.24f), low);
-        var horizon = look.Horizon.Lerp(look.Horizon * new Color(1.15f, 0.72f, 0.55f), low);
-        _sun.LightColor = sunColor;
-        _sun.LightEnergy = look.SunEnergy * (1 - 0.35f * low);
         (_environment.AdjustmentContrast, _environment.AdjustmentSaturation) = (look.Contrast, look.Saturation);
-        _sky.SetShaderParameter("top_color", look.SkyTop.Darkened(0.35f * low));
-        _sky.SetShaderParameter("horizon_color", horizon);
-        _sky.SetShaderParameter("sun_color", sunColor);
         float clouds = look.Clouds * (float)Tuning.Clouds.Value;
-        var sun = _sun.Basis.Z;
-        const float cloudHeight = 300, inside = 60; // above the viewer; how far up in the clouds their shadow is taken from
-        _sky.SetShaderParameter("cloud_height", cloudHeight);
+        _sky.SetShaderParameter("cloud_height", CloudHeight);
         _sky.SetShaderParameter("cloud_steps", (int)Tuning.CloudSteps.Value);
-        Terrain.SetParameter("cloud_lid", cloudHeight + inside);
+        Terrain.SetParameter("cloud_lid", CloudHeight + InsideClouds);
         Terrain.SetParameter("cloud_amount", Math.Min(1, clouds));
-        Terrain.SetParameter("cloud_shadow", Math.Min(1, 2 * clouds));
-        Terrain.SetParameter("cloud_shift", new Vector2(sun.X, sun.Z) / Math.Max(sun.Y, 0.1f) * (cloudHeight + inside));
-        Terrain.SetParameter("sun_direction", sun);
-        Terrain.SetParameter("sun_color", sunColor * Math.Min(look.SunEnergy, 1));
-        _environment.AmbientLightEnergy = look.Ambient;
-        _environment.FogLightColor = horizon;
-        Terrain.SetParameter("haze_color", horizon);
-        Terrain.SetParameter("mist_color", look.Mist ?? horizon.Lerp(Colors.White, 0.25f));
         _environment.FogDensity = haze;
+        ShowTime();
         bool cave = World.Rules.Cave > 0;
         _caveLights.Visible = cave;
         _sun.Visible = !cave;
@@ -180,6 +167,72 @@ public abstract partial class GameHost : Node3D
         }
         _panel.Refresh();
     }
+
+    private const float CloudHeight = 300, InsideClouds = 60; // above the viewer; how far up in the clouds their shadow is taken from
+
+    /// <summary>Lets time pass. Each player has their own clock, as nothing in the games depends on it.</summary>
+    private void PassTime(double delta)
+    {
+        double hours = Tuning.DayLength.Value > 0 ? delta * 24 / (60 * Tuning.DayLength.Value) : 0;
+        if (!_quiet && Input.IsPhysicalKeyPressed(Key.T)) hours = delta * 1.5;
+        if (hours == 0 || World.Rules.Cave > 0 || !Look.All[_look ?? Tuning.Look].Day) return;
+        Tuning.Time.Value = (Tuning.Time.Value + hours) % 24;
+        ShowTime();
+        if (_panel.Visible) _panel.RefreshValues();
+    }
+
+    /// <summary>Sets everything that depends on the time of day: the light of sun or moon, the sky, mist and haze.</summary>
+    private void ShowTime()
+    {
+        var look = Look.All[_look ?? Tuning.Look];
+        double time = look.Day ? Tuning.Time.Value : Daylight.Morning;
+        var day = Daylight.At(time, (float)Tuning.SunDirection.Value);
+        int minutes = (int)(time * 60);
+        Hud.Clock = look.Day && World.Rules.Cave <= 0 ? $"{minutes / 60:00}:{minutes % 60:00}" : "";
+
+        // A low sun is weaker and warmer, and colours the horizon. At night everything is dark and blue, but never black.
+        float low = 1 - Mathf.SmoothStep(2, 28, day.Height), night = 1 - day.SkyShare;
+        var sunColor = look.Sun * Colors.White.Lerp(new Color(1, 0.58f, 0.32f), low);
+        var moonColor = new Color("a9c4ff");
+        var horizon = look.Horizon.Lerp(look.Horizon * new Color(1.15f, 0.72f, 0.55f), low).Lerp(new Color("2c4470"), night);
+        var top = look.SkyTop.Darkened(0.35f * low).Lerp(new Color("0f1c3c"), night);
+        var way = _way = day.ByMoon ? day.Moon : day.Sun;
+        _sun.Basis = Basis.LookingAt(-way);
+        _sun.LightColor = day.ByMoon ? moonColor : sunColor;
+        _sun.LightEnergy = day.ByMoon ? MoonEnergy * day.MoonShare : look.SunEnergy * (1 - 0.35f * low) * day.SunShare;
+
+        _sky.SetParameter("top_color", top);
+        _sky.SetParameter("horizon_color", horizon);
+        // Clouds are high up, and still catch the sun when it has set for the land.
+        var high = day.ByMoon ? moonColor * (0.30f * day.MoonShare) : sunColor * Mathf.SmoothStep(-6.5f, 1, day.Height);
+        _sky.SetParameter("sun_color", high);
+        _sky.SetParameter("light_way", way.Y < 0.03f ? (way with { Y = 0.03f }).Normalized() : way);
+        _sky.SetParameter("sun_way", day.Sun);
+        _sky.SetParameter("moon_way", day.Moon);
+        _sky.SetParameter("moon_color", moonColor * (look.Day ? night : 0));
+        _sky.SetParameter("dusk_color", look.Day ? new Color(1, 0.38f, 0.12f) * (0.55f * day.Dusk) : Colors.Black);
+        _sky.SetParameter("star_light", look.Stars ? 1f : 1 - Mathf.SmoothStep(-12, -4, day.Height));
+        _sky.SetParameter("star_turn", day.Stars);
+
+        var shift = new Vector2(way.X, way.Z) / Math.Max(way.Y, 0.2f) * (CloudHeight + InsideClouds);
+        // With a low sun, shadows of clouds would race over the land as time passes.
+        Terrain.SetParameter("cloud_shadow", Math.Min(1, 2 * look.Clouds * (float)Tuning.Clouds.Value) * Mathf.SmoothStep(0.10f, 0.38f, way.Y));
+        Terrain.SetParameter("cloud_shift", shift);
+        Terrain.SetParameter("sun_direction", way);
+        Terrain.SetParameter("sun_color", day.ByMoon ? moonColor * (0.30f * day.MoonShare) : sunColor * (Math.Min(look.SunEnergy, 1) * day.SunShare));
+        // The sky alone would leave the land black at night.
+        _environment.AmbientLightColor = new Color("4f6fae");
+        _environment.AmbientLightSkyContribution = 1 - 0.85f * night;
+        _environment.AmbientLightEnergy = Mathf.Lerp(look.Ambient, NightAmbient, night) * (1 + 0.8f * day.Dusk);
+        _environment.FogLightColor = horizon;
+        Terrain.SetParameter("haze_color", horizon);
+        Terrain.SetParameter("mist_color", (look.Mist ?? horizon.Lerp(Colors.White, 0.25f)).Lerp(new Color("34496f"), night));
+        _headlight.LightEnergy = 9 * (float)Tuning.Headlight.Value * Mathf.SmoothStep(0.3f, 0.9f, night);
+        _headlight.Visible = _headlight.LightEnergy > 0.01f && World.Rules.Cave <= 0;
+    }
+
+    private const float MoonEnergy = 1.0f, NightAmbient = 1.1f;
+    private Vector3 _way = Vector3.Up; // towards the sun or the moon, whichever shines
 
     /// <summary>Lets the game choose a look. The player's own choice stays stored and returns when they change it.</summary>
     public void UseLook(int look)
@@ -224,6 +277,7 @@ public abstract partial class GameHost : Node3D
         AfterJump();
 
         var s = DroneState.Between(Me.Previous, Me.State, _clock.Fraction);
+        PassTime(delta);
         Terrain.Follow(s.View, float.IsNaN(s.Land) ? s.Chosen : s.Y - _surface, delta);
         _surface = Terrain.HasGround ? Surface(0, 0) : 0;
         // Blending may dip a little below the ground, or into a ceiling that sinks while zooming.
@@ -235,7 +289,8 @@ public abstract partial class GameHost : Node3D
             Ghost ? (_, _) => float.PositiveInfinity : Top, delta);
         if (_caveLights.Visible) _caveLights.Show(s, Pilot.Heading, Pilot.Pitch, (x, z) => Terrain.HasGround ? Top(x, z) : 0, Ghost);
         _scatter.Show(s.View, Terrain, Camera, World.Rules.Cave > 0 ? 0 : (float)Tuning.Plants.Value, (float)Tuning.Snow.Value, (float)Tuning.Colors.Value,
-            (float)Tuning.SunHeight.Value);
+            Mathf.RadToDeg(MathF.Asin(Math.Clamp(_way.Y, 0, 1))));
+        _headlight.Transform = new Transform3D(Basis.FromEuler(new Vector3(Math.Clamp(Pilot.Pitch, -1.2f, 0.3f) * 0.7f - 0.08f, Pilot.Heading, 0)), new Vector3(0, s.Y - 0.2f, 0));
         ShowDrones(delta);
         Hud.Begin(s, _surface, Ghost, delta);
         _debug.Show(Tuning.Debug.Value > 0, s, _surface, Terrain.Busy, _panel, _work, delta);

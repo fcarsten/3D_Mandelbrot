@@ -16,7 +16,7 @@ public partial class Main : GameHost
     /// <summary>All games. A new one needs rules in Mandel.Games, a view in game/Games, and an entry here.</summary>
     private static readonly GameEntry[] Games = 
     [
-        new("Descent", "Find gates by sonar, collect energy, dive as deep as you can", () => new Descent(), () => new DescentView()),
+        new("Descent", "Find gates by sonar, collect energy, dive as deep as you can", () => new Descent(), () => new DescentView(), t => t.DayLength.SetDefault(0)),
         new("Free flight", "Fly and zoom wherever you like", () => new Explore(), () => new ExploreView()),
         new("Roam", "Stay on the ground: zoom out to travel, zoom in to explore", () => new Roam(), () => new ExploreView(), RoamTerrain),
         new("Tunnels, on the ground", "Below an upside-down landscape; zooming in opens new tunnels", () => new Tunnels(true), () => new ExploreView(), TunnelTerrain),

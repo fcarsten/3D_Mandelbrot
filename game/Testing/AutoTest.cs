@@ -7,7 +7,7 @@ using MandelbrotFlyer.Engine;
 namespace MandelbrotFlyer.Testing;
 
 /// <summary>
-/// Unattended runs: "shot=&lt;folder&gt;" captures every place and look, "plants=&lt;folder&gt;" plants from close by, "sun=&lt;folder&gt;" the sun at several heights, "stay" checks that none vanish while flying, "dive=&lt;folder&gt;" flies from the full
+/// Unattended runs: "shot=&lt;folder&gt;" captures every place and look, "plants=&lt;folder&gt;" plants from close by, "sun=&lt;folder&gt;" eight times of day, "day" looks for sudden changes of light during a day, "stay" checks that none vanish while flying, "dive=&lt;folder&gt;" flies from the full
 /// set to 10^12x, "mist=&lt;folder&gt;"
 /// captures mist settings, "smooth" looks for sudden changes of the picture while zooming, "steps=&lt;folder&gt;" captures one place at three zoom steps, "low=&lt;folder&gt;" does a shorter one
 /// from the seahorse valley, "deep=&lt;folder&gt;" one to the zoom limit, "sync=&lt;seed&gt;" compares drawn and collision heights after
@@ -36,6 +36,7 @@ public abstract class AutoTest(Main main)
         {
             if (a.StartsWith("shot=")) return new Shots(main, a[5..]);
             if (a.StartsWith("sun=")) return new Sun(main, a[4..]);
+            if (a == "day") return new Day(main);
             if (a == "stay") return new Stay(main);
             if (a.StartsWith("plants=")) return new Plants(main, a[7..], args.Contains("bare"));
             if (a.StartsWith("capture=")) return new CaptureRun(main, a[8..]);
@@ -135,10 +136,73 @@ public abstract class AutoTest(Main main)
         }
     }
 
+    /// <summary>A whole day: the picture must change gradually, and the running clock must not cost much.</summary>
+    private sealed class Day(Main main) : AutoTest(main)
+    {
+        private const double Step = 0.05, Seconds = 5;
+        private readonly List<double> _times = [], _work = [];
+        private readonly List<(double Hour, Color Sky, Color Land)> _seen = [];
+        private double _elapsed = -1;
+        private int _settled;
+
+        public override void AfterFrame(double delta)
+        {
+            if (_elapsed < 0)
+            {
+                GoTo(7);
+                _elapsed = 0;
+                Main.Tuning.DayLength.Value = Seconds / 60;
+                Main.Tuning.Headlight.Value = 0;
+                return;
+            }
+            if (Main.Terrain.Busy) return;
+            if (_elapsed < Seconds)
+            {
+                _elapsed += delta;
+                _times.Add(delta * 1000);
+                _work.Add(Main.Work);
+                return;
+            }
+            Main.ShowOverlay(false);
+            Main.Tuning.DayLength.Value = 0;
+            if (++_settled > 2)
+            {
+                _settled = 0;
+                var image = Main.GetViewport().GetTexture().GetImage();
+                image.Resize(16, 8, Image.Interpolation.Bilinear);
+                Color Mean(int from, int to)
+                {
+                    var sum = new Color(0, 0, 0, 0);
+                    for (int y = from; y < to; y++) for (int x = 0; x < 16; x++) sum += image.GetPixel(x, y);
+                    return sum / (16 * (to - from));
+                }
+                _seen.Add((_seen.Count * Step, Mean(0, 3), Mean(5, 8)));
+            }
+            Main.Tuning.Time.Value = _seen.Count * Step;
+            Main.ApplyTuning();
+            if (_seen.Count * Step < 24) return;
+            GD.Print($"with the clock running: {Summary(_times)}; own work {Summary(_work)}");
+            static float Apart(Color a, Color b) => Math.Abs(a.R - b.R) + Math.Abs(a.G - b.G) + Math.Abs(a.B - b.B);
+            bool ok = true;
+            foreach (var (name, part) in new (string, Func<int, Color>)[] { ("sky", i => _seen[i].Sky), ("land", i => _seen[i].Land) })
+            {
+                var steps = Enumerable.Range(1, _seen.Count - 1).Select(i => (Hour: _seen[i].Hour, Change: Apart(part(i), part(i - 1)))).ToList();
+                // Three minutes of the day may not change the picture by more than this, out of 3.
+                var (hour, most) = steps.MaxBy(s => s.Change);
+                float darkest = Enumerable.Range(0, _seen.Count).Min(i => part(i).Luminance);
+                int when = Enumerable.Range(0, _seen.Count).MinBy(i => part(i).Luminance);
+                bool good = most < 0.09f && darkest > 0.03f;
+                ok &= good;
+                GD.Print($"{(good ? "ok  " : "FAIL")} {name}: largest change {most:0.000} at {hour:0.00} h, darkest {darkest:0.000} at {_seen[when].Hour:0.00} h");
+            }
+            Quit(ok);
+        }
+    }
+
     /// <summary>Captures the sun at several heights, looking towards it and away from it, with GPU times.</summary>
     private sealed class Sun(Main main, string folder) : AutoTest(main)
     {
-        private static readonly double[] Heights = [60, 32, 18, 9, 4];
+        private static readonly double[] Times = [12, 15.25, 18.2, 19.1, 19.7, 21, 0, 4.6]; // sunset is at about 19:10
         private static readonly (int Place, double X, double Y)[] Spots = [(0, 25, -20), (7, 0, 0)];
         private readonly List<double> _times = [];
         private int _index = -1, _settled;
@@ -152,23 +216,25 @@ public abstract class AutoTest(Main main)
                 if (Main.Terrain.Busy) return;
                 if (++_settled > 15) _times.Add(RenderingServer.ViewportGetMeasuredRenderTimeGpu(viewport));
                 if (_settled < 45) return;
-                GD.Print($"sun{_index:00} at {Heights[_index / 4]} degrees: GPU {Summary(_times)}");
+                GD.Print($"sun{_index:00} at {Times[_index / 4]:0.0} h: GPU {Summary(_times)}");
                 Save($"{folder}/sun{_index:00}.png");
             }
             Main.ShowOverlay(false);
             (_settled, _index) = (0, _index + 1);
             _times.Clear();
-            if (_index >= Heights.Length * 4)
+            if (_index >= Times.Length * 4)
             {
                 Quit(true);
                 return;
             }
-            Main.Tuning.SunHeight.Value = Heights[_index / 4];
+            Main.Tuning.Time.Value = Times[_index / 4];
             Main.ApplyTuning();
-            float direction = Mathf.DegToRad((float)Main.Tuning.SunDirection.Value);
+            var light = Daylight.At(Main.Tuning.Time.Value, (float)Main.Tuning.SunDirection.Value);
+            var way = light.ByMoon ? light.Moon : light.Sun;
+            float direction = MathF.Atan2(way.X, way.Z);
             var (place, x, y) = Spots[_index / 2 % 2];
             var p = Places.All[place];
-            float heading = direction + (_index % 2 == 0 ? MathF.PI : 0); // towards the sun, then away from it
+            float heading = direction + (_index % 2 == 0 ? MathF.PI : 0); // towards the sun or moon, then away from it
             Main.World.Place(Main.Me, new StartPoint(new Viewpoint(p.Center, p.Width).Move(x, y), 8, heading, 0.12f));
             Main.Pilot.Cockpit = true;
         }

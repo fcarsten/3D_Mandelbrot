@@ -19,6 +19,7 @@ public partial class Hud : Control
         Y            Space   special, see top
                      R       ridge / valley
                      M       sound on / off
+                     T       hold: time flies
         D-pad up     N       map: off, small, large
         D-pad down   L       colours
         Start        H       hide or show this
@@ -34,6 +35,9 @@ public partial class Hud : Control
     private readonly Label _flight = Text(20), _game = Text(20), _hint = Text(14), _message = Text(26), _help = Text(14, Help);
     private readonly List<Marker> _markers = [];
     private (string Name, float Share, float? Goal, Color Color)? _gauge;
+    /// <summary>Time of day, empty if it does not matter.</summary>
+    public string Clock { get; set; } = "";
+
     private double _messageTime, _helpTime = 20;
 
     /// <summary>Adds what exists only in tunnels.</summary>
@@ -111,7 +115,7 @@ public partial class Hud : Control
         double zoom = 3 / s.View.Width;
         _flight.Text = $"{FlightStyle.All[s.Style].Name}\n"
             + $"Speed {s.Velocity.Length():0} m/s\nHeight {Math.Max(0, s.Y - surface):0} m\n"
-            + $"Zoom {(zoom < 1e5 ? $"{zoom:#,0.#}x" : $"10^{Math.Log10(zoom):0.0}x")}" + (ghost ? "\nWalls off" : "");
+            + $"Zoom {(zoom < 1e5 ? $"{zoom:#,0.#}x" : $"10^{Math.Log10(zoom):0.0}x")}" + (Clock != "" ? $"\nTime {Clock}" : "") + (ghost ? "\nWalls off" : "");
         QueueRedraw();
     }
 

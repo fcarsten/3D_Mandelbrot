@@ -101,7 +101,7 @@ Commands are in `README.md`. After changing a shader or a `.glsl` file, run the 
 | anything in `src/` | both unit test projects |
 | terrain, zoom or shaders | `sync=7` and `sync=8`, in parallel |
 | shaders, mist, water | also `smooth` |
-| sky, clouds, light | `sun=`; look at the pictures |
+| sky, clouds, light, time of day | `day`; `sun=`, look at the pictures |
 | plants | `stay`; `plants=`, with and without `bare`; look at the pictures |
 | flight or camera | `trip=`, `sporttrip=`, `cycle=`, `turn=` |
 | Descent or the engine hooks for games | `descent=`, `menu=` |

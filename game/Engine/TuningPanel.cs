@@ -7,7 +7,7 @@ public partial class TuningPanel : PanelContainer
 {
     private readonly Tuning _tuning;
     private readonly Action _changed;
-    private readonly List<Action> _refresh = [];
+    private readonly List<Action> _refresh = [], _values = [];
 
     public TuningPanel(Tuning tuning, Action changed) => (_tuning, _changed) = (tuning, changed);
 
@@ -47,6 +47,13 @@ public partial class TuningPanel : PanelContainer
     public void Refresh()
     {
         foreach (var r in _refresh) r();
+        RefreshValues();
+    }
+
+    /// <summary>Only the sliders, for values that change by themselves.</summary>
+    public void RefreshValues()
+    {
+        foreach (var r in _values) r();
     }
 
     private HBoxContainer Row(Tuning.Slider s)
@@ -60,7 +67,7 @@ public partial class TuningPanel : PanelContainer
         };
         var value = new Label { CustomMinimumSize = new Vector2(45, 0) };
         slider.ValueChanged += v => { s.Value = v; _changed(); };
-        _refresh.Add(() => { slider.SetValueNoSignal(s.Value); value.Text = s.Value.ToString("0.##"); });
+        _values.Add(() => { slider.SetValueNoSignal(s.Value); value.Text = s.Value.ToString("0.##"); });
         row.AddChild(slider);
         row.AddChild(value);
         return row;
