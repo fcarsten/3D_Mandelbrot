@@ -103,7 +103,8 @@ Commands are in `README.md`. After changing a shader or a `.glsl` file, run the 
 | shaders, mist, water | also `smooth` |
 | sky, clouds, light, time of day | `day`; `sun=`, look at the pictures |
 | plants | `stay`; `plants=`, with and without `bare`; look at the pictures |
-| flight or camera | `trip=`, `sporttrip=`, `cycle=`, `turn=` |
+| flight or camera | `trip=`, `sporttrip=`, `cycle=`, `turn=`, `land=` |
+| the dragonfly | `land=`, `players=`; look at the pictures |
 | Descent or the engine hooks for games | `descent=`, `menu=` |
 | Roam, plateaus or the ground style | `roam=`, `materials=`, `game=roam sync=8`, `game=roam smooth` |
 | Tunnels | `tunnel=`, `walls=`, both also with `game=tunnelflight`, `game=tunnels sync=8`, `game=tunnels smooth` |

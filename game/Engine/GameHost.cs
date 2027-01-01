@@ -19,11 +19,9 @@ public abstract partial class GameHost : Node3D
     private readonly ShaderMaterial _sky = new();
     private readonly CanvasLayer _ui = new();
     private readonly TickClock _clock = new();
-    private readonly Dictionary<int, DroneModel> _models = [];
-    private readonly SpotLight3D _headlight = new()
-    {
-        SpotRange = 90, SpotAngle = 40, SpotAngleAttenuation = 1.6f, SpotAttenuation = 0.9f, LightColor = new Color("fff1d6"), Visible = false,
-    };
+    private readonly Dictionary<int, Dragonfly> _models = [];
+    private readonly SpotLight3D[] _headlights = [NewHeadlight(), NewHeadlight()];
+    private float _lamps; // brightness of the headlights, 0 to 1
     private Godot.Environment _environment = null!;
     private TuningPanel _panel = null!;
     private GameView _view = null!;
@@ -33,6 +31,7 @@ public abstract partial class GameHost : Node3D
     private int _jumps = -1;      // of the local drone, as far as already handled
     private int? _look;           // chosen by the game
     private float _surface;       // drawn surface below the local drone
+    private Func<float, float, float>? _ground;
 
     public Terrain Terrain { get; } = new();
     public DroneCamera Camera { get; } = new() { Fov = 65, Near = 0.1f, Far = 8000 };
@@ -75,7 +74,7 @@ public abstract partial class GameHost : Node3D
         AddChild(Camera);
         AddChild(_sun);
         AddChild(_caveLights);
-        AddChild(_headlight);
+        foreach (var light in _headlights) AddChild(light);
         AddChild(_scatter);
         Terrain.Guests.AddRange(_scatter.Materials);
         Terrain.Guests.Add(_sky);
@@ -227,9 +226,18 @@ public abstract partial class GameHost : Node3D
         _environment.FogLightColor = horizon;
         Terrain.SetParameter("haze_color", horizon);
         Terrain.SetParameter("mist_color", (look.Mist ?? horizon.Lerp(Colors.White, 0.25f)).Lerp(new Color("34496f"), night));
-        _headlight.LightEnergy = 9 * (float)Tuning.Headlight.Value * Mathf.SmoothStep(0.3f, 0.9f, night);
-        _headlight.Visible = _headlight.LightEnergy > 0.01f && World.Rules.Cave <= 0;
+        _lamps = World.Rules.Cave > 0 ? 0 : (float)Tuning.Headlight.Value * Mathf.SmoothStep(0.3f, 0.9f, night);
+        foreach (var light in _headlights)
+        {
+            light.LightEnergy = 5.5f * _lamps;
+            light.Visible = _lamps > 0.001f;
+        }
     }
+
+    private static SpotLight3D NewHeadlight() => new()
+    {
+        SpotRange = 90, SpotAngle = 38, SpotAngleAttenuation = 1.6f, SpotAttenuation = 0.9f, LightColor = new Color("fff1d6"), Visible = false,
+    };
 
     private const float MoonEnergy = 1.0f, NightAmbient = 1.1f;
     private Vector3 _way = Vector3.Up; // towards the sun or the moon, whichever shines
@@ -282,7 +290,7 @@ public abstract partial class GameHost : Node3D
         _surface = Terrain.HasGround ? Surface(0, 0) : 0;
         // Blending may dip a little below the ground, or into a ceiling that sinks while zooming.
         if (Terrain.HasGround && !Ghost) s.Y = Math.Min(s.Y, Top(0, 0) - Flight.Clearance * 0.8f);
-        if (Terrain.HasGround) s.Y = Math.Max(s.Y, _surface + Flight.Clearance * 0.8f);
+        if (Terrain.HasGround) s.Y = Math.Max(s.Y, _surface + (Flight.Clearance - s.Sunk) * 0.8f);
         Shown = s;
 
         Camera.Follow(s, Pilot.Heading, Pilot.Pitch, Pilot.Cockpit, (x, z) => Terrain.HasGround ? Surface(x, z) : 0,
@@ -290,7 +298,12 @@ public abstract partial class GameHost : Node3D
         if (_caveLights.Visible) _caveLights.Show(s, Pilot.Heading, Pilot.Pitch, (x, z) => Terrain.HasGround ? Top(x, z) : 0, Ghost);
         _scatter.Show(s.View, Terrain, Camera, World.Rules.Cave > 0 ? 0 : (float)Tuning.Plants.Value, (float)Tuning.Snow.Value, (float)Tuning.Colors.Value,
             Mathf.RadToDeg(MathF.Asin(Math.Clamp(_way.Y, 0, 1))));
-        _headlight.Transform = new Transform3D(Basis.FromEuler(new Vector3(Math.Clamp(Pilot.Pitch, -1.2f, 0.3f) * 0.7f - 0.08f, Pilot.Heading, 0)), new Vector3(0, s.Y - 0.2f, 0));
+        for (int side = -1; side <= 1; side += 2)
+        {
+            var place = new Vector3(0, s.Y, 0) + Dragonfly.Lamp(side).Rotated(Vector3.Up, Pilot.Heading);
+            _headlights[(side + 1) / 2].Transform = new Transform3D(
+                Basis.FromEuler(new Vector3(Math.Clamp(Pilot.Pitch, -1.2f, 0.3f) * 0.7f - 0.08f, Pilot.Heading - side * 0.10f, 0)), place);
+        }
         ShowDrones(delta);
         Hud.Begin(s, _surface, Ghost, delta);
         _debug.Show(Tuning.Debug.Value > 0, s, _surface, Terrain.Busy, _panel, _work, delta);
@@ -298,6 +311,11 @@ public abstract partial class GameHost : Node3D
         {
             if (e is Bumped b && b.Player == Me.Id && !_quiet)
                 Input.StartJoyVibration(0, 0.3f, Math.Clamp(b.Speed / 30, 0.2f, 1), 0.2f);
+            if (e is TouchedDown && e.Player == Me.Id)
+            {
+                Tones.Play(150, 70, 0.16f, -12);
+                if (!_quiet) Input.StartJoyVibration(0, 0.25f, 0.1f, 0.1f);
+            }
             _view.On(e);
         }
         _view.Show(s, delta);
@@ -317,7 +335,7 @@ public abstract partial class GameHost : Node3D
         {
             if (!_models.TryGetValue(p.Id, out var model))
             {
-                _models[p.Id] = model = new DroneModel { Accent = p == Me ? new Color("ff8a1f") : new Color("2f9bff") };
+                _models[p.Id] = model = p == Me ? new Dragonfly() : new Dragonfly { Accent = new Color("2f7fe0") };
                 AddChild(model);
             }
             var s = p == Me ? Shown : DroneState.Between(p.Previous, p.State, _clock.Fraction);
@@ -326,7 +344,7 @@ public abstract partial class GameHost : Node3D
             bool visible = p == Me ? !Pilot.Cockpit : size is > 0.01 and < 1000 && model.Position.Length() < Camera.Far;
             model.Visible = visible;
             if (!visible) continue;
-            model.Pose(s, delta);
+            model.Pose(s, p == Me && Terrain.HasGround ? _ground ??= Surface : null, _lamps, delta);
             model.Scale = Vector3.One * (float)size;
         }
     }

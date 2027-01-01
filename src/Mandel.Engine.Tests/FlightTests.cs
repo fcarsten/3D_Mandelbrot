@@ -56,6 +56,83 @@ public class FlightTests
         Assert.InRange(s.Velocity.Length(), 0, 0.2f);
     }
 
+    [Theory]
+    [InlineData(Calm)]
+    [InlineData(Sport)]
+    public void LandsStandsAndTakesOff(byte style)
+    {
+        // A gentle slope with small bumps
+        var ground = new TestGround((x, z) => 20 + 0.3 * x + 0.05 * Math.Sin(z * 4), Home);
+        float above = 10, step = 0;
+        void Smooth(DroneState s, float _)
+        {
+            float now = s.Y - ground.Height(s.View, 0, 0);
+            Assert.True(now - above < Math.Max(step, 0) + 0.1f, $"leaps from {above} to {now}");
+            step = now - above;
+            Assert.True(now > Flight.Stand * 0.7f);
+            above = now;
+        }
+        var s = Fly(Start(), Input(climb: -1, style: style), ground, 8, Smooth);
+        Assert.Equal(FlightPhase.Landed, s.Phase);
+        Assert.InRange(above, Flight.Stand - 0.01f, Flight.Stand + 0.1f);
+        Assert.Equal(0.3f, s.Slope.X, 0.02f);
+        Assert.Equal(0, s.Velocity.Length());
+
+        // Looking around does not turn the body, and nothing moves it.
+        var stood = s;
+        s = Fly(s, new PilotInput(0, 0, -1, 0, 1.5f, 0, style), ground, 2, Smooth);
+        Assert.Equal(stood.View, s.View);
+        Assert.Equal(0, s.Heading + s.Twist, 1e-3f);
+
+        var climbing = Fly(s, new PilotInput(0, 0, 1, 0, 1.5f, 0, style), ground, 2, Smooth);
+        Assert.Equal(FlightPhase.Flying, climbing.Phase);
+        Assert.True(above > 2);
+        Assert.Equal(0, climbing.Sunk);
+        Assert.InRange(climbing.Twist, -0.1f, 0.1f); // the body has turned to where the pilot looks
+
+        (above, step) = (s.Y - ground.Height(s.View, 0, 0), 0);
+        var away = Fly(s, new PilotInput(1, 0, 0, 0, 1.5f, 0, style), ground, 2, Smooth);
+        Assert.Equal(FlightPhase.Flying, away.Phase);
+        Assert.True(Moved(away) > 5);
+    }
+
+    [Theory]
+    [InlineData(Calm)]
+    [InlineData(Sport)]
+    public void DoesNotLandOnWaterOrSteepGround(byte style)
+    {
+        void Flying(DroneState s, float _) => Assert.Equal(FlightPhase.Flying, s.Phase);
+        var s = Fly(Start(), Input(climb: -1, style: style), new TestGround((_, _) => -3, Home), 8, Flying);
+        Assert.Equal(LandingStop.Water, s.LandingStop);
+        Assert.Equal(LandingStop.None, Fly(s, Input(style: style), new TestGround((_, _) => -3, Home), 0.1).LandingStop);
+        s = Fly(Start(), Input(climb: -1, style: style), new TestGround((x, _) => 500 + 1.5 * x, Home), 8, Flying);
+        if (style == Calm) Assert.Equal(LandingStop.TooSteep, s.LandingStop); // sport slides down the slope
+    }
+
+    [Fact]
+    public void DoesNotLandWhileMovingOrWithoutWantingTo()
+    {
+        void Flying(DroneState s, float _) => Assert.Equal(FlightPhase.Flying, s.Phase);
+        var ground = new TestGround((_, _) => 5, Home);
+        var s = Fly(Start(), Input(forward: 1, climb: -1), ground, 5, Flying);
+        Fly(Start(Flight.Clearance), Input(), ground, 5, Flying);
+        s = Fly(Start(), Input(climb: -1, style: FlightStyle.Ground), ground, 5, Flying);
+    }
+
+    [Fact]
+    public void StandsWhileTheLandChangesWithTheZoom()
+    {
+        var ground = new TestGround((x, z) => 3 + 0.2 * x, Home);
+        var s = Fly(Start(), Input(climb: -1), ground, 8);
+        s = Fly(s, Input(zoom: 1), ground, 2, (d, _) =>
+            Assert.InRange(d.Y - ground.Height(d.View, 0, 0), Flight.Stand * 0.5f, Flight.Clearance));
+        Assert.Equal(FlightPhase.Landed, s.Phase);
+        // Now the land sinks into the sea.
+        s = Fly(s, Input(), new TestGround((_, _) => -1, Home), 1);
+        Assert.Equal(FlightPhase.Flying, s.Phase);
+        Assert.True(s.Y > Flight.Clearance * 0.9f);
+    }
+
     [Fact]
     public void GroundStyleStaysOnTheGround()
     {

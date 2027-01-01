@@ -13,7 +13,7 @@ namespace MandelbrotFlyer.Testing;
 /// from the seahorse valley, "deep=&lt;folder&gt;" one to the zoom limit, "sync=&lt;seed&gt;" compares drawn and collision heights after
 /// random actions, "trip=&lt;folder&gt;" and "sporttrip=&lt;folder&gt;" fly to a spiral and back using only the
 /// controls and the display, "descent=&lt;folder&gt;" lets a bot play Descent, "turn=&lt;folder&gt;" captures
-/// right turns, "players=&lt;folder&gt;" captures drones of other players at other scales. An exception fails the run.
+/// right turns, "land=&lt;folder&gt;" lands on flat and sloping ground and on water, and looks at the legs, "players=&lt;folder&gt;" captures drones of other players at other scales. An exception fails the run.
 /// </summary>
 public abstract class AutoTest(Main main)
 {
@@ -50,6 +50,7 @@ public abstract class AutoTest(Main main)
             if (a.StartsWith("sporttrip=")) return new Trip(main, a[10..], 1);
             if (a.StartsWith("descent=")) return new DescentRun(main, a[8..]);
             if (a.StartsWith("cycle=")) return new Cycle(main, a[6..]);
+            if (a.StartsWith("land=")) return new LandRun(main, a[5..]);
             if (a.StartsWith("turn=")) return new Turn(main, a[5..]);
             if (a.StartsWith("players=")) return new Players(main, a[8..]);
             if (a.StartsWith("materials=")) return new Materials(main, a[10..]);
@@ -851,12 +852,168 @@ public abstract class AutoTest(Main main)
                 return;
             }
             if (Main.Terrain.Busy || _settled < 60) return;
-            var drones = Main.GetChildren().OfType<DroneModel>().OrderBy(d => d.Scale.X).ToArray();
+            var drones = Main.GetChildren().OfType<Dragonfly>().OrderBy(d => d.Scale.X).ToArray();
             bool ok = drones.Length == 3 && Math.Abs(drones[2].Scale.X - 8) < 0.01f && Math.Abs(drones[2].Position.Y - 20) < 0.01f
                 && Math.Abs(new Vector2(drones[2].Position.X, drones[2].Position.Z).Length() - MathF.Sqrt(4000)) < 0.1f;
             GD.Print($"{(ok ? "ok  " : "FAIL")} {string.Join(", ", drones.Select(d => $"{d.Position} x{d.Scale.X:0.0}"))}");
             Save($"{folder}/players.png");
             Quit(ok);
+        }
+    }
+
+    /// <summary>
+    /// Lands at several spots using only the controls, checks that all feet stand on the drawn ground, and takes pictures
+    /// of the drone in flight, coming down and standing.
+    /// </summary>
+    private sealed class LandRun(Main main, string folder) : AutoTest(main)
+    {
+        // Wanted slopes; the last one is water.
+        private static readonly (string Name, float Low, float High)[] Spots = [("flat", 0, 0.12f), ("slope", 0.25f, 0.45f), ("steep", 0.5f, 0.65f), ("cliff", 1.1f, 3), ("water", 0, 0)];
+        private int _spot = -1, _step, _shot;
+        private double _time;
+        private bool _failed;
+        private float _climb, _forward, _gap;
+
+        public override PilotInput NextInput() => new(_forward, 0, _climb, 0, Main.Pilot.Heading, Main.Pilot.Pitch);
+
+        private void Next(int step) => (_step, _time, _shot) = (step, 0, 0);
+
+        private void Report(bool ok, string text)
+        {
+            _failed |= !ok;
+            GD.Print($"{(ok ? "ok  " : "FAIL")} {Spots[_spot].Name}: {text}");
+        }
+
+        /// <summary>Looks at the drone from a direction relative to its body.</summary>
+        private void Look(float angle, float height, float distance)
+        {
+            var drone = new Vector3(0, Main.Shown.Y, 0);
+            var at = drone + new Vector3(0, height, distance).Rotated(Vector3.Up, Main.Shown.Heading + Main.Shown.Twist + angle);
+            at.Y = Math.Max(at.Y, Main.Surface(at.X, at.Z) + 0.3f);
+            Main.Camera.Transform = new Transform3D(Basis.Identity, at).LookingAt(drone);
+        }
+
+        private bool Photo(string name, float angle, float height, float distance)
+        {
+            Look(angle, height, distance);
+            if (++_shot < 4) return false; // the picture shows an earlier frame
+            Save($"{folder}/{Spots[_spot].Name}-{name}.png");
+            _shot = 0;
+            return true;
+        }
+
+        private bool Find()
+        {
+            var (_, low, high) = Spots[_spot];
+            bool water = high == 0;
+            for (float r = 0; r < 200; r += 0.7f)
+            {
+                var at = new Vector2(r, 0).Rotated(r * 2.4f);
+                float S(float x, float z) => Main.Terrain.GroundHeight(at.X + x, at.Y + z);
+                const float e = 0.35f;
+                float slope = new Vector2(S(e, 0) - S(-e, 0), S(0, e) - S(0, -e)).Length() / (2 * e), lowest = S(0, 0);
+                for (int i = 0; i < 8; i++)
+                {
+                    var far = new Vector2(1.5f, 0).Rotated(i * Mathf.Pi / 4);
+                    lowest = Math.Min(lowest, S(far.X, far.Y));
+                }
+                if (water ? S(0, 0) < Main.World.Rules.Water - 0.2f : lowest > Main.World.Rules.Water + 0.5f && slope >= low && slope <= high)
+                {
+                    Shift(v => v.Move(at.X, at.Y));
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        public override void AfterFrame(double delta)
+        {
+            var s = Main.Shown;
+            _time += delta;
+            var model = Main.GetChildren().OfType<Dragonfly>().First();
+            switch (_step)
+            {
+                case 0: // the next spot
+                    if (_spot + 1 == Spots.Length)
+                    {
+                        Quit(!_failed);
+                        return;
+                    }
+                    _spot++;
+                    GoTo(4);
+                    Main.Pilot.Cockpit = false;
+                    Main.Tuning.Plants.Value = 0; // they would hide the legs
+                    Main.ShowOverlay(false);
+                    Main.Pilot.Face(Main.Me.State.Heading, -0.25f);
+                    (_climb, _forward) = (0, 0);
+                    Next(1);
+                    break;
+                case 1:
+                    if (Main.Terrain.Busy || _time < 0.5) return;
+                    if (Find()) Next(2);
+                    else
+                    {
+                        Report(false, "no such place");
+                        Next(0);
+                    }
+                    break;
+                case 2: // in the air, seen from the side
+                    if (Main.Terrain.Busy || _time < 1 || _spot == 0 && !Photo("flying", Mathf.Pi / 2, 0.05f, 2.2f)) return;
+                    if (_spot == 1) // at night, from the front
+                    {
+                        if (_shot == 0)
+                        {
+                            Main.Tuning.Time.Value = 0;
+                            Main.ApplyTuning();
+                        }
+                        if (!Photo("night", 2.5f, 0.3f, 2.2f)) return;
+                        Main.Tuning.Time.Value = Daylight.Morning;
+                        Main.ApplyTuning();
+                    }
+                    if (_spot == 2) Save($"{folder}/chase-flying.png");
+                    _climb = -1;
+                    Next(3);
+                    break;
+                case 3:
+                    if (_spot == 0 && s.Phase == FlightPhase.Landing && s.Y - Main.Surface(0, 0) < 0.52f && _shot < 100 && Photo("landing", 2.2f, 0.25f, 2.2f)) _shot = 100;
+                    if (_spot < 3 && s.Phase == FlightPhase.Landed)
+                    {
+                        _climb = 0;
+                        Next(4);
+                    }
+                    else if (_time > 6)
+                    {
+                        var wanted = Spots[_spot].High == 0 ? LandingStop.Water : LandingStop.TooSteep;
+                        if (_spot < 3) Report(false, $"not landed after {_time:0} s: {s.Phase}, {s.LandingStop}");
+                        else Report(s.Phase == FlightPhase.Flying && s.LandingStop == wanted, $"{s.Phase}, {s.LandingStop}");
+                        Next(0);
+                    }
+                    break;
+                case 4: // standing, and looking around
+                    Main.Pilot.Face(Main.Pilot.Heading + 0.5f * (float)delta, -0.25f);
+                    if (_time < 1.5) return;
+                    _gap = Math.Max(_gap, model.FootGap);
+                    if (_time < 2.5) return;
+                    Report(_gap < 0.02f, $"feet at most {_gap:0.000} from the ground, slope {s.Slope.Length():0.00}");
+                    _gap = 0;
+                    Save($"{folder}/{Spots[_spot].Name}-chase.png");
+                    Next(5);
+                    break;
+                case 5:
+                    if (Photo("front", 2.5f, 0.45f, 1.9f)) Next(6);
+                    break;
+                case 6:
+                    if (!Photo("side", Mathf.Pi / 2, 0.15f, 2.0f)) return;
+                    if (_spot % 2 == 0) _climb = 1;
+                    else _forward = 1;
+                    Next(7);
+                    break;
+                case 7:
+                    if (_time < 1.5) return;
+                    Report(s.Phase == FlightPhase.Flying && s.Sunk == 0, $"took off to {s.Y - Main.Surface(0, 0):0.0}");
+                    Next(0);
+                    break;
+            }
         }
     }
 

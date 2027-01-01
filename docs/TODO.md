@@ -46,8 +46,10 @@ Later:
 - [ ] The drone flies through trees and stones. Let it collide, or keep plants out of its way?
 - [ ] Roam and Descent have the same plants and rocks now. Do they suit those games?
 - [ ] Far shadows and shading from the height grids, beyond the 350 m of the shadow maps
-- [ ] Build the solarpunk dragonfly, small and large, to replace the drone model, once the user approves the design
-      ([VEHICLES.md](VEHICLES.md)). Its headlights become the source of the light at night
+- [ ] Dragonfly: is the beat of the wings pleasant, or should they blur? Wind and wing
+      sounds are missing
+- [ ] Build the large dragonfly with cabin from the same parts ([VEHICLES.md](VEHICLES.md)), and a way to choose the craft
+- [ ] Ground seen from close by, as when standing, is blurred and shows a fine pattern in the shade
 - [ ] Motion blur; sharper anti-aliasing
 - [ ] Measure at 4K
 - [ ] Tune the looks besides Natural; Neon night is still dark over water

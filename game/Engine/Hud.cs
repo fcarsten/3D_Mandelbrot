@@ -10,7 +10,7 @@ public partial class Hud : Control
     private const string Help = """
         Left stick   WASD    fly
         Right stick  arrows  look (or right mouse)
-        LT RT        Q E     down, up
+        LT RT        Q E     down, up; down at the ground: land
         LB RB        Z X     zoom out, in
         L3           Shift   boost
         A            F       calm / sport
@@ -111,9 +111,15 @@ public partial class Hud : Control
             ZoomStop.NotAllowed => "cannot zoom here",
             _ => "",
         };
+        if (stop == "") stop = s.LandingStop switch
+        {
+            LandingStop.Water => "cannot land on water",
+            LandingStop.TooSteep => "too steep to land",
+            _ => "",
+        };
         if (stop != "") Say(stop, 0.5);
         double zoom = 3 / s.View.Width;
-        _flight.Text = $"{FlightStyle.All[s.Style].Name}\n"
+        _flight.Text = $"{FlightStyle.All[s.Style].Name}{(s.Phase switch { FlightPhase.Landing => ", landing", FlightPhase.Landed => ", landed", _ => "" })}\n"
             + $"Speed {s.Velocity.Length():0} m/s\nHeight {Math.Max(0, s.Y - surface):0} m\n"
             + $"Zoom {(zoom < 1e5 ? $"{zoom:#,0.#}x" : $"10^{Math.Log10(zoom):0.0}x")}" + (Clock != "" ? $"\nTime {Clock}" : "") + (ghost ? "\nWalls off" : "");
         QueueRedraw();

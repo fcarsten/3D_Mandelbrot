@@ -7,6 +7,10 @@ public abstract record WorldEvent(int Player);
 
 public sealed record Bumped(int Player, float Speed) : WorldEvent(Player);
 
+public sealed record TouchedDown(int Player) : WorldEvent(Player);
+
+public sealed record TookOff(int Player) : WorldEvent(Player);
+
 public sealed class Player(int id, string name, IGround? ground)
 {
     public int Id { get; } = id;
@@ -36,7 +40,7 @@ public sealed class World(GameMode game, bool isHost = true)
 {
     public const int TicksPerSecond = 60;
     public const float TickSeconds = 1f / TicksPerSecond;
-    private const int Version = 9, MaxPlayers = 64;
+    private const int Version = 10, MaxPlayers = 64;
 
     private readonly SortedDictionary<int, Player> _players = [];
     private readonly List<WorldEvent> _events = [];
@@ -101,6 +105,9 @@ public sealed class World(GameMode game, bool isHost = true)
             p.Previous = p.State;
             p.State = Flight.Step(p.State, Game.Steer(this, p, p.Input).Clean(), p.Ground, Rules, Game.ZoomRange(this, p), out float impact);
             if (impact > 0) Raise(new Bumped(p.Id, impact));
+            bool stands = p.State.Phase == FlightPhase.Landed, stood = p.Previous.Phase == FlightPhase.Landed;
+            if (stands && !stood) Raise(new TouchedDown(p.Id));
+            if (stood && p.State.Phase == FlightPhase.Flying) Raise(new TookOff(p.Id));
         }
         if (IsHost) Game.Step(this);
     }

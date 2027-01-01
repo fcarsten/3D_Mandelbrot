@@ -79,7 +79,7 @@ steps.
 minutes by default; the sun sets at about 19:10. The moon is always full, opposite the sun and a little higher, so that one of them is up at
 any time. One light serves both, as its shadows are expensive: it changes over at dusk, when neither shines. Clouds catch the sun
 longer than the land. At night, light of a fixed blue colour replaces most of the light from the sky, as the land would be black
-otherwise, and the drone has a headlight. Stars turn with the sky. Looks with a light of their own (Neon night, Relief model) have no
+otherwise, and the eyes of the dragonfly are headlights. Stars turn with the sky. Looks with a light of their own (Neon night, Relief model) have no
 time of day. Nothing in the rules depends on the time, so it is not part of the world state. Tests stop the clock.
 
 **Mist and haze** (`mist.gdshaderinc`) are the same for land and plants. Whatever stands on the land needs them, or it seems to float.
@@ -193,6 +193,32 @@ The numbers are in `FlightStyle.cs`.
 - **Zooming out never lowers the drone into the mist.** Low above a hill, it would otherwise sink as the hill
   shrinks into the sea. It stops at `Rules.SafeHeight`. Flying lower by choice remains possible.
 - **Banking** in turns is appearance only. It grows with speed and turn rate, and is reversed when flying backwards.
+
+### Landing
+
+`Landing.cs` is part of the flight model, so landing works in every game and for several players. Pressing down at the lowest
+height, slow and with the stick released, starts it. `DroneState.Phase` is then Landing, and Landed when the body is
+`Flight.Stand` above the ground.
+
+- **Where:** not on water, nor on slopes above 0.7 (35 degrees). A standing drone accepts slopes up to 1, as zooming changes the
+  ground below it; if the ground gets steeper or sinks into the sea, the drone flies again.
+- **Looking around** does not turn a standing body. `Twist` is its direction relative to the view and fades out after taking off.
+- **Taking off without a leap:** `Sunk` says how much lower than the usual least height the drone is, and shrinks gradually.
+- In sport style, gentle ground does not push sideways while the pilot presses down; the drone would slide downhill forever.
+
+### Dragonfly
+
+`Dragonfly.cs` builds the craft from calculated shapes (`MeshMaker.cs`), without model files, and moves it from the state
+alone. The design is in [VEHICLES.md](VEHICLES.md).
+
+- **Legs** follow real dragonflies. Hips sit close together behind the head. In flight the thighs point back and the shins forwards
+  again below them. Standing, the front feet are before the head, the middle ones to the side, the long hind legs reach back, and
+  knees are high. Bones have a fixed length; each foot looks for the drawn ground below it, and the knee follows from hip and foot.
+  The legs come half out when the drone is slow and close to the ground.
+- **Wings** beat at 7 to 13 strokes per second, far slower than real ones, which a display could not show. The pairs beat against each
+  other when hovering and nearly together with full power. They rest flat and slightly forwards.
+- **Head** turns to where the pilot looks. **Tail** bends in turns and when climbing. The body springs on its legs on touching down.
+- Drones of other players stand on a plane given by their state, as their ground may not be known here.
 
 ### Map
 

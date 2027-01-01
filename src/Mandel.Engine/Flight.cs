@@ -7,7 +7,7 @@ namespace Mandel.Engine;
 /// Flight model. Tilt accelerates, drag limits the speed. It has no state of its own and depends only on
 /// its arguments, so it can run on any computer, or run again to correct a prediction.
 /// </summary>
-public static class Flight
+public static partial class Flight
 {
     public const float Clearance = 0.6f, Ceiling = 150;
     private const float HardImpact = 4, Headroom = 1.9f, Body = 1;
@@ -24,9 +24,16 @@ public static class Flight
         float turned = MathF.IEEERemainder(input.Heading - s.Heading, MathF.Tau) / dt; // radians per second, left is positive
         (s.Heading, s.Pitch, s.Style) = (input.Heading, input.Pitch, input.Style);
 
+        // The body of a standing drone stays as it is when the pilot looks around, and follows after taking off.
+        if (s.Phase == FlightPhase.Landed) s.Twist = MathF.IEEERemainder(s.Twist - turned * dt, MathF.Tau);
+        else s.Twist -= s.Twist * Follow(3);
+
         // Tilt and speed
         var stick = new Vector2(input.Right, input.Forward);
         if (stick.Length() > 1) stick = Vector2.Normalize(stick);
+        if (s.Phase != FlightPhase.Flying && WantsOff(input, stick, style)) s.Phase = FlightPhase.Flying;
+        bool settling = s.Phase != FlightPhase.Flying;
+        if (settling) stick = Vector2.Zero;
         s.Tilt = Vector2.Lerp(s.Tilt, stick, Follow(style.TiltRate));
         float speed = style.Speed * (1 + s.Chosen / 30) * ((input.Buttons & Buttons.Boost) != 0 ? 2.5f : 1);
         var level = (s.Right * s.Tilt.X + s.Forward * s.Tilt.Y) * speed;
@@ -34,7 +41,8 @@ public static class Flight
         // than the stick could.
         float carve = Math.Clamp(turned, -style.TurnSpeed, style.TurnSpeed) * style.Grip * dt;
         var path = Vector2.Transform(new Vector2(s.Velocity.X, s.Velocity.Z), Matrix3x2.CreateRotation(-carve));
-        var flat = Vector2.Lerp(path, level, Follow(style.Drag));
+        var flat = Vector2.Lerp(path, level, Follow(settling ? 8 : style.Drag));
+        if (s.Phase == FlightPhase.Landed) flat = Vector2.Zero;
         s.Velocity = new Vector3(flat.X, s.Velocity.Y + ((style.Hover > 0 ? 0 : input.Climb) * 0.7f * speed - s.Velocity.Y) * Follow(5), flat.Y);
 
         // Leans into turns, more with speed. Flying backwards, the same turn needs the opposite lean.
@@ -72,7 +80,7 @@ public static class Flight
 
         if (!covered) // nothing known about the ground yet
         {
-            s.Chosen = Math.Clamp(s.Chosen + s.Velocity.Y * dt, Clearance, Ceiling);
+            if (!settling) s.Chosen = Math.Clamp(s.Chosen + s.Velocity.Y * dt, Clearance, Ceiling);
             return s;
         }
 
@@ -82,6 +90,12 @@ public static class Flight
             KeepInTunnel(ref s, start, style, ground, ref impact);
             flat = new Vector2(s.Velocity.X, s.Velocity.Z);
         }
+
+        // Standing or about to, or just taken off and still lower than usual
+        s.LandingStop = LandingStop.None;
+        if (settling && Settle(ref s, growth, ground, rules)) return s;
+        s.Sunk = Math.Max(0, s.Sunk - Rise * dt);
+        s.Slope -= s.Slope * Follow(4);
 
         // Height
         var r = rules;
@@ -100,7 +114,7 @@ public static class Flight
             return s;
         }
         var ahead = flat * 0.4f; // where the drone will be in 0.4 seconds
-        float land = (Land(Vector2.Zero) + Land(ahead)) / 2, floor = Surface(0, 0) + Clearance;
+        float land = (Land(Vector2.Zero) + Land(ahead)) / 2, floor = Surface(0, 0) + Clearance - s.Sunk;
         float Top(Vector2 at) => ghost ? float.PositiveInfinity : r.Top(ground.Height(view, at.X, at.Y)) - Clearance;
         float top = Top(Vector2.Zero), topAhead = Top(ahead);
         if (float.IsNaN(s.Land)) (s.Land, s.Lift, s.Y) = (land, 0, land + s.Chosen);
@@ -138,7 +152,10 @@ public static class Flight
                 const float e = 0.5f;
                 var normal = Vector3.Normalize(new Vector3(Surface(-e, 0) - Surface(e, 0), 2 * e, Surface(0, -e) - Surface(0, e)));
                 float into = -Vector3.Dot(s.Velocity, normal);
-                if (into > 0) s.Velocity += normal * into * 1.3f; // slides along, with a slight bounce
+                // Someone who wants to land must not slide down a gentle slope.
+                bool landing = input.Climb < -0.5f && !WantsOff(input, stick, style) && normal.Y > GentleNormal;
+                if (landing) s.Velocity.Y = Math.Max(s.Velocity.Y, 0);
+                else if (into > 0) s.Velocity += normal * into * 1.3f; // slides along, with a slight bounce
                 if (into > HardImpact) impact = into;
                 s.Y = floor;
             }
@@ -151,6 +168,7 @@ public static class Flight
             s.Chosen = Math.Clamp(s.Y - s.Land, Clearance, Ceiling);
             s.Lift = s.Y - s.Land - s.Chosen;
         }
+        TryLanding(ref s, input, stick, style, ground, rules);
         return s;
     }
 

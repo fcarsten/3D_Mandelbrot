@@ -11,6 +11,7 @@ public partial class DroneCamera : Camera3D
     private float _lag;       // the camera falls behind a little when the drone speeds up
     private float _reach = 1; // share of the usual distance
     private float _raise;     // extra height above land behind the drone
+    private float _rest;      // 1: closer to a drone that stands
 
     /// <param name="heading">Direction of the view; newer than the one in the state.</param>
     /// <param name="surface">Drawn surface height at a position.</param>
@@ -22,6 +23,7 @@ public partial class DroneCamera : Camera3D
         _roll = _roll.Lerp(new Vector2(s.Lean, s.Tilt.Y), 1 - MathF.Exp(-8 * dt));
         float along = new Vector3(s.Velocity.X, 0, s.Velocity.Z).Dot(Vector3.Forward.Rotated(Vector3.Up, heading));
         _lag = Mathf.Lerp(_lag, Math.Clamp(along / style.Speed, -1, 2), 1 - MathF.Exp(-4 * dt));
+        _rest = Mathf.Lerp(_rest, s.Phase == FlightPhase.Flying ? 0 : 1, 1 - MathF.Exp(-1.8f * dt));
         var drone = new Vector3(0, s.Y, 0);
 
         // In the cockpit the horizon tilts, but less than the drone, which would be tiring.
@@ -35,7 +37,7 @@ public partial class DroneCamera : Camera3D
         }
         else
         {
-            var boom = look * new Vector3(0, Above, Distance + _lag * 0.8f) * style.CameraDistance;
+            var boom = look * new Vector3(0, Above, Distance + _lag * 0.8f) * (style.CameraDistance * (1 - 0.42f * _rest));
             // In a tunnel, the camera comes closer where it would be in the rock.
             float free = 1, clear = 1; // shares of the distance with room for the camera, and with a clear view of the drone
             if (!float.IsPositiveInfinity(top(0, 0)))

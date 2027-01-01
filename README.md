@@ -7,7 +7,7 @@ and [docs/GAME-IDEAS.md](docs/GAME-IDEAS.md) for where the game might go.
 Open work and parked ideas are in [docs/TODO.md](docs/TODO.md).
 
 ![Descent](docs/descent.png)
-![Drone](docs/m3-drone.png)
+![Dragonfly in flight, standing, and at night](docs/dragonfly.jpg)
 ![Dive from the full set](docs/m2-dive.png)
 ![Terrain and looks](docs/m1-looks.png)
 
@@ -52,6 +52,7 @@ dotnet build game                          # build the game code
 & $godot --path game -- menu=<folder>      # menu, game started with button A, and back, three times
 & $godot --path game -- cycle=<folder>     # zooming in and out again must not lower the drone
 & $godot --path game -- turn=<folder>      # banking in turns, both styles and cameras
+& $godot --path game -- land=<folder>      # landing on flat, sloping and steep ground and on water; feet must touch the ground
 & $godot --path game -- players=<folder>   # drones of other players at other scales
 & $godot --path game -- materials=<folder> # Roam: rock, grass and snow must stay in place while zooming
 & $godot --path game -- roam=<folder>      # Roam: heights while zooming, and two trips along the ground
@@ -60,6 +61,11 @@ dotnet build game                          # build the game code
 & $godot --path game -- map=<folder>       # compares the map with the ground, in the tunnels or with game=...
 & $godot --path game -- sync=<seed>        # drawn against collision heights; exit code 1 on failure. Also with game=roam or game=tunnels
 ```
+
+## Landing
+
+Go down to the lowest height, let go of the stick and keep "down" pressed (LT or Q). Climbing or flying off takes off again. Steep
+ground and water are refused. Standing, the right stick looks around, and the camera comes closer.
 
 ## Pictures and videos
 

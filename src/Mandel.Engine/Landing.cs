@@ -1,0 +1,88 @@
+using System.Numerics;
+using Mandel.Core;
+
+namespace Mandel.Engine;
+
+public enum FlightPhase : byte { Flying, Landing, Landed }
+
+/// <summary>Why a pilot who wants to land cannot.</summary>
+public enum LandingStop : byte { None, Water, TooSteep }
+
+/// <summary>
+/// Landing, as a part of <see cref="Flight"/>. Keeping "down" pressed at the lowest height lands; climbing or flying off
+/// takes off again. Standing, the pilot only looks around: the body keeps its direction, see <see cref="DroneState.Twist"/>.
+/// </summary>
+public static partial class Flight
+{
+    /// <summary>Height of the body above the ground when standing.</summary>
+    public const float Stand = 0.3f;
+
+    /// <summary>Distance from the middle to the feet, roughly.</summary>
+    public const float Reach = 0.35f;
+
+    private const float SteepestLanding = 0.7f, SteepestStand = 1; // slopes, as height per distance
+    private const float GentleNormal = 0.82f; // upward part of the normal at the steepest landing
+    private const float SlowEnough = 3, TakeOffStick = 0.25f, Rise = 0.9f;
+
+    /// <summary>Ground below the feet: middle, slope, height to stand on, and whether any of it is water.</summary>
+    private readonly record struct Spot(float Middle, Vector2 Slope, float Support, bool Water)
+    {
+        public static Spot At(Viewpoint view, IGround ground, in Rules rules)
+        {
+            var r = rules;
+            float lowest = float.PositiveInfinity;
+            float Height(float x, float z)
+            {
+                float h = ground.Height(view, x, z);
+                lowest = Math.Min(lowest, h);
+                return r.Surface(h);
+            }
+            float middle = Height(0, 0), right = Height(Reach, 0), left = Height(-Reach, 0), back = Height(0, Reach), front = Height(0, -Reach);
+            return new Spot(middle, new Vector2(right - left, back - front) / (2 * Reach), Math.Max(middle, (right + left + back + front) / 4),
+                r.Cave <= 0 && !r.Shape.Ridge && lowest < r.Water + 0.02f);
+        }
+
+        public LandingStop Problem(float steepest) =>
+            Water ? LandingStop.Water : Slope.Length() > steepest ? LandingStop.TooSteep : LandingStop.None;
+    }
+
+    private static bool WantsOff(in PilotInput input, Vector2 stick, FlightStyle style) =>
+        input.Climb > 0.1f || stick.Length() > TakeOffStick || style.Hover > 0;
+
+    /// <summary>Starts a landing if the pilot presses down at the lowest height, and the ground allows it.</summary>
+    private static void TryLanding(ref DroneState s, in PilotInput input, Vector2 stick, FlightStyle style, IGround ground, in Rules rules)
+    {
+        if (s.Phase != FlightPhase.Flying || input.Climb > -0.5f || WantsOff(input, stick, style) || float.IsNaN(s.Land)) return;
+        if (new Vector2(s.Velocity.X, s.Velocity.Z).Length() > SlowEnough) return;
+        var spot = Spot.At(s.View, ground, rules);
+        // The height hold may keep the drone a little higher over uneven ground.
+        bool lowest = style.FollowsLand ? s.Chosen < Clearance + 0.01f : s.Y < spot.Middle + Clearance + 0.05f;
+        if (!lowest) return;
+        s.LandingStop = spot.Problem(SteepestLanding);
+        if (s.LandingStop == LandingStop.None) s.Phase = FlightPhase.Landing;
+    }
+
+    /// <summary>One tick of landing or standing. Returns false if the drone has to fly after all.</summary>
+    /// <param name="growth">How much the land rose in this tick because of the zoom.</param>
+    private static bool Settle(ref DroneState s, float growth, IGround ground, in Rules rules)
+    {
+        const float dt = World.TickSeconds;
+        var spot = Spot.At(s.View, ground, rules);
+        s.LandingStop = spot.Problem(SteepestStand);
+        if (s.LandingStop != LandingStop.None) // the ground may change by zooming, or drifting during the descent
+        {
+            s.Phase = FlightPhase.Flying;
+            return false;
+        }
+        float before = s.Y, target = spot.Support + Stand, gap = s.Y + growth - target;
+        gap = s.Phase == FlightPhase.Landed || gap < 0 ? gap * (1 - Follow(12)) : Math.Max(0, gap - Math.Clamp(4 * gap, 0.15f, 1.5f) * dt);
+        if (s.Phase == FlightPhase.Landing && Math.Abs(gap) < 0.004f) s.Phase = FlightPhase.Landed;
+        s.Y = target + gap;
+        s.Velocity.Y = s.Phase == FlightPhase.Landed ? 0 : (s.Y - before - growth) / dt;
+        s.Slope += (spot.Slope - s.Slope) * Follow(gap < 0.35f ? 7 : 1);
+        s.Sunk = Math.Clamp(Clearance - (s.Y - spot.Middle), 0, Clearance);
+        // Ready to take off at any time.
+        (s.Chosen, s.Lift) = (Clearance, s.Y - s.Land - Clearance);
+        return true;
+    }
+}
