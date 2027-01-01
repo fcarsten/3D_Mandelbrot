@@ -12,7 +12,7 @@ Open work and parked ideas. Finished and rejected items are removed; git keeps t
 - [ ] Descent: drone only, with no character on the ground to begin with? (Suggested: yes)
 - [ ] Descent: are the sounds good? They have only been generated, never judged
 
-## Graphics (`feature/graphics`)
+## Graphics
 
 Goal: free flight as good-looking as Godot allows. Built: surface relief, rock layers and ledges,
 conifers, broadleaf trees, bushes, flowers, grass and stones, two dragonflies that can land, clouds with volume, their shadows and shafts of light, a day with sunset, moon and stars, waves, clear
@@ -27,7 +27,6 @@ To judge by playing:
 - [ ] Shadows of plants with a very low sun
 - [ ] Time of day: is a day of 24 minutes right? Is the night bright enough, and the headlight pleasant? Should the clock run in
       Roam, too, as it does now? It stands still in Descent
-- [ ] When all is well, merge `feature/graphics` into `main`
 
 Later:
 

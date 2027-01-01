@@ -371,7 +371,7 @@ screen; with a fixed limit, screens with 60 Hz would always get the slowest.
 | Game 1 | Descent, first step: energy, gates, sonar | Built, to be judged by playing |
 | Roam | Ground-bound, zoom as fast travel | Experiment, to be judged by playing |
 | Tunnels | Below an upside-down landscape | Experiment, to be judged by playing |
-| Graphics | Free flight as good-looking as possible: plants, water, clouds, time of day, dragonflies, landing | Built, on `feature/graphics` |
+| Graphics | Free flight as good-looking as possible: plants, water, clouds, time of day, dragonflies, landing | Built |
 | Tech demo | Map, pictures and videos, quality levels, full screen, package for Windows | Built, to be tried on other PCs |
 | M4 | Bookmarks, more settings, wind and wing sound | Later |
 | VR | Quest 3 by Link or Virtual Desktop; 90 fps in stereo, eye distance in units, comfort options | Later |

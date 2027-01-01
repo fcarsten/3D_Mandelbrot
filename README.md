@@ -17,6 +17,11 @@ The program starts in **free flight**. A first small game, **Descent**, and the 
 | [docs/VEHICLES.md](docs/VEHICLES.md) | Designs of the craft |
 | [docs/MEASUREMENTS.md](docs/MEASUREMENTS.md) | Speed of the graphics card |
 
+## Download
+
+The program for Windows 11 is a zip file on the [releases page](https://github.com/fcarsten/3D_Mandelbrot/releases). Extract it and start
+`MandelbrotFlyer.exe`; nothing is installed. Windows may warn about an unknown publisher, as the program is not signed.
+
 ## Controls
 
 A gamepad, or keyboard and mouse. H shows this list in the program.
@@ -49,7 +54,7 @@ A gamepad, or keyboard and mouse. H shows this list in the program.
 
 ## Setup for development
 
-To only run the program, no setup is needed: see "Package for Windows".
+To only run the program, no setup is needed: see "Download".
 
 1. Windows 11, a dedicated GPU with Vulkan, .NET SDK 10 or later.
 2. Download `Godot_v4.8-stable_mono_win64.zip` from the
