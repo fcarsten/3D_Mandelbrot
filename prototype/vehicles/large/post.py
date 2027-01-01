@@ -1,0 +1,10 @@
+import os
+from PIL import Image,ImageFilter
+import numpy as np
+d=os.path.dirname(os.path.abspath(__file__))
+for v in range(8):
+    a=f'{d}/out_{v}_0.png'
+    if not os.path.exists(a): continue
+    im=np.asarray(Image.open(a).convert('RGB')).astype(float)/255; e=Image.open(f'{d}/out_{v}_1.png').convert('RGB')
+    g=sum(np.asarray(e.filter(ImageFilter.GaussianBlur(r))).astype(float)/255*w for r,w in ((5,.4),(20,.6),(55,.8)))
+    Image.fromarray(((1-(1-im)*(1-np.clip(g*(1.3 if v==3 else .5),0,1)))*255).astype('uint8')).resize((960,640),Image.LANCZOS).save(f'{d}/fin_{v}.png')

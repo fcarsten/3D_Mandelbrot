@@ -1,7 +1,7 @@
 # Vehicle designs
 
 Sketches for the craft that replaces the simple drone. The small solarpunk dragonfly (D3) with legs is built;
-the large one comes next. See the last sections. All of them fit the
+the large one, with its head as the cockpit, is proposed. See the last sections. All of them fit the
 present flight model, as only the appearance changes. The sketches judge shape and character; finished models would have more detail.
 
 The sketches are made by `prototype/vehicles/render.sh`; the head of that file explains its use.
@@ -74,3 +74,18 @@ ground, which shows that the craft can land. They take away the likeness to a he
 legs sit before the door and the rear ones behind it, so that the door stays free. The version with skids is kept as the alternative.
 
 In the game, the legs follow photographs of real dragonflies and differ from this sketch, see [DESIGN.md](DESIGN.md).
+
+## Large dragonfly with the head as cockpit
+
+![Eight views](designs/large-dragonfly.jpg)
+
+The user's idea, closer to the insect than the large version with a cabin above, which is kept as the alternative.
+
+- **Head:** the cockpit, with two seats side by side. The two compound eyes are its windows, domes of six-sided panes in wooden
+  frames that meet at the top, so the crew sees ahead, up, down and to its own side. The cells are large, as small ones hide the crew
+  and spoil the view from the seat.
+- **Headlights** sit on the face below the eyes, which are now windows. The three small eyes of the insect between the large ones are
+  position lamps.
+- **Chest:** the cargo hold, with a door that swings up on each side. It carries the wings and the legs.
+- **Tail** of ten segments with leaf-shaped fins; legs, wings and materials as on the small one.
+- From behind, as while flying, only the rims of the eyes show. The crew is seen from the side, when landed, and in turns.
