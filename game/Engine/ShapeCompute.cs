@@ -9,6 +9,7 @@ public sealed class ShapeCompute
 {
     private readonly RenderingDevice _rd;
     private readonly Rid _shader, _pipeline;
+    private readonly Dictionary<Rid, Rid> _sets = []; // by target; freed together with the textures
 
     public ShapeCompute(RenderingDevice rd)
     {
@@ -21,15 +22,18 @@ public sealed class ShapeCompute
 
     public void Dispatch(Rid field, Rid shape, Rid tint, Vector2I texel, Vector2I count, TerrainShape s, double cell, Spot first)
     {
-        var uniforms = new Godot.Collections.Array<RDUniform>();
-        Rid[] images = [field, shape, tint];
-        for (int i = 0; i < images.Length; i++)
+        if (!_sets.TryGetValue(shape, out var set))
         {
-            var u = new RDUniform { UniformType = RenderingDevice.UniformType.Image, Binding = i };
-            u.AddId(images[i]);
-            uniforms.Add(u);
+            var uniforms = new Godot.Collections.Array<RDUniform>();
+            Rid[] images = [field, shape, tint];
+            for (int i = 0; i < images.Length; i++)
+            {
+                var u = new RDUniform { UniformType = RenderingDevice.UniformType.Image, Binding = i };
+                u.AddId(images[i]);
+                uniforms.Add(u);
+            }
+            _sets[shape] = set = _rd.UniformSetCreate(uniforms, _shader, 0);
         }
-        var set = _rd.UniformSetCreate(uniforms, _shader, 0);
         float[] values =
         [
             (float)(s.Ridge ? -s.Steepness : s.Steepness), (float)s.Terraces, (float)s.Period,
@@ -45,7 +49,6 @@ public sealed class ShapeCompute
         _rd.ComputeListSetPushConstant(list, push, (uint)push.Length);
         _rd.ComputeListDispatch(list, (uint)(count.X / 8), (uint)(count.Y / 8), 1);
         _rd.ComputeListEnd();
-        _rd.FreeRid(set);
     }
 
     public void Free() => _rd.FreeRid(_shader);

@@ -22,6 +22,9 @@ public partial class Hud : Control
         D-pad up     N       map: off, small, large
         D-pad down   L       colours
         Start        H       hide or show this
+        R3           F12     picture
+        hold R3      F11     video: start, end
+                     U       hide all displays
                      F3      debug display
                      Esc     menu
         """;
@@ -34,7 +37,9 @@ public partial class Hud : Control
     private double _messageTime, _helpTime = 20;
 
     /// <summary>Adds what exists only in tunnels.</summary>
-    public void HelpForTunnels() => _help.Text = _help.Text.Replace("D-pad up ", "R3           G       walls on / off\nD-pad up ");
+    public void HelpForTunnels() => _help.Text = _help.Text
+        .Replace("R3           F12", "             F12").Replace("hold R3      F11", "             F11")
+        .Replace("D-pad up ", "R3           G       walls on / off\nD-pad up ");
 
     /// <summary>Leaves out controls that have no use on the ground.</summary>
     public void HelpForGround() => _help.Text = string.Join('\n',

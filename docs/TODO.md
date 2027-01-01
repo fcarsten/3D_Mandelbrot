@@ -34,7 +34,8 @@ Later:
 - [ ] Time of day: a clock that moves the sun, night with moon and stars. "Sun height" already gives sunset colours by hand
 - [ ] Flying above or through clouds. They keep a height of 300 m above the drone now
 - [ ] The drone gets no mist, unlike land and plants
-- [ ] Each dive has one frame of 18 to 30 ms, with the old and the new water. Once, one of 137 ms was seen. Find the cause
+- [ ] Once, a frame of 137 ms was seen in a dive. The usual hitches of about 20 ms were memory clean-ups and are gone; watch
+      whether a long one comes back
 - [ ] Stones and plants do not show under water, nor do they stand in it
 - [ ] Stones on steep slopes stick out on the lower side. They only seemed to float because mist did not reach them; look again
 - [ ] Plants: several shapes for each kind, bark, crystals. Leaves of bushes are too large, and crowns still look a little like cards
@@ -85,13 +86,14 @@ Later:
 - [ ] Quality presets for weaker graphics cards, chosen automatically
 - [ ] Measure on other hardware: GTX 1660 and RTX 3060 class are unverified targets
 - [ ] Settings, bookmarks
+- [ ] Videos: choice of size and quality; the sound has only been tested as silence, not with the tones of Descent
 - [ ] Wind and motor sound
 
 ## Small things
 
 - [ ] Tiny white dots along the horizon: the cause was found (values out of range at the edges of triangles seen edge-on). Watch
       whether any are left
-- [ ] `bench` prints four harmless `ERROR` lines about leaked resources when it ends
+- [ ] `bench` prints a few harmless `ERROR` lines about leaked resources when it ends
 - [ ] Measure speed in places with much open water, which cost the most
 
 ## Parked

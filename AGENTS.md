@@ -64,7 +64,10 @@ This is the user's main PC. **Operational stability comes first.**
 - **Limit what the vertex shader hands over** before using it in `exp` or as a normal: triangles seen edge-on give values far out of
   range, which show as glowing dots near the horizon.
 - **Lattices of plants start again every 1024 cells**, among others at zero. Patterns across cells need sizes that are powers of two.
-- **No GPU read-back in the frame loop.** Collision uses the CPU implementation in `Mandel.Core`.
+- **No GPU read-back in the frame loop.** Collision uses the CPU implementation in `Mandel.Core`. Videos fetch their pictures
+  asynchronously.
+- **Create no Godot objects per frame** (names of shader parameters, uniform sets, `RDUniform`): cleaning them up stops the game
+  for up to 20 ms. Use `SetParameter` from `ShaderNames.cs`, and keep uniform sets.
 - **Some formulas exist twice**, in C# and GLSL: `Fractal.cs` with `fractal.glsl` (compared by `bench`)
   and `TerrainShape.cs`, `Crags.cs` with `shape.glsl` (compared by `sync`). Change both together. The blending in
   `terrain.gdshader` is mirrored by `Terrain.GroundHeight` and `Rules.Flattened`, also covered by `sync`, and by `scatter.glsl`, which
@@ -104,6 +107,7 @@ Commands are in `README.md`. After changing a shader or a `.glsl` file, run the 
 | Descent or the engine hooks for games | `descent=`, `menu=` |
 | Roam, plateaus or the ground style | `roam=`, `materials=`, `game=roam sync=8`, `game=roam smooth` |
 | Tunnels | `tunnel=`, `walls=`, both also with `game=tunnelflight`, `game=tunnels sync=8`, `game=tunnels smooth` |
+| pictures and videos | `capture=`; look at the files |
 | the map | `map=`, `game=explore map=`, `game=roam map=` |
 | `fractal.glsl`, `Fractal.cs` | also `bench` |
 | anything that may cost speed | `dive=` |

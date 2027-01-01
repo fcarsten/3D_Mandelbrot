@@ -21,6 +21,10 @@ public partial class Scatter : Node3D
     {
         public Rid Buffer, Command, Params; // set on the render thread
         public bool Shown;
+
+        /// <summary>Resources of the compute job for each choice of grids. Kept, as creating them in every frame gives .NET much to
+        /// clean up. The graphics card's driver frees them together with the grids.</summary>
+        public readonly Dictionary<(Rid, Rid), Rid> Sets = [];
     }
 
     private enum Shape { Only, Detailed, Simple } // numbers as in scatter.glsl
@@ -28,6 +32,7 @@ public partial class Scatter : Node3D
     /// <summary>Height in pixels below which the simple shape is used.</summary>
     private const float SimpleBelow = 60;
 
+    private static readonly byte[] Zero = new byte[4];
     private const int Lattices = 2, Bits = Places.Bits;
     private readonly List<Group> _all = [];
     private readonly Rid[] _shapes = new Rid[Terrain.Levels], _tints = new Rid[Terrain.Levels];
@@ -157,6 +162,7 @@ public partial class Scatter : Node3D
         float pixels = camera.GetViewport().GetVisibleRect().Size.Y / (2 * MathF.Tan(Mathf.DegToRad(camera.Fov) / 2)); // of something of size 1 at a distance of 1
         float shadow = Math.Min(2.5f / MathF.Tan(Mathf.DegToRad(Math.Max(sunHeight, 1))), 30); // length for a height of 1, with room for slopes
         Rid[] shapes = [.. _shapes], tints = [.. _tints];
+        var jobs = new List<(Group, byte[])>();
         foreach (var g in _all)
         {
             double exact = Math.Log2(g.Kind.Spacing * view.Unit);
@@ -180,15 +186,32 @@ public partial class Scatter : Node3D
                 Bits32((int)g.Shape), 0, 0, 0,
             ];
             var data = MemoryMarshal.AsBytes(new ReadOnlySpan<float>([.. shared, .. own])).ToArray();
-            RenderingServer.CallOnRenderThread(Callable.From(() => Place(g, data, shapes, tints)));
+            jobs.Add((g, data));
         }
+        if (jobs.Count == 0) return;
+        RenderingServer.CallOnRenderThread(Callable.From(() =>
+        {
+            foreach (var (g, data) in jobs) Place(g, data, shapes, tints);
+        }));
     }
 
     private void Place(Group g, byte[] data, Rid[] shapes, Rid[] tints)
     {
         var rd = RenderingServer.GetRenderingDevice();
         rd.BufferUpdate(g.Params, 0, (uint)data.Length, data);
-        rd.BufferUpdate(g.Command, 4, 4, new byte[4]); // number of instances, counted by the shader
+        rd.BufferUpdate(g.Command, 4, 4, Zero); // number of instances, counted by the shader
+        // The first and the last grid say which ones are used.
+        if (!g.Sets.TryGetValue((shapes[0], shapes[^1]), out var set) || !rd.UniformSetIsValid(set))
+            g.Sets[(shapes[0], shapes[^1])] = set = Resources(rd, g, shapes, tints);
+        long list = rd.ComputeListBegin();
+        rd.ComputeListBindComputePipeline(list, _pipeline);
+        rd.ComputeListBindUniformSet(list, set, 0);
+        rd.ComputeListDispatch(list, (uint)g.Kind.Side / 8, (uint)g.Kind.Side / 8, 1);
+        rd.ComputeListEnd();
+    }
+
+    private Rid Resources(RenderingDevice rd, Group g, Rid[] shapes, Rid[] tints)
+    {
         RDUniform Buffer(int binding, RenderingDevice.UniformType type, Rid buffer)
         {
             var u = new RDUniform { UniformType = type, Binding = binding };
@@ -205,17 +228,11 @@ public partial class Scatter : Node3D
             }
             return u;
         }
-        var set = rd.UniformSetCreate(
+        return rd.UniformSetCreate(
         [
             Buffer(0, RenderingDevice.UniformType.StorageBuffer, g.Buffer), Buffer(1, RenderingDevice.UniformType.StorageBuffer, g.Command),
             Textures(2, shapes), Textures(3, tints), Buffer(4, RenderingDevice.UniformType.UniformBuffer, g.Params),
         ], _shader, 0);
-        long list = rd.ComputeListBegin();
-        rd.ComputeListBindComputePipeline(list, _pipeline);
-        rd.ComputeListBindUniformSet(list, set, 0);
-        rd.ComputeListDispatch(list, (uint)g.Kind.Side / 8, (uint)g.Kind.Side / 8, 1);
-        rd.ComputeListEnd();
-        rd.FreeRid(set);
     }
 
     // Vertex colours: r = brightness, g = share of the wind, b = 0 leaf, 0.5 petal, 1 wood, a = how much snow stays there.

@@ -24,6 +24,7 @@ public sealed class FractalCompute
     private readonly Rid[] _pipelines = new Rid[3];
     private Rid _orbitBuffer;
     private int _orbitLength;
+    private readonly Dictionary<(int, Rid), Rid> _sets = []; // by kernel and target; freed together with the orbit or the texture
 
     public FractalCompute(RenderingDevice rd)
     {
@@ -92,6 +93,19 @@ public sealed class FractalCompute
         }
         static int Bits(double v) => BitConverter.SingleToInt32Bits((float)v);
 
+        if (!_sets.TryGetValue((k, target), out var set) || !_rd.UniformSetIsValid(set)) _sets[(k, target)] = set = Resources(kernel, target);
+
+        var push = MemoryMarshal.AsBytes(MemoryMarshal.CreateSpan(ref p, 1)).ToArray();
+        long list = _rd.ComputeListBegin();
+        _rd.ComputeListBindComputePipeline(list, _pipelines[k]);
+        _rd.ComputeListBindUniformSet(list, set, 0);
+        _rd.ComputeListSetPushConstant(list, push, (uint)push.Length);
+        _rd.ComputeListDispatch(list, (uint)(count.X / 8), (uint)(count.Y / 8), 1);
+        _rd.ComputeListEnd();
+    }
+
+    private Rid Resources(Kernel kernel, Rid target)
+    {
         var uniforms = new Godot.Collections.Array<RDUniform>();
         var image = new RDUniform { UniformType = RenderingDevice.UniformType.Image, Binding = 0 };
         image.AddId(target);
@@ -102,15 +116,6 @@ public sealed class FractalCompute
             orbit.AddId(_orbitBuffer);
             uniforms.Add(orbit);
         }
-        var set = _rd.UniformSetCreate(uniforms, _shaders[k], 0);
-
-        var push = MemoryMarshal.AsBytes(MemoryMarshal.CreateSpan(ref p, 1)).ToArray();
-        long list = _rd.ComputeListBegin();
-        _rd.ComputeListBindComputePipeline(list, _pipelines[k]);
-        _rd.ComputeListBindUniformSet(list, set, 0);
-        _rd.ComputeListSetPushConstant(list, push, (uint)push.Length);
-        _rd.ComputeListDispatch(list, (uint)(count.X / 8), (uint)(count.Y / 8), 1);
-        _rd.ComputeListEnd();
-        _rd.FreeRid(set); // the device defers the release until the GPU is done
+        return _rd.UniformSetCreate(uniforms, _shaders[(int)kernel], 0);
     }
 }

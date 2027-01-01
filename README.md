@@ -38,6 +38,8 @@ dotnet build game                          # build the game code
 & $godot --path game -- sun=<folder>       # the sun at several heights, towards it and away from it
 & $godot --path game -- stay               # plants must stay in place while flying past; exit code 1 on failure
 & $godot --path game -- dive=<folder>      # automated dive to 10^12x with frame times (absolute path)
+& $godot --path game -- capture=<folder>   # picture and videos, frame times while recording; look at the last video, which
+                                           # was running when the program ended
 & $godot --path game -- mist=<folder>      # three places at six mist settings
 & $godot --path game -- smooth             # sudden changes of the picture while zooming; exit code 1 on failure
 & $godot --path game -- steps=<folder>     # one place at three zoom steps, tall and tamed hills
@@ -57,6 +59,12 @@ dotnet build game                          # build the game code
 & $godot --path game -- map=<folder>       # compares the map with the ground, in the tunnels or with game=...
 & $godot --path game -- sync=<seed>        # drawn against collision heights; exit code 1 on failure. Also with game=roam or game=tunnels
 ```
+
+## Pictures and videos
+
+F12 (or pressing the right stick) takes a picture, F11 (or holding the right stick) starts and ends a video. In the tunnels the
+right stick switches the walls, so only the keys work there. They go to the folder "Mandelbrot Flyer" in the user's
+Pictures and Videos. Both show what is on the screen; U hides all displays, for a view of the land alone.
 
 ## Debugging together
 

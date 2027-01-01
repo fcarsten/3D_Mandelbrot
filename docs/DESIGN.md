@@ -196,6 +196,13 @@ the rim. "Map lens" is k, "Map reach" the distance at the rim. `map.gdshader` re
 level by the size of a pixel, so no fractal has to be computed. That limits the reach to a few kilometres. What games mark
 in the HUD also appears on the map, at the rim if it is further away.
 
+### Pictures and videos
+
+Videos (`Capture.cs`, `VideoFile.cs`) are MP4 with H.264 at up to 60 pictures per second, written by Media Foundation: it is part of
+Windows, so nothing has to be shipped, and it uses the encoder of the graphics card. A compute shader turns the picture into the
+encoder's format, which is fetched two or three frames later without waiting. Above a height of 1440 pixels videos are scaled down.
+A change of the window size ends a video.
+
 ## 7. Descent
 
 The goal is to get as deep as possible. A game consists of **layers**, each a landscape at one fixed scale.

@@ -90,9 +90,10 @@ public partial class Terrain : Node3D, IGround
 
     public void SetParameter(string name, Variant value)
     {
-        foreach (var s in _slots) s.Material.SetShaderParameter(name, value);
-        _floorMaterial.SetShaderParameter(name, value);
-        foreach (var m in Guests) m.SetShaderParameter(name, value);
+        var known = ShaderNames.Of(name);
+        foreach (var s in _slots) s.Material.SetShaderParameter(known, value);
+        _floorMaterial.SetShaderParameter(known, value);
+        foreach (var m in Guests) m.SetShaderParameter(known, value);
     }
 
     /// <summary>Materials of things on the land, which get the same parameters. Add them before the first parameter is set.</summary>
@@ -111,16 +112,16 @@ public partial class Terrain : Node3D, IGround
             grids.Add(s.ShapeTexture);
             places[i] = Place(s);
         }
-        m.SetShaderParameter("grids", grids);
-        m.SetShaderParameter("places", places);
-        m.SetShaderParameter("count", levels.Length);
-        m.SetShaderParameter("half_cells", (float)Half);
-        m.SetShaderParameter("cell", levels[0].Cell);
-        m.SetShaderParameter("cave", _rules.Cave);
-        m.SetShaderParameter("tunnel", _rules.TunnelWidth * (float)_rules.Shape.Steepness);
-        m.SetShaderParameter("solid", _rules.Solid);
-        m.SetShaderParameter("ridge", _rules.Shape.Ridge);
-        m.SetShaderParameter("water_level", _rules.Water);
+        m.SetParameter("grids", grids);
+        m.SetParameter("places", places);
+        m.SetParameter("count", levels.Length);
+        m.SetParameter("half_cells", (float)Half);
+        m.SetParameter("cell", levels[0].Cell);
+        m.SetParameter("cave", _rules.Cave);
+        m.SetParameter("tunnel", _rules.TunnelWidth * (float)_rules.Shape.Steepness);
+        m.SetParameter("solid", _rules.Solid);
+        m.SetParameter("ridge", _rules.Shape.Ridge);
+        m.SetParameter("water_level", _rules.Water);
         return 0.9f * Half * levels[^1].Cell;
     }
 
@@ -186,11 +187,11 @@ public partial class Terrain : Node3D, IGround
             var next = _slots[(i + 1) % Levels];
             var m = level.Material;
             m.Shader = _shader;
-            m.SetShaderParameter("shape_fine", level.ShapeTexture);
-            m.SetShaderParameter("tint_fine", level.TintTexture);
-            m.SetShaderParameter("shape_coarse", next.ShapeTexture);
-            m.SetShaderParameter("tint_coarse", next.TintTexture);
-            m.SetShaderParameter("half_cells", Half);
+            m.SetParameter("shape_fine", level.ShapeTexture);
+            m.SetParameter("tint_fine", level.TintTexture);
+            m.SetParameter("shape_coarse", next.ShapeTexture);
+            m.SetParameter("tint_coarse", next.TintTexture);
+            m.SetParameter("half_cells", Half);
             AddChild(level.Root);
             level.Root.Visible = false;
             for (int cz = -Half; cz < Half; cz += Chunk)
@@ -242,6 +243,7 @@ public partial class Terrain : Node3D, IGround
             var orbit = (_reference = _tracker.Reference).Orbit;
             RenderingServer.CallOnRenderThread(Callable.From(() => _fractal!.SetOrbit(orbit)));
         }
+
         double detail = Math.Clamp(Math.Log2(7 / Math.Max(clearance, 0.1)), 0, 2);
         double wanted = Math.Log2(FinestCell * Unit) - detail;
         // The margin stops a level from being added and dropped in turn.
@@ -409,12 +411,12 @@ public partial class Terrain : Node3D, IGround
             var s = Slot(k);
             if (!s.Shown) break;
             var m = s.Material;
-            m.SetShaderParameter("cell_size", s.Cell);
-            m.SetShaderParameter("level_position", new Godot.Vector2(s.PosX, s.PosZ));
-            m.SetShaderParameter("base_fine", new Godot.Vector2(Lattice.Mod(s.X, Size), Lattice.Mod(s.Y, Size)));
-            m.SetShaderParameter("base_coarse", new Godot.Vector2(Lattice.Mod(s.X / 2, Size), Lattice.Mod(s.Y / 2, Size)));
-            m.SetShaderParameter("fade", s.Blend);
-            m.SetShaderParameter("outermost", k == top);
+            m.SetParameter("cell_size", s.Cell);
+            m.SetParameter("level_position", new Godot.Vector2(s.PosX, s.PosZ));
+            m.SetParameter("base_fine", new Godot.Vector2(Lattice.Mod(s.X, Size), Lattice.Mod(s.Y, Size)));
+            m.SetParameter("base_coarse", new Godot.Vector2(Lattice.Mod(s.X / 2, Size), Lattice.Mod(s.Y / 2, Size)));
+            m.SetParameter("fade", s.Blend);
+            m.SetParameter("outermost", k == top);
 
             // The part covered by the next finer grid is cut out.
             var hole = new Rect2();
@@ -423,7 +425,7 @@ public partial class Terrain : Node3D, IGround
                 float half = (Half - 3) * fine.Cell; // overlap where both look the same, so no gaps show
                 hole = new Rect2(fine.PosX - half, fine.PosZ - half, 2 * half, 2 * half);
             }
-            m.SetShaderParameter("hole", new Godot.Vector4(hole.Position.X, hole.Position.Y, hole.End.X, hole.End.Y));
+            m.SetParameter("hole", new Godot.Vector4(hole.Position.X, hole.Position.Y, hole.End.X, hole.End.Y));
             foreach (var (node, x, z) in s.Chunks)
             {
                 var area = new Rect2(s.PosX + x * s.Cell, s.PosZ + z * s.Cell, Chunk * s.Cell, Chunk * s.Cell);
@@ -647,13 +649,13 @@ public partial class Terrain : Node3D, IGround
         var (fine, coarse, mix) = RockGrids();
         foreach (var m in _slots.Select(s => s.Material))
         {
-            m.SetShaderParameter("rock_a", fine.ShapeTexture);
-            m.SetShaderParameter("rock_b", coarse.ShapeTexture);
-            m.SetShaderParameter("rock_place_a", Place(fine));
-            m.SetShaderParameter("rock_place_b", Place(coarse));
-            m.SetShaderParameter("rock_cell", fine.Cell);
-            m.SetShaderParameter("rock_cell_b", coarse.Cell); // the same grid twice if there is only one, just after a jump
-            m.SetShaderParameter("rock_mix", mix);
+            m.SetParameter("rock_a", fine.ShapeTexture);
+            m.SetParameter("rock_b", coarse.ShapeTexture);
+            m.SetParameter("rock_place_a", Place(fine));
+            m.SetParameter("rock_place_b", Place(coarse));
+            m.SetParameter("rock_cell", fine.Cell);
+            m.SetParameter("rock_cell_b", coarse.Cell); // the same grid twice if there is only one, just after a jump
+            m.SetParameter("rock_mix", mix);
         }
     }
 

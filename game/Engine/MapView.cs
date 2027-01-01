@@ -42,10 +42,10 @@ public partial class MapView : Control
         _reach = Math.Min((float)tuning.MapReach.Value, terrain.FillMap(_material));
         _magnify = Math.Max((float)tuning.MapLens.Value, 0.01f);
         _heading = heading;
-        _material.SetShaderParameter("reach", _reach);
-        _material.SetShaderParameter("magnify", _magnify);
-        _material.SetShaderParameter("heading", heading);
-        _material.SetShaderParameter("diameter", diameter);
+        _material.SetParameter("reach", _reach);
+        _material.SetParameter("magnify", _magnify);
+        _material.SetParameter("heading", heading);
+        _material.SetParameter("diameter", diameter);
         _marks.Clear();
         _marks.AddRange(marks.Select(m => (ToMap(m.At.X, m.At.Z), m.Color)));
         _signs.QueueRedraw();

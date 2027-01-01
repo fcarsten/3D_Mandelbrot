@@ -38,6 +38,7 @@ public abstract class AutoTest(Main main)
             if (a.StartsWith("sun=")) return new Sun(main, a[4..]);
             if (a == "stay") return new Stay(main);
             if (a.StartsWith("plants=")) return new Plants(main, a[7..], args.Contains("bare"));
+            if (a.StartsWith("capture=")) return new CaptureRun(main, a[8..]);
             if (a.StartsWith("dive=")) return new Dive(main, a[5..]);
             if (a.StartsWith("mist=")) return new Mist(main, a[5..]);
             if (a == "smooth") return new Smooth(main);
@@ -424,12 +425,96 @@ public abstract class AutoTest(Main main)
         }
     }
 
+    /// <summary>Takes a picture and a video while flying and zooming, and compares the frame times with and without recording.</summary>
+    private sealed class CaptureRun(Main main, string folder) : AutoTest(main)
+    {
+        private const double Seconds = 6;
+
+        public override bool TakesKeys => true;
+
+        private static void Press(Key key)
+        {
+            foreach (bool down in (bool[])[true, false]) Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = key, Pressed = down });
+        }
+
+        private static void Stick(bool down) => Input.ParseInputEvent(new InputEventJoypadButton { ButtonIndex = JoyButton.RightStick, Pressed = down });
+
+        private readonly List<double> _without = [], _with = [];
+        private string _picture = "";
+        private bool _ok;
+        private double _time = -2;
+        private int _step;
+
+        public override PilotInput NextInput() => _time < 0 ? base.NextInput() : new(0.6f, 0, 0, _time % 6 < 3 ? 1 : -1, Main.Pilot.Heading + 0.004f, Main.Pilot.Pitch);
+
+        public override void AfterFrame(double delta)
+        {
+            if (_step == 0)
+            {
+                Directory.CreateDirectory(folder);
+                Main.Capture.Folder = folder;
+                GoTo(1);
+                Main.Pilot.Cockpit = false;
+                _step++;
+            }
+            if (Main.Terrain.Busy && _time < 0) return;
+            Main.Pilot.Face(Main.Me.State.Heading, Main.Pilot.Pitch);
+            _time += delta;
+            switch (_step)
+            {
+                case 1 when _time > 0:
+                    if (_time < Seconds) _without.Add(delta * 1000);
+                    else
+                    {
+                        Press(Key.F12);
+                        _step++;
+                    }
+                    break;
+                case 2 when Main.Capture.Last.Path != "":
+                    _picture = Main.Capture.Last.Path;
+                    Press(Key.F11);
+                    _time = 0;
+                    _step++;
+                    break;
+                case 3 when _time > 2:
+                    if (_time < 2 + Seconds) _with.Add(delta * 1000);
+                    else
+                    {
+                        Stick(true); // held for a while, it ends the video
+                        _step++;
+                    }
+                    break;
+                case 4 when !Main.Capture.Busy:
+                    var (path, taken, lost) = Main.Capture.Last;
+                    bool ok = path.EndsWith(".mp4") && new FileInfo(path).Length > 1e6 && new FileInfo(_picture).Length > 1e5 && lost < taken / 20;
+                    GD.Print($"without recording: {Summary(_without)}\nwith recording: {Summary(_with)}");
+                    GD.Print($"{(ok ? "ok  " : "FAIL")} capture: {path}, {(ok ? new FileInfo(path).Length / 1e6 : 0):0.0} MB, {taken} pictures, {lost} lost");
+                    Stick(false);
+                    Press(Key.F11);
+                    _ok = ok;
+                    _time = 0;
+                    _step++;
+                    break;
+                case 5 when _time > 4:
+                    // The file must be complete although nobody ended the video, look at it after the test.
+                    Quit(_ok);
+                    break;
+            }
+            if (_time < 30) return;
+            GD.Print($"FAIL capture hangs in step {_step}");
+            Quit(false);
+        }
+    }
+
     private sealed class Dive(Main main, string folder, int start = 0, double goal = 3e-12) : AutoTest(main)
     {
         private readonly List<double> _times = [];
         private readonly BigComplex _target = Places.All[9].Center;
         private double _next = 1, _elapsed;
         private readonly List<float> _clearance = [];
+        private readonly List<string> _slow = [];
+        private TimeSpan _pause;
+        private string _before = "";
         private int _skip, _frames, _incomplete, _failures, _wait = 100;
 
         public override PilotInput NextInput()
@@ -457,19 +542,28 @@ public abstract class AutoTest(Main main)
             _elapsed += delta;
             _clearance.Add(Main.Shown.Y - Main.Surface(0, 0));
             if (_skip > 0) _skip--; // the frame after a capture includes the capture itself
-            else _times.Add(delta * 1000);
+            else
+            {
+                _times.Add(delta * 1000);
+                // The time of a frame is known in the next one, so what happened in it was noted one frame ago.
+                if (delta > 0.0125) _slow.Add($"{delta * 1000:0.0} ms after {_elapsed:0.00} s at width {View.Width:0.0e+0}: {_before}");
+            }
+            var pause = GC.GetTotalPauseDuration();
+            _before = $"own work {Main.Work:0.0} ms, of it memory clean-up {(pause - _pause).TotalMilliseconds:0.0} ms";
+            _pause = pause;
             _frames++;
             if (Main.Terrain.Missing > 0) _incomplete++;
             if (View.Width < _next)
             {
                 _next /= 1000;
-                _skip = 2;
+                _skip = 4;
                 Save($"{folder}/dive{-Math.Log10(View.Width):00}.png");
                 if (!Check("in flight")) _failures++;
             }
             if (View.Width > goal && _elapsed < 90) return;
             GD.Print($"dive to width {View.Width:0.0e+0} in {_elapsed:0} s: {Summary(_times)}, "
                 + $"finest detail late in {100.0 * _incomplete / _frames:0.0}% of frames");
+            foreach (var s in _slow) GD.Print($"slow frame: {s}");
             float first = _clearance[0];
             _clearance.Sort();
             float At(double p) => _clearance[(int)(p * (_clearance.Count - 1))];

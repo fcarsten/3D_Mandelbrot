@@ -37,12 +37,16 @@ public abstract partial class GameHost : Node3D
     public Hud Hud { get; } = new();
     private readonly DebugDisplay _debug = new();
     public Tones Tones { get; } = new();
+    public Capture Capture { get; } = new();
     public MapView Map { get; } = new();
     public World World { get; private set; } = null!;
     public Player Me { get; private set; } = null!;
 
     private bool _quiet;
-    private double _work; // milliseconds spent in the last frame
+    private double _work;
+
+    /// <summary>Milliseconds this program's own code took in the last frame.</summary>
+    public double Work => _work;
 
     /// <summary>No sound and no rumble, for automated runs.</summary>
     protected void BeQuiet()
@@ -73,6 +77,7 @@ public abstract partial class GameHost : Node3D
         Terrain.SetParameter("cloud_texture", Terrain.CloudTexture());
         AddChild(Pilot);
         AddChild(Tones);
+        AddChild(Capture);
         _sky.Shader = GD.Load<Shader>("res://shaders/sky.gdshader");
         _environment = new Godot.Environment
         {
@@ -273,6 +278,7 @@ public abstract partial class GameHost : Node3D
 
     public override void _UnhandledInput(InputEvent e)
     {
+        if (e is InputEventJoypadButton { ButtonIndex: JoyButton.RightStick } stick && RightStickFree && World.Rules.Cave <= 0) Capture.Button(stick.Pressed);
         if (!e.IsPressed() || e.IsEcho()) return;
         Key key = e is InputEventKey k ? k.PhysicalKeycode : Key.None;
         JoyButton button = e is InputEventJoypadButton b ? b.ButtonIndex : JoyButton.Invalid;
@@ -289,6 +295,9 @@ public abstract partial class GameHost : Node3D
                 break;
             case (Key.R, _): Tuning.Ridge = !Tuning.Ridge; ApplyTuning(); break;
             case (Key.Tab, _) or (_, JoyButton.X): _panel.Visible = !_panel.Visible; break;
+            case (Key.F12, _): Capture.TakePicture(); break;
+            case (Key.F11, _): Capture.ToggleVideo(); break;
+            case (Key.U, _): ShowOverlay(!_ui.Visible); break;
             case (Key.M, _): Tones.Muted = !Tones.Muted; break;
             case (Key.F3, _):
                 Tuning.Debug.Value = 1 - Tuning.Debug.Value;
