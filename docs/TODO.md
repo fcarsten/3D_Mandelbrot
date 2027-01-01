@@ -91,7 +91,9 @@ Later:
 
 ## Program (M4)
 
-- [ ] Exported `.exe` that runs on another Windows 11 PC, with licence notices and an explanation of the SmartScreen warning
+- [ ] Tech demo as a zip for Windows, with licence notices and an explanation of the SmartScreen warning. Needs the export templates
+      of Godot 4.8 .NET (a download). Test it on another PC
+- [ ] Linux build: videos use Media Foundation of Windows, so switch them off there. Untested
 - [ ] Quality presets for weaker graphics cards, chosen automatically
 - [ ] Measure on other hardware: GTX 1660 and RTX 3060 class are unverified targets
 - [ ] Settings, bookmarks

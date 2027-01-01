@@ -99,7 +99,7 @@ Commands are in `README.md`. After changing a shader or a `.glsl` file, run the 
 | After a change to | Run |
 |---|---|
 | anything in `src/` | both unit test projects |
-| terrain, zoom or shaders | `sync=7` and `sync=8`, in parallel |
+| terrain, zoom or shaders | `sync=7` and `sync=8`, in parallel; `steady` |
 | shaders, mist, water | also `smooth` |
 | sky, clouds, light, time of day | `day`; `sun=`, look at the pictures |
 | plants | `stay`; `plants=`, with and without `bare`; look at the pictures |

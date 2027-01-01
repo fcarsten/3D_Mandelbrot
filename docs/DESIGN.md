@@ -55,6 +55,8 @@ place while zooming. The sky is a shader (`sky.gdshader`), which also lights the
 **Rocks and ledges** (`Crags.cs`, `shape.glsl`) are part of the height, so collisions match. They are noise on the lattice of
 the plane, in sizes from about 1/2 to 1/60 of the distance to the shore. So they belong to a place, not to a scale, and finer ones
 appear towards the shore without end. Whole-number arithmetic makes both versions agree. Tunnels do without them.
+Small ledges are as steep as large ones, and each finer grid adds some. So rock, grass, snow and plants follow the steepness of
+the large ones only, which all grids near the drone show alike (`steady` test); otherwise the land would change on approach.
 
 **Plants and stones** (`Scatter.cs`, `scatter.glsl`, `scatter.gdshader`) stand on lattices of the plane, too. While zooming, a lattice grows out of the
 ground as the previous one shrinks. In each frame a compute shader finds place,
@@ -115,7 +117,7 @@ the cell size of the one inside it.
 - Cell sizes are powers of two in the complex plane, so samples stay valid while zooming: grids are only stretched,
   a finer one is added and the coarsest dropped, or the reverse.
 - Textures wrap around. Moving computes only the newly exposed strips.
-- Flying low adds finer grids.
+- Flying low adds finer grids. They stay for some seconds after climbing, or they would come and go over every hill.
 - Until a grid is ready the next coarser one is shown; then detail fades in. Grids blend into the coarser one
   towards their edge, so that no seams show.
 - Heights are stored in cells of their own grid, so 32-bit floats suffice at any depth.
@@ -236,8 +238,9 @@ to a larger one near the ground raises it smoothly.
 
 `MapView` shows the surroundings from above, for every game: off, small or large (key N, D-pad up; on by default only in
 the tunnels). The drone is in the middle and its heading points up. The map is a lens: the distance is
-`reach · sinh(k · r) / sinh(k)` for a radius r, so the scale is nearly even near the drone and shrinks ever faster towards
-the rim. "Map lens" is k, "Map reach" the distance at the rim. `map.gdshader` reads the grids of the terrain, choosing the
+`reach · r · (r² + m²)^(k/2)`, scaled to be `reach` at the rim, for a radius r. The scale is even within m = 0.05 and shrinks
+towards the rim. Shapes are squeezed along the radius by 1 + k everywhere; an exponential lens squeezes them by 5 near the rim, which
+turns distant land into rings. "Map lens" is 5 · k, "Map reach" the distance at the rim. `map.gdshader` reads the grids of the terrain, choosing the
 level by the size of a pixel, so no fractal has to be computed. That limits the reach to a few kilometres. What games mark
 in the HUD also appears on the map, at the rim if it is further away.
 

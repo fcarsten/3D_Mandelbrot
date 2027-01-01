@@ -46,7 +46,7 @@ uniform vec3 sun_color : source_color;
 varying vec3 world;
 varying vec2 slope;    // normal x/z
 varying float height;
-varying float level_ground; // upward part of the normal before flattening, so that materials stay in place
+varying float level_ground; // upward part of the normal of the large shapes, see shape.glsl, before flattening, so that materials stay in place
 varying float inside;
 varying float nu;
 varying float shore_distance; // roughly, in units
@@ -129,7 +129,7 @@ void vertex() {
     world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
     vec2 g = round((world.xz - level_position) / cell_size); // cells from the grid centre
     vec4 s = at(shape_fine, g + base_fine);
-    float n = at(tint_fine, g + base_fine).r;
+    vec4 m = at(tint_fine, g + base_fine);
     float blend = 0.0;     // share of the coarser grid
     s.r *= cell_size;
     if (!outermost) {
@@ -140,9 +140,10 @@ void vertex() {
         vec4 c = at(shape_coarse, q);
         c.r *= cell_size * 2.0;
         s = mix(s, c, k);
-        n = mix(n, at(tint_coarse, q).r, k);
+        m = mix(m, at(tint_coarse, q), k);
         blend = k;
     }
+    float n = m.r;
     // Tall hills are drawn lower, so that they grow less while zooming in.
     float steep = 1.0;
     height = s.r;
@@ -181,8 +182,9 @@ void vertex() {
         steep = 1.0 / q;
     }
 #endif
-    level_ground = sqrt(max(1.0 - dot(s.gb, s.gb), 0.02));
-    vec3 n3 = normalize(vec3(s.g * steep - relief.x * level_ground, level_ground, s.b * steep - relief.y * level_ground));
+    level_ground = m.b;
+    float up = sqrt(max(1.0 - dot(s.gb, s.gb), 0.02));
+    vec3 n3 = normalize(vec3(s.g * steep - relief.x * up, up, s.b * steep - relief.y * up));
     slope = n3.xz;
     inside = s.a;
     nu = n;

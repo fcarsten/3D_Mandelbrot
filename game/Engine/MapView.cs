@@ -5,7 +5,8 @@ namespace MandelbrotFlyer.Engine;
 
 /// <summary>
 /// Round map from above, with the local drone in the middle and its heading upwards. It works like a lens: near the drone
-/// the scale is nearly even, towards the rim it shrinks more and more. Drawn from the grids of the terrain, so it costs no
+/// the scale is even, towards the rim it shrinks more and more. The distance is a power of the radius: so shapes are squeezed equally
+/// everywhere, by about 2 with the usual lens, while an exponential lens would turn all that is far away into rings. Drawn from the grids of the terrain, so it costs no
 /// further computation and shows what is there, but only as far as the grids reach.
 /// </summary>
 public partial class MapView : Control
@@ -16,6 +17,7 @@ public partial class MapView : Control
     private readonly ColorRect _land = new() { MouseFilter = MouseFilterEnum.Ignore };
     private readonly Control _signs = new() { MouseFilter = MouseFilterEnum.Ignore };
     private readonly List<(Vector2 At, Color Color)> _marks = [];
+    private const float Middle = 0.05f; // radius within which the scale is even
     private float _reach = 1, _magnify = 1, _heading;
 
     public override void _Ready()
@@ -40,10 +42,11 @@ public partial class MapView : Control
         Size = _land.Size = _signs.Size = Vector2.One * diameter;
 
         _reach = Math.Min((float)tuning.MapReach.Value, terrain.FillMap(_material));
-        _magnify = Math.Max((float)tuning.MapLens.Value, 0.01f);
+        _magnify = (float)tuning.MapLens.Value / 5;
         _heading = heading;
         _material.SetParameter("reach", _reach);
         _material.SetParameter("magnify", _magnify);
+        _material.SetParameter("middle", Middle);
         _material.SetParameter("heading", heading);
         _material.SetParameter("diameter", diameter);
         _marks.Clear();
@@ -52,7 +55,21 @@ public partial class MapView : Control
     }
 
     /// <summary>Distance from the middle, 1 at the rim, for a distance in units.</summary>
-    private float Radius(float distance) => MathF.Asinh(distance / _reach * MathF.Sinh(_magnify)) / _magnify;
+    private float Radius(float distance)
+    {
+        float low = 0, high = 1;
+        for (int i = 0; i < 20 && Distance(high) < distance; i++) high *= 2; // things beyond the rim
+        for (int i = 0; i < 20; i++)
+        {
+            float middle = (low + high) / 2;
+            if (Distance(middle) < distance) low = middle;
+            else high = middle;
+        }
+        return high;
+    }
+
+    /// <summary>The reverse, as in map.gdshader.</summary>
+    private float Distance(float radius) => _reach * radius * MathF.Pow((radius * radius + Middle * Middle) / (1 + Middle * Middle), 0.5f * _magnify);
 
     /// <summary>Position on the map, from the middle, with a radius of 1. What is too far away appears at the rim.</summary>
     private Vector2 ToMap(float x, float z)
@@ -66,7 +83,7 @@ public partial class MapView : Control
     /// <summary>The place in the scene, x and z, shown at a position on the map; the reverse of the above.</summary>
     public Vector2 ToScene(Vector2 at)
     {
-        float radius = at.Length(), distance = _reach * MathF.Sinh(_magnify * radius) / MathF.Sinh(_magnify);
+        float radius = at.Length(), distance = Distance(radius);
         var (sin, cos) = MathF.SinCos(_heading);
         return new Vector2(at.X * cos + at.Y * sin, -at.X * sin + at.Y * cos) / radius * distance;
     }

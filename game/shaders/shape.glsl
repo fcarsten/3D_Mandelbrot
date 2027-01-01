@@ -9,7 +9,7 @@ layout(local_size_x = 8, local_size_y = 8) in;
 layout(set = 0, binding = 0, rgba32f) uniform restrict readonly image2D field;
 // r = height in cells, g/b = normal x/z, a = share of set interior
 layout(set = 0, binding = 1, rgba32f) uniform restrict writeonly image2D shape;
-// r = smooth iteration count, g = distance estimate in cells
+// r = smooth iteration count, g = distance estimate in cells, b = upward part of the normal of the large shapes only
 layout(set = 0, binding = 2, rgba32f) uniform restrict writeonly image2D tint;
 
 layout(push_constant, std430) uniform Params {
@@ -49,13 +49,16 @@ float noise(ivec2 at, int j) {
     return a + (b - a) * f.x + (c - a) * f.y + (a - b - c + d) * f.x * f.y;
 }
 
-float crags(ivec2 at, float d) {
+// y = only the ledges that are large for their place. Finer grids add smaller ones, as steep as these. What the ground is made of
+// depends on y, or it would change on approach.
+vec2 crags(ivec2 at, float d) {
     const int finest = 2;
-    if (!(d > 6.0)) return 0.0;
-    float size = log2(d), sum = 0.0, gain = 1.0;
+    if (!(d > 6.0)) return vec2(0.0);
+    vec2 sum = vec2(0.0), gain = vec2(1.0);
+    float size = log2(d);
     for (int j = min(int(floor(size - 0.7)), 12); j >= finest && float(j) >= size - 6.0; j--) {
         float t = size - float(j);
-        float weight = smoothstep(0.7, 2.0, t) * (1.0 - smoothstep(4.5, 6.0, t)) * (j == finest ? 0.5 : 1.0);
+        vec2 weight = smoothstep(0.7, 2.0, t) * vec2((1.0 - smoothstep(4.5, 6.0, t)) * (j == finest ? 0.5 : 1.0), 1.0 - smoothstep(2.5, 3.5, t));
         float v = smoothstep(0.36, 0.64, noise(at, j)) - 0.5;
         sum += weight * gain * v * float(1 << j);
         gain *= 1.0 + weight * 0.9 * v;
@@ -63,42 +66,44 @@ float crags(ivec2 at, float d) {
     return sum * 0.45;
 }
 
-// "at" is the texel, which may lie outside the texture before wrapping around.
-float height(vec4 s, ivec2 at) {
-    if (s.r <= 0.0) return 0.0;
+// y = the large shapes only. "at" is the texel, which may lie outside the texture before wrapping around.
+vec2 height(vec4 s, ivec2 at) {
+    if (s.r <= 0.0) return vec2(0.0);
     float fade = p.terraces * smoothstep(1.5, 5.0, s.r);
     float d = s.r / (1.0 + s.r / p.limit);
-    float h = d * (1.0 + fade * sin(TAU * s.g / p.period));
+    vec2 h = vec2(d) * (1.0 + fade * sin(TAU * s.g / p.period));
     if (p.crags > 0.0) h += p.crags * crags(p.spot + at - p.origin, d);
     return p.steepness * h;
 }
 
-// x = height, y = interior share
-vec2 smoothed(ivec2 t) {
+// x = height, y = interior share, z = height of the large shapes
+vec3 smoothed(ivec2 t) {
     vec4 s = fetch(t);
-    if (s.r > 6.0) return vec2(height(s, t), 0.0);
-    vec2 sum = vec2(0.0);
+    vec2 h = height(s, t);
+    if (s.r > 6.0) return vec3(h.x, 0.0, h.y);
+    vec3 sum = vec3(0.0);
     float total = 0.0;
     for (int y = -2; y <= 2; y++) {
         for (int x = -2; x <= 2; x++) {
             vec4 q = fetch(t + ivec2(x, y));
             float w = float((3 - abs(x)) * (3 - abs(y)));
-            sum += w * vec2(height(q, t + ivec2(x, y)), q.r <= 0.0 ? 1.0 : 0.0);
+            vec2 g = height(q, t + ivec2(x, y));
+            sum += w * vec3(g.x, q.r <= 0.0 ? 1.0 : 0.0, g.y);
             total += w;
         }
     }
     sum /= total;
     float keep = smoothstep(2.0, 6.0, s.r);
-    return vec2(mix(sum.x, height(s, t), keep), sum.y * (1.0 - keep));
+    return vec3(mix(sum.x, h.x, keep), sum.y * (1.0 - keep), mix(sum.z, h.y, keep));
 }
 
 void main() {
     ivec2 t = p.origin + ivec2(gl_GlobalInvocationID.xy);
     vec4 s = fetch(t);
-    vec2 c = smoothed(t);
-    float dx = smoothed(t + ivec2(1, 0)).x - smoothed(t - ivec2(1, 0)).x;
-    float dz = smoothed(t + ivec2(0, 1)).x - smoothed(t - ivec2(0, 1)).x;
-    vec3 n = normalize(vec3(-dx, 2.0, -dz));
+    vec3 c = smoothed(t);
+    vec3 dx = smoothed(t + ivec2(1, 0)) - smoothed(t - ivec2(1, 0));
+    vec3 dz = smoothed(t + ivec2(0, 1)) - smoothed(t - ivec2(0, 1));
+    vec3 n = normalize(vec3(-dx.x, 2.0, -dz.x));
     imageStore(shape, t, vec4(c.x, n.x, n.z, c.y));
-    imageStore(tint, t, vec4(s.g, s.r, 0.0, 1.0));
+    imageStore(tint, t, vec4(s.g, s.r, normalize(vec3(-dx.z, 2.0, -dz.z)).y, 1.0));
 }

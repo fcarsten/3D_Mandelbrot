@@ -38,6 +38,7 @@ dotnet build game                          # build the game code
 & $godot --path game -- plants=<folder>    # plants and shores from close by; "bare" leaves plants out, to compare GPU times
 & $godot --path game -- sun=<folder>       # eight times of day, towards the sun or moon and away from it
 & $godot --path game -- day                # a whole day: no sudden changes of light; exit code 1 on failure
+& $godot --path game -- steady             # land ahead must not change its shape or material on approach; exit code 1 on failure
 & $godot --path game -- stay               # plants must stay in place while flying past; exit code 1 on failure
 & $godot --path game -- dive=<folder>      # automated dive to 10^12x with frame times (absolute path)
 & $godot --path game -- capture=<folder>   # picture and videos, frame times while recording; look at the last video, which

@@ -74,6 +74,12 @@ vec4 grid(int level, vec2 p) {
     return vec4(textureLod(grids[level], uv, 0.0).rgb, textureLod(tints[level], uv, 0.0).r) * vec4(c, 1.0, 1.0, 1.0);
 }
 
+// Upward part of the normal that decides about rock or grass
+float upward(int level, vec2 p) {
+    vec2 uv = ((p - places[level].xy) / (cell * exp2(float(level))) + places[level].zw + 0.5) / vec2(textureSize(tints[level], 0));
+    return textureLod(tints[level], uv, 0.0).b;
+}
+
 // The same choice and blending of grids as the terrain
 vec4 land(vec2 p) {
     for (int i = 0; i < count; i++) {
@@ -112,7 +118,7 @@ void main() {
     int fixed_grid = 0;
     while (fixed_grid < count - 1 && cell * exp2(float(fixed_grid)) * half_cells * 0.75 < float(side / 2) * spacing) fixed_grid++;
     vec4 t = grid(fixed_grid, p);
-    float level = sqrt(max(1.0 - dot(t.gb, t.gb), 0.0)); // upward part of the normal
+    float level = upward(fixed_grid, p);
     float rise = ridge > 0.5 ? -shaped(t) : shaped(t) - water_level;
     float cold = 0.5 + 0.5 * sin(TAU * t.a / (color_period * 0.7) + 1.0);
     float snowy = plateau > 0.0 ? 0.0 : smoothstep(1.0 - snow, 1.12 - snow, cold) * step(0.001, snow) * smoothstep(1.0, 4.0, rise);
@@ -127,8 +133,8 @@ void main() {
     else chance = (0.35 + 0.65 * smoothstep(0.3, 0.6, woods)) * smoothstep(0.70, 0.82, level) * smoothstep(0.9, 1.6, rise) * (1.0 - snowy);
     if (ridge > 0.5 && kind != 1) chance *= step(0.5, rise);
     if (r.z >= chance) return;
-    // Where the finer land turns out to be under water or a cliff, plants shrink, as gradually as that land is blended in.
-    if (kind != 1) grown *= smoothstep(0.0, 0.5, ridge > 0.5 ? -height : height - water_level) * smoothstep(0.35, 0.6, sqrt(max(1.0 - dot(s.gb, s.gb), 0.0)));
+    // Where the finer land turns out to be under water, plants shrink, as gradually as that land is blended in.
+    if (kind != 1) grown *= smoothstep(0.0, 0.5, ridge > 0.5 ? -height : height - water_level);
     if (grown <= 0.01) return;
 
     float big = size * grown * (kind == 1 ? 0.25 + 1.6 * q.y * q.y * q.y : 0.65 + 0.7 * q.y);

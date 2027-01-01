@@ -54,6 +54,7 @@ public partial class Terrain : Node3D, IGround
     private Viewpoint _view = new(BigComplex.Zero(Places.Bits), 1);
     private double _budget = 2e9;
     private int _finest = int.MinValue;
+    private double _detail;                 // extra grids for flying low, 0 to 2
     private int _top = int.MinValue;        // outermost level shown
     private bool _reshape;
     private Rules _rules = Rules.Default;
@@ -244,7 +245,9 @@ public partial class Terrain : Node3D, IGround
             RenderingServer.CallOnRenderThread(Callable.From(() => _fractal!.SetOrbit(orbit)));
         }
 
-        double detail = Math.Clamp(Math.Log2(7 / Math.Max(clearance, 0.1)), 0, 2);
+        // Flying low over hills, the height changes all the time. Finer grids stay for a while, or the land would keep changing.
+        _detail = Math.Max(Math.Clamp(Math.Log2(7 / Math.Max(clearance, 0.1)), 0, 2), _detail - 0.1 * delta);
+        double detail = _detail;
         double wanted = Math.Log2(FinestCell * Unit) - detail;
         // The margin stops a level from being added and dropped in turn.
         if (Math.Ceiling(wanted) < _finest || Math.Ceiling(wanted - 0.2) > _finest) _finest = (int)Math.Ceiling(wanted);
@@ -685,6 +688,40 @@ public partial class Terrain : Node3D, IGround
     /// <summary>Test only: state of all levels.</summary>
     public string Describe() => string.Join("; ", Enumerable.Range(_finest, Levels).Select(k => Slot(k)).Select(s =>
         $"k {s.K} valid {s.Valid} row {s.Row} fade {s.Fade:0.00} limit {s.MaxIterations}")) + $"; budget {_budget:0.0e+0}";
+
+    /// <summary>Test only: height before flattening and upward part of the normal that decides about materials at some places, read back from the GPU.</summary>
+    public (float Height, float Level)[] Drawn(Godot.Vector2[] places)
+    {
+        var rd = RenderingServer.GetRenderingDevice();
+        var shown = ShownLevels();
+        var data = new Dictionary<Level, (float[] Shape, float[] Tint)>();
+        float[] Read(Rid r) => System.Runtime.InteropServices.MemoryMarshal.Cast<byte, float>(rd.TextureGetData(r, 0)).ToArray();
+        (float[] Shape, float[] Tint) Data(Level s) => data.TryGetValue(s, out var d) ? d : data[s] = (Read(s.Shape), Read(s.Tint));
+        (float, float) At(Level s, Godot.Vector2 p)
+        {
+            var (d, tint) = Data(s);
+            float u = (p.X - s.PosX) / s.Cell, w = (p.Y - s.PosZ) / s.Cell;
+            int a = (int)MathF.Floor(u), b = (int)MathF.Floor(w);
+            float Mix(float[] d, int channel)
+            {
+                float T(int i, int j) => d[((Lattice.Mod(s.Y, Size) + Size + b + j) % Size * Size + (Lattice.Mod(s.X, Size) + Size + a + i) % Size) * 4 + channel];
+                return Mathf.Lerp(Mathf.Lerp(T(0, 0), T(1, 0), u - a), Mathf.Lerp(T(0, 1), T(1, 1), u - a), w - b);
+            }
+            return (Mix(d, 0) * s.Cell, Mix(tint, 2));
+        }
+        return [.. places.Select(p =>
+        {
+            int i = Array.FindIndex(shown, l => Math.Max(Math.Abs(p.X - l.PosX), Math.Abs(p.Y - l.PosZ)) < 0.98f * Half * l.Cell);
+            if (i < 0) i = shown.Length - 1;
+            var (h, n) = At(shown[i], p);
+            if (i == shown.Length - 1) return (h, n);
+            float r = Math.Max(Math.Abs(p.X - shown[i].PosX), Math.Abs(p.Y - shown[i].PosZ)) / (Half * shown[i].Cell);
+            float t = Math.Max(Mathf.SmoothStep(0.75f, 0.98f, r), 1 - shown[i].Blend);
+            if (t <= 0) return (h, n);
+            var (h2, n2) = At(shown[i + 1], p);
+            return (Mathf.Lerp(h, h2, t), Mathf.Lerp(n, n2, t));
+        })];
+    }
 
     /// <summary>Test only: compares drawn heights, read back from the GPU, with the collision heights.</summary>
     public (float Worst, int Invalid, bool OutOfBounds) CheckHeights(Random random, float waterLevel)

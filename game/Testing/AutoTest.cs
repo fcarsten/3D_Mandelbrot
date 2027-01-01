@@ -40,6 +40,7 @@ public abstract class AutoTest(Main main)
             if (a.StartsWith("shot=")) return new Shots(main, a[5..]);
             if (a.StartsWith("sun=")) return new Sun(main, a[4..]);
             if (a == "day") return new Day(main);
+            if (a == "steady") return new Steady(main);
             if (a == "stay") return new Stay(main);
             if (a.StartsWith("plants=")) return new Plants(main, a[7..], args.Contains("bare"));
             if (a.StartsWith("capture=")) return new CaptureRun(main, a[8..]);
@@ -331,6 +332,70 @@ public abstract class AutoTest(Main main)
                     if (Away(k) < Reach[k.Item1] && size >= 0.03f && Find(_last, k, size) == null) _new[k.Item1]++;
             }
             _last = now;
+        }
+    }
+
+    /// <summary>
+    /// Flies over hills near the ground at constant zoom, and measures how much the land ahead changes on approach: how often a place
+    /// changes between rock and grass, and how far its height moves as seen from the drone.
+    /// </summary>
+    private sealed class Steady(Main main) : AutoTest(main)
+    {
+        private const double Every = 0.5, Long = 36;
+        private double _time = -1, _next = 6; // first goes down
+        private int _frame, _places, _flips, _looks;
+        private BigComplex[] _points = [];
+        private (float Height, float Level)[] _before = [];
+        private readonly List<float> _moves = [];
+        private float _low = 1e9f, _high;
+
+        public override PilotInput NextInput() => _time < 0 ? base.NextInput()
+            : new(0.5f, 0, Math.Clamp(3.5f + 2.5f * MathF.Sin((float)_time * 1.2f) - (Main.Shown.Y - Main.Surface(0, 0)), -1, 1), 0, Main.Me.State.Heading, -0.2f);
+
+        public override void AfterFrame(double delta)
+        {
+            if (_frame++ == 0)
+            {
+                GoTo(Places.All.Count > 1 ? 1 : 0);
+                Shift(v => v with { Width = 3 / 21.4 });
+                return;
+            }
+            if (_time < 0 && (_frame < 40 || Main.Terrain.Busy)) return;
+            _time = Math.Max(_time, 0) + delta;
+            if (_time < _next || !Main.Terrain.HasGround) return;
+            _next += Every;
+            var s = Main.Shown;
+            _low = Math.Min(_low, s.Y - Main.Surface(0, 0));
+            _high = Math.Max(_high, s.Y - Main.Surface(0, 0));
+            if (_points.Length > 0)
+            {
+                var at = _points.Select(p => s.View.OffsetTo(p)).Select(o => new Vector2((float)o.Real, (float)o.Imaginary)).ToArray();
+                var now = Main.Terrain.Drawn(at);
+                for (int i = 0; i < at.Length; i++)
+                {
+                    float distance = at[i].Length();
+                    if (distance is < 5 or > 60 || Math.Abs(now[i].Height) < 0.6f) continue;
+                    _places++;
+                    if (Math.Abs(Mathf.SmoothStep(0.62f, 0.78f, now[i].Level) - Mathf.SmoothStep(0.62f, 0.78f, _before[i].Level)) > 0.4f) _flips++;
+                    _moves.Add(1000 * Math.Abs(Main.World.Rules.Flattened(now[i].Height, 0) - Main.World.Rules.Flattened(_before[i].Height, 0)) / distance);
+                }
+            }
+            if (_looks++ % 3 == 0) // new places ahead
+            {
+                var random = new Random(_looks);
+                _points = [.. Enumerable.Range(0, 3000).Select(_ =>
+                {
+                    var way = new Vector2(s.Forward.X, s.Forward.Y).Rotated((random.NextSingle() - 0.5f) * 1.2f) * (10 + 45 * random.NextSingle());
+                    return s.View.Move(way.X, way.Y).Point;
+                })];
+            }
+            _before = Main.Terrain.Drawn([.. _points.Select(p => s.View.OffsetTo(p)).Select(o => new Vector2((float)o.Real, (float)o.Imaginary))]);
+            if (_time < Long) return;
+            _moves.Sort();
+            float moved = _moves[_moves.Count * 99 / 100], flips = 1000f * _flips / _places;
+            bool ok = flips < 1 && moved < 5;
+            GD.Print($"{(ok ? "ok  " : "FAIL")} of 1000 places {flips:0.00} change their material in {Every} s; height moves by up to {moved:0.0} thousandths of the distance (99%), {_moves[_moves.Count * 999 / 1000]:0.0} (99.9%); flown {_low:0.0} to {_high:0.0} above the ground");
+            Quit(ok);
         }
     }
 
