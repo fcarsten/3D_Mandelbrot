@@ -34,6 +34,19 @@ Height error is the worst case in the distance estimate, in grid cells.
 A few points (at most 3 of 144) disagreed on whether they escape. All were less than 0.004 cells
 from the boundary, so their height is effectively zero either way.
 
+## Load while flying
+
+Dive from the seahorse valley to width 10^-8 with the frame rate limit off, with plants, clouds and water. The GPU sets the pace;
+the CPU is mostly idle.
+
+| | 1280×720 | 2560×1440 |
+|---|---|---|
+| Frames per second, median | 208 | 110 |
+| GPU per frame, without the computing of land | 4.4 ms | 8.5 ms |
+| Own code on the main thread, including the world's ticks | 0.3 ms | 0.3 ms |
+| Engine on the main thread | 0.6 ms | 0.6 ms |
+| Whole program, of 24 logical processors | 0.6 | 0.65 |
+
 ## Limits of these numbers
 
 - Few locations were measured. Regions with large interior areas run to the iteration limit and cost more.

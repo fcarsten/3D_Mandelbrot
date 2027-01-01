@@ -518,7 +518,11 @@ public abstract class AutoTest(Main main)
             if (_step == 0)
             {
                 Directory.CreateDirectory(folder);
-                Main.Capture.Folder = folder;
+                File.WriteAllText(Path.Combine(folder, "blocked"), ""); // no folder can be created below a file
+                Main.Capture.OwnDialog = true;
+                // No place works for pictures, so that a dialog must appear; for videos the second one does.
+                Main.Capture.Pictures.Places = [Path.Combine(folder, "blocked", "a")];
+                Main.Capture.Videos.Places = [Path.Combine(folder, "blocked", "b"), Path.Combine(folder, "new", "videos")];
                 GoTo(1);
                 Main.Pilot.Cockpit = false;
                 _step++;
@@ -535,6 +539,9 @@ public abstract class AutoTest(Main main)
                         Press(Key.F12);
                         _step++;
                     }
+                    break;
+                case 2 when Main.Capture.Dialog is { } dialog:
+                    dialog.EmitSignal(FileDialog.SignalName.DirSelected, Path.Combine(folder, "chosen"));
                     break;
                 case 2 when Main.Capture.Last.Path != "":
                     _picture = Main.Capture.Last.Path;

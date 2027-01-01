@@ -65,7 +65,8 @@ dotnet build game                          # build the game code
 
 F12 (or pressing the right stick) takes a picture, F11 (or holding the right stick) starts and ends a video. In the tunnels the
 right stick switches the walls, so only the keys work there. They go to the folder "Mandelbrot Flyer" in the user's
-Pictures and Videos. Both show what is on the screen; U hides all displays, for a view of the land alone.
+Pictures and Videos. If Windows protects these against unknown programs ("Controlled folder access" in Windows Security), they go to
+Downloads or the user's own folder instead; if nothing works, a dialog asks for a folder and remembers it. Both show what is on the screen; U hides all displays, for a view of the land alone.
 
 ## Debugging together
 

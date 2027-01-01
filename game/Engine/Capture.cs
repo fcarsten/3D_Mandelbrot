@@ -32,8 +32,14 @@ public partial class Capture : Node
     private AudioEffectCapture? _sound;
     private Rid _shader, _pipeline, _sampler, _buffer, _set;
 
-    /// <summary>For tests: where the files go instead of the user's folders.</summary>
-    public string? Folder { get; set; }
+    public SaveFolder Pictures { get; } = new(OS.SystemDir.Pictures, "pictures");
+    public SaveFolder Videos { get; } = new(OS.SystemDir.Movies, "videos");
+
+    /// <summary>Open while the player picks a folder.</summary>
+    public FileDialog? Dialog { get; private set; }
+
+    /// <summary>For tests: a dialog within the window, which a test can answer.</summary>
+    public bool OwnDialog { get; set; }
 
     public bool Busy => _recording != null || _untilVideo >= 0;
 
@@ -94,10 +100,41 @@ public partial class Capture : Node
 
     private void Say(string text, double seconds) => (_message.Text, _messageTime) = (text, seconds);
 
-    private string NewFile(OS.SystemDir where, string ending)
+    /// <summary>Does something with a new file, in a folder that the player has to pick if no other works.</summary>
+    private void WithFile(SaveFolder where, string ending, Action<string> use)
     {
-        string folder = Folder ?? Path.Combine(OS.GetSystemDir(where), "Mandelbrot Flyer");
-        Directory.CreateDirectory(folder);
+        if (where.Find() is { } folder) use(NewFile(folder, ending));
+        else if (Dialog == null)
+        {
+            Say("No folder works for saving. Please choose one", 6);
+            Dialog = new FileDialog
+            {
+                FileMode = FileDialog.FileModeEnum.OpenDir, Access = FileDialog.AccessEnum.Filesystem, UseNativeDialog = !OwnDialog,
+                Title = "Folder for " + (ending == ".png" ? "pictures" : "videos"), Size = new Vector2I(800, 500),
+            };
+            Dialog.DirSelected += chosen => Closed(() =>
+            {
+                if (where.Choose(chosen)) use(NewFile(chosen, ending));
+                else Say($"Nothing can be saved in {chosen}", 6);
+            });
+            Dialog.Canceled += () => Closed(() => Say("Nothing was saved", 3));
+            AddChild(Dialog);
+            Dialog.PopupCentered();
+        }
+    }
+
+    private void Closed(Action then)
+    {
+        Dialog?.QueueFree();
+        Dialog = null;
+        Try(then);
+    }
+
+    /// <summary>Windows may protect the usual folder; the player should know where to look.</summary>
+    private static string Where(SaveFolder folder, string path) => path + (folder.Elsewhere ? "\n(Windows does not let this program write to the usual folder)" : "");
+
+    private static string NewFile(string folder, string ending)
+    {
         string name = Path.Combine(folder, $"{DateTime.Now:yyyy-MM-dd HH.mm.ss}"), path = name + ending;
         for (int i = 2; File.Exists(path); i++) path = $"{name} ({i}){ending}";
         return path;
@@ -112,11 +149,19 @@ public partial class Capture : Node
         }
         if (_messageTime > 0 && (_messageTime -= delta) <= 0) _message.Text = "";
         _message.Visible = _untilPicture < 0 && _recording is null or { Ending: true };
-        try
+        Try(() =>
         {
             if (_untilPicture >= 0 && --_untilPicture < 0) SavePicture();
-            if (_untilVideo >= 0 && (_untilVideo -= delta) < 0) Start();
+            if (_untilVideo >= 0 && (_untilVideo -= delta) < 0) WithFile(Videos, ".mp4", Start);
             if (_recording != null) Record(delta);
+        });
+    }
+
+    private void Try(Action action)
+    {
+        try
+        {
+            action();
         }
         catch (Exception e)
         {
@@ -129,20 +174,19 @@ public partial class Capture : Node
 
     private void SavePicture()
     {
-        string path = NewFile(OS.SystemDir.Pictures, ".png");
-        var image = GetViewport().GetTexture().GetImage();
-        Task.Run(() =>
+        var image = GetViewport().GetTexture().GetImage(); // before a dialog may cover the view
+        WithFile(Pictures, ".png", path => Task.Run(() =>
         {
             var error = image.SavePng(path);
             Callable.From(() =>
             {
                 if (error == Error.Ok) Last = (path, 0, 0);
-                Say(error == Error.Ok ? $"Picture saved: {path}" : $"The picture could not be saved: {error}", 4);
+                Say(error == Error.Ok ? $"Picture saved: {Where(Pictures, path)}" : $"The picture could not be saved: {error}", 4);
             }).CallDeferred();
-        });
+        }));
     }
 
-    private void Start()
+    private void Start(string path)
     {
         var source = (Vector2I)GetViewport().GetTexture().GetSize();
         double scale = Math.Min(1, (double)MaxHeight / source.Y);
@@ -151,7 +195,7 @@ public partial class Capture : Node
         if (rate is not (44100 or 48000)) rate = 0; // the encoder takes no others
         Prepare(source, size, scale < 1);
 
-        var r = new Recording(NewFile(OS.SystemDir.Movies, ".mp4"), source, size);
+        var r = new Recording(path, source, size);
         r.Encoder = Task.Factory.StartNew(() => Encode(r, rate), TaskCreationOptions.LongRunning);
         if (rate > 0)
         {
@@ -194,7 +238,7 @@ public partial class Capture : Node
         {
             string? problem = r.Encoder.Result;
             Last = (problem == null ? r.Path : "", r.Taken, r.Lost);
-            Say(problem == null ? $"Video saved: {r.Path}" : $"The video could not be saved: {problem}", 6);
+            Say(problem == null ? $"Video saved: {Where(Videos, r.Path)}" : $"The video could not be saved: {problem}", 6);
             CleanUp();
             return;
         }
