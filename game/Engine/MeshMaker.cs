@@ -12,6 +12,9 @@ public sealed class MeshMaker
     /// <summary>Mirrors everything that is added from left to right.</summary>
     public bool Mirrored { get; init; }
 
+    /// <summary>Moves everything that is added.</summary>
+    public Vector3 Offset { get; init; }
+
     /// <param name="f">Point for two parameters from 0 to 1.</param>
     /// <param name="core">Point in the middle of the body at v; the surface faces away from it. Without one it faces up.</param>
     /// <param name="inside">Faces towards the core instead.</param>
@@ -35,7 +38,7 @@ public sealed class MeshMaker
                 var outwards = core != null ? f(u, w) - core(w) : Vector3.Up;
                 if (n.Dot(outwards) < 0 != inside) n = -n;
                 if (Mirrored) (p.X, n.X) = (-p.X, -n.X);
-                _points.Add(p);
+                _points.Add(p + Offset);
                 _normals.Add(n);
                 _uvs.Add(uv?.Invoke(u, v) ?? new Vector2(u * around, v * length));
             }

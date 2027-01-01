@@ -21,6 +21,8 @@ public class Explore : GameMode
 
     public override string Id => "explore";
 
+    public override byte? FixedCraft => null;
+
     /// <summary>Place where players appear.</summary>
     protected virtual int Start => 0;
 

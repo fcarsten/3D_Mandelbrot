@@ -122,6 +122,12 @@ public abstract partial class GameHost : Node3D
 
         World = new World(game.Rules()) { Rules = Tuning.Rules };
         Pilot.CanChooseStyle = World.Game.FixedStyle == null;
+        Pilot.CanChooseCraft = World.Game.FixedCraft == null;
+        if (Pilot.CanChooseCraft)
+        {
+            Hud.HelpForCraft();
+            for (byte i = 0; i < Craft.All.Length; i++) DragonflyShape.Of(i); // not while flying, as it takes a moment
+        }
         if (World.Rules.Cave > 0) Hud.HelpForTunnels();
         if (World.Game.FixedStyle == FlightStyle.Ground) Hud.HelpForGround();
         ApplyTuning();
@@ -289,22 +295,23 @@ public abstract partial class GameHost : Node3D
         Terrain.Follow(s.View, float.IsNaN(s.Land) ? s.Chosen : s.Y - _surface, delta);
         _surface = Terrain.HasGround ? Surface(0, 0) : 0;
         // Blending may dip a little below the ground, or into a ceiling that sinks while zooming.
-        if (Terrain.HasGround && !Ghost) s.Y = Math.Min(s.Y, Top(0, 0) - Flight.Clearance * 0.8f);
-        if (Terrain.HasGround) s.Y = Math.Max(s.Y, _surface + (Flight.Clearance - s.Sunk) * 0.8f);
+        if (Terrain.HasGround && !Ghost) s.Y = Math.Min(s.Y, Top(0, 0) - s.Craft.Clearance * 0.8f);
+        if (Terrain.HasGround) s.Y = Math.Max(s.Y, _surface + (s.Craft.Clearance - s.Sunk) * 0.8f);
         Shown = s;
 
-        Camera.Follow(s, Pilot.Heading, Pilot.Pitch, Pilot.Cockpit, (x, z) => Terrain.HasGround ? Surface(x, z) : 0,
+        ShowDrones(delta);
+        var model = _models[Me.Id];
+        Camera.Follow(s, Pilot.Heading, Pilot.Pitch, Pilot.Cockpit, model.Eye, (x, z) => Terrain.HasGround ? Surface(x, z) : 0,
             Ghost ? (_, _) => float.PositiveInfinity : Top, delta);
         if (_caveLights.Visible) _caveLights.Show(s, Pilot.Heading, Pilot.Pitch, (x, z) => Terrain.HasGround ? Top(x, z) : 0, Ghost);
         _scatter.Show(s.View, Terrain, Camera, World.Rules.Cave > 0 ? 0 : (float)Tuning.Plants.Value, (float)Tuning.Snow.Value, (float)Tuning.Colors.Value,
             Mathf.RadToDeg(MathF.Asin(Math.Clamp(_way.Y, 0, 1))));
         for (int side = -1; side <= 1; side += 2)
         {
-            var place = new Vector3(0, s.Y, 0) + Dragonfly.Lamp(side).Rotated(Vector3.Up, Pilot.Heading);
+            var place = new Vector3(0, s.Y, 0) + model.Lamp(side).Rotated(Vector3.Up, Pilot.Heading);
             _headlights[(side + 1) / 2].Transform = new Transform3D(
                 Basis.FromEuler(new Vector3(Math.Clamp(Pilot.Pitch, -1.2f, 0.3f) * 0.7f - 0.08f, Pilot.Heading - side * 0.10f, 0)), place);
         }
-        ShowDrones(delta);
         Hud.Begin(s, _surface, Ghost, delta);
         _debug.Show(Tuning.Debug.Value > 0, s, _surface, Terrain.Busy, _panel, _work, delta);
         foreach (var e in World.TakeEvents())
@@ -333,15 +340,21 @@ public abstract partial class GameHost : Node3D
         }
         foreach (var p in World.Players)
         {
-            if (!_models.TryGetValue(p.Id, out var model))
+            var s = p == Me ? Shown : DroneState.Between(p.Previous, p.State, _clock.Fraction);
+            if (!_models.TryGetValue(p.Id, out var model) || model.CraftId != s.CraftId)
             {
-                _models[p.Id] = model = p == Me ? new Dragonfly() : new Dragonfly { Accent = new Color("2f7fe0") };
+                if (model != null)
+                {
+                    model.QueueFree();
+                    if (p == Me) Hud.Say(s.Craft.Name);
+                }
+                _models[p.Id] = model = p == Me ? new Dragonfly { CraftId = s.CraftId } : new Dragonfly { CraftId = s.CraftId, Accent = new Color("2f7fe0") };
                 AddChild(model);
             }
-            var s = p == Me ? Shown : DroneState.Between(p.Previous, p.State, _clock.Fraction);
             double size = s.View.Unit / Shown.View.Unit;
             model.Position = p == Me ? new Vector3(0, s.Y, 0) : ToScene(s.View.Point, (float)(s.Y * size));
-            bool visible = p == Me ? !Pilot.Cockpit : size is > 0.01 and < 1000 && model.Position.Length() < Camera.Far;
+            model.Inside = p == Me && Pilot.Cockpit;
+            bool visible = p == Me ? !model.Inside || model.HasCockpit : size is > 0.01 and < 1000 && model.Position.Length() < Camera.Far;
             model.Visible = visible;
             if (!visible) continue;
             model.Pose(s, p == Me && Terrain.HasGround ? _ground ??= Surface : null, _lamps, delta);

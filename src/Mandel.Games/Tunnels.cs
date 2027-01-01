@@ -13,5 +13,7 @@ public sealed class Tunnels(bool onFoot) : Explore
 
     public override byte? FixedStyle => onFoot ? FlightStyle.Ground : null;
 
+    public override byte? FixedCraft => Craft.Small; // the large one does not fit through most of them
+
     protected override int Start => 1;
 }

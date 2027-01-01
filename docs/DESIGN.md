@@ -199,7 +199,7 @@ The numbers are in `FlightStyle.cs`.
 
 `Landing.cs` is part of the flight model, so landing works in every game and for several players. Pressing down at the lowest
 height, slow and with the stick released, starts it. `DroneState.Phase` is then Landing, and Landed when the body is
-`Flight.Stand` above the ground.
+`Craft.Stand` above the ground.
 
 - **Where:** not on water, nor on slopes above 0.7 (35 degrees). A standing drone accepts slopes up to 1, as zooming changes the
   ground below it; if the ground gets steeper or sinks into the sea, the drone flies again.
@@ -207,18 +207,29 @@ height, slow and with the stick released, starts it. `DroneState.Phase` is then 
 - **Taking off without a leap:** `Sunk` says how much lower than the usual least height the drone is, and shrinks gradually.
 - In sport style, gentle ground does not push sideways while the pilot presses down; the drone would slide downhill forever.
 
-### Dragonfly
+### Dragonflies
 
-`Dragonfly.cs` builds the craft from calculated shapes (`MeshMaker.cs`), without model files, and moves it from the state
-alone. The design is in [VEHICLES.md](VEHICLES.md).
+`Craft.cs` lists the vehicles and what their size means for flight: height above the ground, reach of the legs, room needed in
+tunnels, agility, camera distance. Top speeds are equal, so that players stay together. The choice is part of `PilotInput` and
+`DroneState`, so others see it. A game fixes the craft with `GameMode.FixedCraft`; only free flight leaves the choice. Changing
+to a larger one near the ground raises it smoothly.
+
+`DragonflyShape` and its two kinds, `SmallDragonfly` and `LargeDragonfly`, build the meshes from calculated shapes
+(`MeshMaker.cs`), without model files. `Dragonfly.cs` moves either of them from the state alone. The designs are in
+[VEHICLES.md](VEHICLES.md).
+
+- **Large one:** head and chest are smooth blends of ellipsoids, found by searching the surface along rays, as in the sketch. Places on
+  an eye are given as angles around the middle of its window, so that glass, frames and the edge of the hull fit exactly.
+- **Cockpit view:** the camera sits at the eyes of the pilot, who is hidden then, while the head, frames and passenger stay visible.
+  The panes are drawn only from outside, so the view is clear. The small one has no cockpit and disappears.
 
 - **Legs** follow real dragonflies. Hips sit close together behind the head. In flight the thighs point back and the shins forwards
   again below them. Standing, the front feet are before the head, the middle ones to the side, the long hind legs reach back, and
   knees are high. Bones have a fixed length; each foot looks for the drawn ground below it, and the knee follows from hip and foot.
   The legs come half out when the drone is slow and close to the ground.
-- **Wings** beat at 7 to 13 strokes per second, far slower than real ones, which a display could not show. The pairs beat against each
+- **Wings** beat at 7 to 13 strokes per second, those of the large one at 4 to 8, far slower than real ones, which a display could not show. The pairs beat against each
   other when hovering and nearly together with full power. They rest flat and slightly forwards.
-- **Head** turns to where the pilot looks. **Tail** bends in turns and when climbing. The body springs on its legs on touching down.
+- **Head** turns to where the pilot looks, that of the large one only a little. **Tail** bends in turns and when climbing. The body springs on its legs on touching down.
 - Drones of other players stand on a plane given by their state, as their ground may not be known here.
 
 ### Map

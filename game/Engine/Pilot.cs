@@ -11,7 +11,7 @@ public partial class Pilot : Node
 {
     private const string File = "user://pilot.cfg";
     private float _heading, _pitch;
-    private byte _style;
+    private byte _style, _craft;
     private Buttons _pressed; // since the last tick
     private bool _remember;
 
@@ -25,6 +25,9 @@ public partial class Pilot : Node
     /// <summary>False if the game decides about the style.</summary>
     public bool CanChooseStyle { get; set; } = true;
 
+    /// <summary>False if the game decides about the craft. Otherwise its button replaces <see cref="Buttons.Special"/> on the gamepad.</summary>
+    public bool CanChooseCraft { get; set; }
+
     /// <summary>Reads the player's preferences, and saves later changes.</summary>
     public void LoadPreferences()
     {
@@ -32,6 +35,7 @@ public partial class Pilot : Node
         var f = new ConfigFile();
         if (f.Load(File) != Error.Ok) return;
         _style = (byte)Math.Clamp(f.GetValue("pilot", "style", 0).AsInt32(), 0, FlightStyle.Choices - 1);
+        _craft = (byte)Math.Clamp(f.GetValue("pilot", "craft", 0).AsInt32(), 0, Craft.All.Length - 1);
         Cockpit = f.GetValue("pilot", "cockpit", false).AsBool();
     }
 
@@ -40,6 +44,7 @@ public partial class Pilot : Node
         if (!_remember) return;
         var f = new ConfigFile();
         f.SetValue("pilot", "style", _style);
+        f.SetValue("pilot", "craft", _craft);
         f.SetValue("pilot", "cockpit", Cockpit);
         f.Save(File);
     }
@@ -59,6 +64,10 @@ public partial class Pilot : Node
             case (Key.Period, _) or (_, JoyButton.DpadRight): _pressed |= Buttons.Next; break;
             case (Key.Comma, _) or (_, JoyButton.DpadLeft): _pressed |= Buttons.Previous; break;
             case (Key.Enter, _) or (_, JoyButton.Back): _pressed |= Buttons.Action; break;
+            case (Key.V, _) or (_, JoyButton.Y) when CanChooseCraft:
+                _craft = (byte)((_craft + 1) % Craft.All.Length);
+                SavePreferences();
+                break;
             case (Key.Space, _) or (_, JoyButton.Y): _pressed |= Buttons.Special; break;
             case (Key.F, _) or (_, JoyButton.A) when CanChooseStyle:
                 _style = (byte)((_style + 1) % FlightStyle.Choices);
@@ -95,7 +104,7 @@ public partial class Pilot : Node
         float zoom = Held(Key.X, JoyButton.RightShoulder) - Held(Key.Z, JoyButton.LeftShoulder);
         var buttons = _pressed | (Held(Key.Shift, JoyButton.LeftStick) > 0 ? Buttons.Boost : 0) | (Ghost ? Buttons.Ghost : 0);
         _pressed = 0;
-        return new PilotInput(-move.Y, move.X, Math.Abs(climb) < 0.05f ? 0 : climb, zoom, _heading, _pitch, _style, buttons);
+        return new PilotInput(-move.Y, move.X, Math.Abs(climb) < 0.05f ? 0 : climb, zoom, _heading, _pitch, _style, buttons, _craft);
     }
 
     private static float Held(Key key, JoyButton button = JoyButton.Invalid) =>

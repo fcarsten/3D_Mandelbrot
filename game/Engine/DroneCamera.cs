@@ -12,11 +12,13 @@ public partial class DroneCamera : Camera3D
     private float _reach = 1; // share of the usual distance
     private float _raise;     // extra height above land behind the drone
     private float _rest;      // 1: closer to a drone that stands
+    private float _size = 1;  // of the craft
 
     /// <param name="heading">Direction of the view; newer than the one in the state.</param>
+    /// <param name="eye">Eyes of the pilot, if the craft has a cockpit.</param>
     /// <param name="surface">Drawn surface height at a position.</param>
     /// <param name="top">Height of the ceiling at a position.</param>
-    public void Follow(in DroneState s, float heading, float pitch, bool cockpit, Func<float, float, float> surface, Func<float, float, float> top, double delta)
+    public void Follow(in DroneState s, float heading, float pitch, bool cockpit, Vector3? eye, Func<float, float, float> surface, Func<float, float, float> top, double delta)
     {
         float dt = (float)Math.Min(delta, 0.05);
         var style = FlightStyle.All[s.Style];
@@ -24,6 +26,8 @@ public partial class DroneCamera : Camera3D
         float along = new Vector3(s.Velocity.X, 0, s.Velocity.Z).Dot(Vector3.Forward.Rotated(Vector3.Up, heading));
         _lag = Mathf.Lerp(_lag, Math.Clamp(along / style.Speed, -1, 2), 1 - MathF.Exp(-4 * dt));
         _rest = Mathf.Lerp(_rest, s.Phase == FlightPhase.Flying ? 0 : 1, 1 - MathF.Exp(-1.8f * dt));
+        _size = Mathf.Lerp(_size, s.Craft.CameraDistance, 1 - MathF.Exp(-4 * dt));
+        float usual = style.CameraDistance * _size;
         var drone = new Vector3(0, s.Y, 0);
 
         // In the cockpit the horizon tilts, but less than the drone, which would be tiring.
@@ -32,12 +36,12 @@ public partial class DroneCamera : Camera3D
         Vector3 at;
         if (cockpit)
         {
-            at = drone + look * new Vector3(0, 0.05f, -0.4f);
+            at = eye ?? drone + look * new Vector3(0, 0.05f, -0.4f);
             _raise = 0;
         }
         else
         {
-            var boom = look * new Vector3(0, Above, Distance + _lag * 0.8f) * (style.CameraDistance * (1 - 0.42f * _rest));
+            var boom = look * new Vector3(0, Above, Distance + _lag * 0.8f) * (usual * (1 - 0.42f * _rest));
             // In a tunnel, the camera comes closer where it would be in the rock.
             float free = 1, clear = 1; // shares of the distance with room for the camera, and with a clear view of the drone
             if (!float.IsPositiveInfinity(top(0, 0)))
@@ -75,7 +79,7 @@ public partial class DroneCamera : Camera3D
             _raise = missing > _raise ? missing : Mathf.Lerp(_raise, missing, 1 - MathF.Exp(-3 * dt));
             at.Y += _raise;
             // Raised by land behind the drone, look down so that the drone stays in the picture.
-            look = Basis.FromEuler(new Vector3(pitch - MathF.Atan(_raise / (Distance * style.CameraDistance)), heading, roll));
+            look = Basis.FromEuler(new Vector3(pitch - MathF.Atan(_raise / (Distance * usual)), heading, roll));
         }
         at.Y = Math.Max(Math.Min(at.Y, top(at.X, at.Z) - 0.3f), surface(at.X, at.Z) + 0.2f);
         Transform = new Transform3D(look, at);

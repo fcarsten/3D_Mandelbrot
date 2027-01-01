@@ -9,7 +9,7 @@ namespace MandelbrotFlyer;
 
 /// <summary>
 /// Shows the menu and starts a game. Arguments after "--": "game=&lt;id&gt;" starts one directly, others select a
-/// test, see <see cref="AutoTest"/>.
+/// test, see <see cref="AutoTest"/>; "large" runs it with the large dragonfly.
 /// </summary>
 public partial class Main : GameHost
 {
@@ -65,6 +65,7 @@ public partial class Main : GameHost
                 return;
             }
             _test = AutoTest.Create(this, args);
+            if (_test != null && args.Contains("large")) _test.CraftId = Craft.Large;
             if (args.FirstOrDefault(a => a.StartsWith("debug=")) is { } d) AddChild(_recorder = new Recorder(this, d[6..]));
             if (_test != null || args.Any(a => a == "quiet" || a.StartsWith("menu="))) BeQuiet();
             string? id = args.FirstOrDefault(a => a.StartsWith("game="))?[5..];
@@ -102,7 +103,7 @@ public partial class Main : GameHost
         Run(game, true);
     }
 
-    protected override PilotInput NextInput() => _test?.NextInput() ?? base.NextInput();
+    protected override PilotInput NextInput() => _test is { } t ? t.NextInput() with { CraftId = t.CraftId } : base.NextInput();
 
     public override void _Process(double delta)
     {

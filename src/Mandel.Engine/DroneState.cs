@@ -20,6 +20,7 @@ public struct DroneState
     public float ZoomSpeed;
     public ZoomStop ZoomStop;
     public byte Style;
+    public byte CraftId;         // index into Craft.All
 
     // Height hold
     public float Chosen;         // above the land, set by the pilot
@@ -38,6 +39,8 @@ public struct DroneState
     /// computers the state with the higher count wins.
     /// </summary>
     public int Jumps;
+
+    public readonly Craft Craft => Craft.All[CraftId];
 
     public readonly Vector2 Forward => new(-MathF.Sin(Heading), -MathF.Cos(Heading));
     public readonly Vector2 Right => new(MathF.Cos(Heading), -MathF.Sin(Heading));
@@ -76,6 +79,7 @@ public struct DroneState
         w.Write((byte)Phase);
         w.Write((byte)LandingStop);
         w.Write(Style);
+        w.Write(CraftId);
         w.Write(Jumps);
     }
 
@@ -93,8 +97,8 @@ public struct DroneState
             Y = Next(), Velocity = new Vector3(Next(), Next(), Next()), Tilt = new Vector2(Next(), Next()), Bank = Next(),
             Heading = Next(), Pitch = Next(), ZoomSpeed = Next(), Chosen = Next(), Land = Next(mayBeNaN: true), Lift = Next(),
             Sunk = Next(), Slope = new Vector2(Next(), Next()), Twist = Next(),
-            ZoomStop = (ZoomStop)r.ReadByte(), Phase = (FlightPhase)r.ReadByte(), LandingStop = (LandingStop)r.ReadByte(), Style = r.ReadByte(), Jumps = r.ReadInt32(),
+            ZoomStop = (ZoomStop)r.ReadByte(), Phase = (FlightPhase)r.ReadByte(), LandingStop = (LandingStop)r.ReadByte(), Style = r.ReadByte(), CraftId = r.ReadByte(), Jumps = r.ReadInt32(),
         };
-        return s.Style < FlightStyle.All.Length && s.Phase <= FlightPhase.Landed ? s : throw new InvalidDataException("Bad flight style");
+        return s.Style < FlightStyle.All.Length && s.CraftId < Craft.All.Length && s.Phase <= FlightPhase.Landed ? s : throw new InvalidDataException("Bad flight style, craft or phase");
     }
 }

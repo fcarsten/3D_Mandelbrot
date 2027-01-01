@@ -1,7 +1,7 @@
 # Vehicle designs
 
-Sketches for the craft that replaces the simple drone. The small solarpunk dragonfly (D3) with legs is built;
-the large one, with its head as the cockpit, is proposed. See the last sections. All of them fit the
+Sketches for the craft that replaces the simple drone. The small solarpunk dragonfly (D3) with legs and
+the large one with its head as the cockpit are built. See the last sections. All of them fit the
 present flight model, as only the appearance changes. The sketches judge shape and character; finished models would have more detail.
 
 The sketches are made by `prototype/vehicles/render.sh`; the head of that file explains its use.

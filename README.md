@@ -8,6 +8,7 @@ Open work and parked ideas are in [docs/TODO.md](docs/TODO.md).
 
 ![Descent](docs/descent.png)
 ![Dragonfly in flight, standing, and at night](docs/dragonfly.jpg)
+![Large dragonfly with its cockpit](docs/large-dragonfly.jpg)
 ![Dive from the full set](docs/m2-dive.png)
 ![Terrain and looks](docs/m1-looks.png)
 
@@ -61,6 +62,11 @@ dotnet build game                          # build the game code
 & $godot --path game -- map=<folder>       # compares the map with the ground, in the tunnels or with game=...
 & $godot --path game -- sync=<seed>        # drawn against collision heights; exit code 1 on failure. Also with game=roam or game=tunnels
 ```
+
+## Choosing the craft
+
+In free flight, V (or Y on the gamepad) changes between the small and the large dragonfly, also while standing. The large one tilts more
+slowly and has a cockpit to look out of (C or B). The other games use the small one. In tests, `large` flies the large one.
 
 ## Landing
 

@@ -40,7 +40,7 @@ public sealed class World(GameMode game, bool isHost = true)
 {
     public const int TicksPerSecond = 60;
     public const float TickSeconds = 1f / TicksPerSecond;
-    private const int Version = 10, MaxPlayers = 64;
+    private const int Version = 11, MaxPlayers = 64;
 
     private readonly SortedDictionary<int, Player> _players = [];
     private readonly List<WorldEvent> _events = [];
@@ -77,7 +77,7 @@ public sealed class World(GameMode game, bool isHost = true)
         p.State = p.Previous = new DroneState
         {
             View = start.View, Y = start.Height, Chosen = start.Height, Heading = start.Heading, Pitch = start.Pitch,
-            Land = float.NaN, Style = Game.FixedStyle ?? p.State.Style, Jumps = p.State.Jumps + 1,
+            Land = float.NaN, Style = Game.FixedStyle ?? p.State.Style, CraftId = Game.FixedCraft ?? p.State.CraftId, Jumps = p.State.Jumps + 1,
         };
     }
 
@@ -99,8 +99,9 @@ public sealed class World(GameMode game, bool isHost = true)
         foreach (var p in _players.Values)
         {
             p.Input = input.TryGetValue(p.Id, out var given) ? given.Clean()
-                : new PilotInput(0, 0, 0, 0, p.State.Heading, p.State.Pitch, p.State.Style);
+                : new PilotInput(0, 0, 0, 0, p.State.Heading, p.State.Pitch, p.State.Style, CraftId: p.State.CraftId);
             if (Game.FixedStyle is { } style) p.Input = p.Input with { Style = style };
+            if (Game.FixedCraft is { } craft) p.Input = p.Input with { CraftId = craft };
             if (p.Ground == null) continue;
             p.Previous = p.State;
             p.State = Flight.Step(p.State, Game.Steer(this, p, p.Input).Clean(), p.Ground, Rules, Game.ZoomRange(this, p), out float impact);

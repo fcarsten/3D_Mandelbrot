@@ -57,10 +57,13 @@ public class FlightTests
     }
 
     [Theory]
-    [InlineData(Calm)]
-    [InlineData(Sport)]
-    public void LandsStandsAndTakesOff(byte style)
+    [InlineData(Calm, Craft.Small)]
+    [InlineData(Sport, Craft.Small)]
+    [InlineData(Calm, Craft.Large)]
+    [InlineData(Sport, Craft.Large)]
+    public void LandsStandsAndTakesOff(byte style, byte craft)
     {
+        float stand = Craft.All[craft].Stand;
         // A gentle slope with small bumps
         var ground = new TestGround((x, z) => 20 + 0.3 * x + 0.05 * Math.Sin(z * 4), Home);
         float above = 10, step = 0;
@@ -69,29 +72,29 @@ public class FlightTests
             float now = s.Y - ground.Height(s.View, 0, 0);
             Assert.True(now - above < Math.Max(step, 0) + 0.1f, $"leaps from {above} to {now}");
             step = now - above;
-            Assert.True(now > Flight.Stand * 0.7f);
+            Assert.True(now > stand * 0.7f);
             above = now;
         }
-        var s = Fly(Start(), Input(climb: -1, style: style), ground, 8, Smooth);
+        var s = Fly(Start(), Input(climb: -1, style: style) with { CraftId = craft }, ground, 8, Smooth);
         Assert.Equal(FlightPhase.Landed, s.Phase);
-        Assert.InRange(above, Flight.Stand - 0.01f, Flight.Stand + 0.1f);
+        Assert.InRange(above, stand - 0.01f, stand + 0.1f);
         Assert.Equal(0.3f, s.Slope.X, 0.02f);
         Assert.Equal(0, s.Velocity.Length());
 
         // Looking around does not turn the body, and nothing moves it.
         var stood = s;
-        s = Fly(s, new PilotInput(0, 0, -1, 0, 1.5f, 0, style), ground, 2, Smooth);
+        s = Fly(s, new PilotInput(0, 0, -1, 0, 1.5f, 0, style, CraftId: craft), ground, 2, Smooth);
         Assert.Equal(stood.View, s.View);
         Assert.Equal(0, s.Heading + s.Twist, 1e-3f);
 
-        var climbing = Fly(s, new PilotInput(0, 0, 1, 0, 1.5f, 0, style), ground, 2, Smooth);
+        var climbing = Fly(s, new PilotInput(0, 0, 1, 0, 1.5f, 0, style, CraftId: craft), ground, 2, Smooth);
         Assert.Equal(FlightPhase.Flying, climbing.Phase);
         Assert.True(above > 2);
         Assert.Equal(0, climbing.Sunk);
         Assert.InRange(climbing.Twist, -0.1f, 0.1f); // the body has turned to where the pilot looks
 
         (above, step) = (s.Y - ground.Height(s.View, 0, 0), 0);
-        var away = Fly(s, new PilotInput(1, 0, 0, 0, 1.5f, 0, style), ground, 2, Smooth);
+        var away = Fly(s, new PilotInput(1, 0, 0, 0, 1.5f, 0, style, CraftId: craft), ground, 2, Smooth);
         Assert.Equal(FlightPhase.Flying, away.Phase);
         Assert.True(Moved(away) > 5);
     }
@@ -109,13 +112,55 @@ public class FlightTests
         if (style == Calm) Assert.Equal(LandingStop.TooSteep, s.LandingStop); // sport slides down the slope
     }
 
+    [Theory]
+    [InlineData(Calm, true)]
+    [InlineData(Calm, false)]
+    [InlineData(Sport, true)]
+    [InlineData(Sport, false)]
+    public void ChangesTheCraftWithoutLeaping(byte style, bool landed)
+    {
+        var ground = new TestGround((x, _) => 5 + 0.1 * x, Home);
+        var input = Input(style: style);
+        var s = landed ? Fly(Start(), Input(climb: -1, style: style), ground, 8) : Fly(Start(Craft.All[0].Clearance), input, ground, 2);
+        foreach (byte craft in (byte[])[Craft.Large, Craft.Small])
+        {
+            float y = s.Y;
+            s = Fly(s, input with { CraftId = craft }, ground, 3, (d, _) =>
+            {
+                Assert.InRange(d.Y - y, -0.17f, 0.17f);
+                y = d.Y;
+            });
+            Assert.Equal(craft, s.CraftId);
+            Assert.Equal(landed ? FlightPhase.Landed : FlightPhase.Flying, s.Phase);
+            float above = s.Y - ground.Height(s.View, 0, 0);
+            if (landed) Assert.Equal(Craft.All[craft].Stand, above, 0.02f);
+            else Assert.True(above >= Craft.All[craft].Clearance - 0.01f);
+        }
+    }
+
+    [Fact]
+    public void GamesDecideAboutTheCraft()
+    {
+        foreach (var (game, expected) in new (GameMode, byte)[] { (new Mandel.Games.Explore(), Craft.Large), (new Mandel.Games.Roam(), Craft.Small), (new Mandel.Games.Descent(), Craft.Small) })
+        {
+            var world = new World(game) { Rules = Plain };
+            var p = world.Add(1, "A", new TestGround((_, _) => 0, Home));
+            world.Step(new Dictionary<int, PilotInput> { [1] = Input() with { CraftId = Craft.Large } });
+            Assert.Equal(expected, p.State.CraftId);
+            using var m = new MemoryStream();
+            p.State.Write(new BinaryWriter(m));
+            m.Position = 0;
+            Assert.Equal(p.State, DroneState.Read(new BinaryReader(m)));
+        }
+    }
+
     [Fact]
     public void DoesNotLandWhileMovingOrWithoutWantingTo()
     {
         void Flying(DroneState s, float _) => Assert.Equal(FlightPhase.Flying, s.Phase);
         var ground = new TestGround((_, _) => 5, Home);
         var s = Fly(Start(), Input(forward: 1, climb: -1), ground, 5, Flying);
-        Fly(Start(Flight.Clearance), Input(), ground, 5, Flying);
+        Fly(Start(Craft.All[0].Clearance), Input(), ground, 5, Flying);
         s = Fly(Start(), Input(climb: -1, style: FlightStyle.Ground), ground, 5, Flying);
     }
 
@@ -125,12 +170,12 @@ public class FlightTests
         var ground = new TestGround((x, z) => 3 + 0.2 * x, Home);
         var s = Fly(Start(), Input(climb: -1), ground, 8);
         s = Fly(s, Input(zoom: 1), ground, 2, (d, _) =>
-            Assert.InRange(d.Y - ground.Height(d.View, 0, 0), Flight.Stand * 0.5f, Flight.Clearance));
+            Assert.InRange(d.Y - ground.Height(d.View, 0, 0), Craft.All[0].Stand * 0.5f, Craft.All[0].Clearance));
         Assert.Equal(FlightPhase.Landed, s.Phase);
         // Now the land sinks into the sea.
         s = Fly(s, Input(), new TestGround((_, _) => -1, Home), 1);
         Assert.Equal(FlightPhase.Flying, s.Phase);
-        Assert.True(s.Y > Flight.Clearance * 0.9f);
+        Assert.True(s.Y > Craft.All[0].Clearance * 0.9f);
     }
 
     [Fact]
@@ -261,7 +306,7 @@ public class FlightTests
         Fly(Start(3), Input(forward: 1), ground, 10, (s, impact) =>
         {
             Assert.Equal(0, impact);
-            Assert.True(s.Y >= ground.Height(s.View, 0, 0) + Flight.Clearance - 1e-3f);
+            Assert.True(s.Y >= ground.Height(s.View, 0, 0) + Craft.All[0].Clearance - 1e-3f);
         });
     }
 
@@ -275,7 +320,7 @@ public class FlightTests
         Fly(s, Input(forward: 1, style: Sport), ground, 4, (s, impact) =>
         {
             hardest = Math.Max(hardest, impact);
-            Assert.True(s.Y >= ground.Height(s.View, 0, 0) + Flight.Clearance - 1e-3f);
+            Assert.True(s.Y >= ground.Height(s.View, 0, 0) + Craft.All[0].Clearance - 1e-3f);
         });
         Assert.InRange(hardest, 5, 60);
     }

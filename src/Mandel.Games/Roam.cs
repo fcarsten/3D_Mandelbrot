@@ -13,5 +13,7 @@ public sealed class Roam : Explore
 
     public override byte? FixedStyle => FlightStyle.Ground;
 
+    public override byte? FixedCraft => Craft.Small;
+
     protected override int Start => 1;
 }

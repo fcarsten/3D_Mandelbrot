@@ -19,6 +19,9 @@ public abstract class AutoTest(Main main)
 {
     protected Main Main { get; } = main;
 
+    /// <summary>What to fly, if the game leaves the choice.</summary>
+    public byte CraftId { get; set; }
+
     /// <summary>Game to run the test in.</summary>
     public virtual string Game => "explore";
 
@@ -888,9 +891,18 @@ public abstract class AutoTest(Main main)
         private void Look(float angle, float height, float distance)
         {
             var drone = new Vector3(0, Main.Shown.Y, 0);
+            (height, distance) = (height * Main.Shown.Craft.CameraDistance, distance * Main.Shown.Craft.CameraDistance);
             var at = drone + new Vector3(0, height, distance).Rotated(Vector3.Up, Main.Shown.Heading + Main.Shown.Twist + angle);
             at.Y = Math.Max(at.Y, Main.Surface(at.X, at.Z) + 0.3f);
             Main.Camera.Transform = new Transform3D(Basis.Identity, at).LookingAt(drone);
+        }
+
+        /// <summary>Takes a picture from the cockpit in a part of the current step.</summary>
+        private void Cockpit(string name, double from, double to)
+        {
+            bool inside = _time > from && _time < to;
+            if (Main.Pilot.Cockpit && !inside) Save($"{folder}/{Spots[_spot].Name}-cockpit-{name}.png");
+            Main.Pilot.Cockpit = inside;
         }
 
         private bool Photo(string name, float angle, float height, float distance)
@@ -957,7 +969,8 @@ public abstract class AutoTest(Main main)
                         Next(0);
                     }
                     break;
-                case 2: // in the air, seen from the side
+                case 2: // in the air, seen from the cockpit and from the side
+                    Cockpit("flying", 0.3, 0.7);
                     if (Main.Terrain.Busy || _time < 1 || _spot == 0 && !Photo("flying", Mathf.Pi / 2, 0.05f, 2.2f)) return;
                     if (_spot == 1) // at night, from the front
                     {
@@ -975,7 +988,7 @@ public abstract class AutoTest(Main main)
                     Next(3);
                     break;
                 case 3:
-                    if (_spot == 0 && s.Phase == FlightPhase.Landing && s.Y - Main.Surface(0, 0) < 0.52f && _shot < 100 && Photo("landing", 2.2f, 0.25f, 2.2f)) _shot = 100;
+                    if (_spot == 0 && s.Phase == FlightPhase.Landing && s.Y - Main.Surface(0, 0) < (s.Craft.Stand + s.Craft.Clearance) / 2 + 0.07f && _shot < 100 && Photo("landing", 2.2f, 0.25f, 2.2f)) _shot = 100;
                     if (_spot < 3 && s.Phase == FlightPhase.Landed)
                     {
                         _climb = 0;
@@ -992,6 +1005,7 @@ public abstract class AutoTest(Main main)
                 case 4: // standing, and looking around
                     Main.Pilot.Face(Main.Pilot.Heading + 0.5f * (float)delta, -0.25f);
                     if (_time < 1.5) return;
+                    Cockpit("standing", 1.6, 2.0);
                     _gap = Math.Max(_gap, model.FootGap);
                     if (_time < 2.5) return;
                     Report(_gap < 0.02f, $"feet at most {_gap:0.000} from the ground, slope {s.Slope.Length():0.00}");
@@ -1000,7 +1014,12 @@ public abstract class AutoTest(Main main)
                     Next(5);
                     break;
                 case 5:
-                    if (Photo("front", 2.5f, 0.45f, 1.9f)) Next(6);
+                    if (_shot < 100 && Photo("front", 2.5f, 0.45f, 1.9f)) _shot = 100;
+                    if (_shot < 100) return;
+                    Look(Mathf.Pi, 0.1f, 1.7f);
+                    if (++_shot < 105) return;
+                    Save($"{folder}/{Spots[_spot].Name}-ahead.png");
+                    Next(6);
                     break;
                 case 6:
                     if (!Photo("side", Mathf.Pi / 2, 0.15f, 2.0f)) return;
