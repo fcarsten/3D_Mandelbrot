@@ -54,6 +54,16 @@ public sealed class Tuning
     public readonly Slider Debug = new("Debug display", 0, 1, 1, 0);
 
     public bool Ridge { get; set; }
+
+    /// <summary>Mist of the orientation that is not shown. In ridge mode it hides the land below the ridges, so it starts at 0 there.</summary>
+    private double _otherMist;
+
+    /// <summary>Changes between ridge and valley. Each keeps its own mist.</summary>
+    public void SwitchRidge()
+    {
+        Ridge = !Ridge;
+        (Mist.Value, _otherMist) = (_otherMist, Mist.Value);
+    }
     public int Look { get; set; }
 
     public Slider[] Sliders => [Steepness, Flatten, Plateau, Cave, TunnelWidth, Solid, Crags, Terraces, Period, Water, Mist, MistHeight, Snow, Plants, Colors, Haze, Clouds, CloudSteps, Time, DayLength, SunDirection, Headlight, Map, MapLens, MapReach, Debug];
@@ -67,6 +77,7 @@ public sealed class Tuning
     {
         foreach (var s in Sliders) s.Value = s.Default;
         Ridge = false;
+        _otherMist = 0;
     }
 
     public void Load()
@@ -75,6 +86,9 @@ public sealed class Tuning
         if (f.Load(File) != Error.Ok) return;
         foreach (var s in Sliders) s.Value = Math.Clamp(f.GetValue("terrain", s.Name, s.Default).AsDouble(), s.Min, s.Max);
         Ridge = f.GetValue("terrain", "Ridge", false).AsBool();
+        const string other = "Mist, other orientation";
+        if (f.HasSectionKey("terrain", other)) _otherMist = Math.Clamp(f.GetValue("terrain", other).AsDouble(), Mist.Min, Mist.Max);
+        else if (Ridge) (Mist.Value, _otherMist) = (0, Mist.Value); // saved by a version with the same mist for both
         Look = Math.Clamp(f.GetValue("terrain", "Look", 0).AsInt32(), 0, Engine.Look.All.Length - 1);
     }
 
@@ -83,6 +97,7 @@ public sealed class Tuning
         var f = new ConfigFile();
         foreach (var s in Sliders) f.SetValue("terrain", s.Name, s.Value);
         f.SetValue("terrain", "Ridge", Ridge);
+        f.SetValue("terrain", "Mist, other orientation", _otherMist);
         f.SetValue("terrain", "Look", Look);
         return f.Save(File);
     }

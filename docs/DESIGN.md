@@ -10,7 +10,7 @@ How the program works and why. Setup and commands are in the [README](../README.
 | Platform | Windows 11, dedicated GPU. Shared as a zip, under the MIT licence; costs nothing to build or run |
 | Technology | Godot 4.8 .NET (MIT licence), Forward+ renderer on **Vulkan**, C#, GLSL compute shaders |
 | Height | Distance estimate × iteration-count modulation (section 2) |
-| Orientation | Valley: the set is the sea, land rises around it. Ridge is available as an option |
+| Orientation | Valley: the set is the sea, land rises around it. Ridge is available as an option. Each keeps its own mist, off for ridges at first, as it hides the land below them |
 | Look | Natural by default, others as presets |
 | Start | Straight into free flight, the best part to show. The menu with all games is for development (`menu`) |
 | Zoom | Direct control, separate from flying and from height (section 3) |
@@ -226,7 +226,11 @@ to a larger one near the ground raises it smoothly.
 - **Large one:** head and chest are smooth blends of ellipsoids, found by searching the surface along rays, as in the sketch. Places on
   an eye are given as angles around the middle of its window, so that glass, frames and the edge of the hull fit exactly.
 - **Cockpit view:** the camera sits at the eyes of the pilot, who is hidden then, while the head, frames and passenger stay visible.
-  The panes are drawn only from outside, so the view is clear. The small one has no cockpit and disappears.
+  The panes are drawn only from outside, so the view is clear. The small one has no cockpit and disappears. Frames and post of the
+  windows exist twice: strong ones for the looks from outside, slim ones to look through.
+- **Instruments** (`Instruments.cs`): speed, attitude, height above the ground, zoom, heading, time, and whether the craft lands or why it
+  cannot. They are drawn into a picture of their own at 30 Hz, only while the pilot sits in front of it. The dials spread small
+  values, as heights and speeds reach from a few metres to hundreds. The stick follows the tilt.
 
 - **Legs** follow real dragonflies. Hips sit close together behind the head. In flight the thighs point back and the shins forwards
   again below them. Standing, the front feet are before the head, the middle ones to the side, the long hind legs reach back, and

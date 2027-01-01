@@ -381,7 +381,7 @@ public abstract partial class GameHost : Node3D
                     model.QueueFree();
                     if (p == Me) Hud.Say(s.Craft.Name);
                 }
-                _models[p.Id] = model = p == Me ? new Dragonfly { CraftId = s.CraftId } : new Dragonfly { CraftId = s.CraftId, Accent = new Color("2f7fe0") };
+                _models[p.Id] = model = p == Me ? new Dragonfly { CraftId = s.CraftId, Mine = true } : new Dragonfly { CraftId = s.CraftId, Accent = new Color("2f7fe0") };
                 AddChild(model);
             }
             double size = s.View.Unit / Shown.View.Unit;
@@ -390,7 +390,7 @@ public abstract partial class GameHost : Node3D
             bool visible = p == Me ? !model.Inside || model.HasCockpit : size is > 0.01 and < 1000 && model.Position.Length() < Camera.Far;
             model.Visible = visible;
             if (!visible) continue;
-            model.Pose(s, p == Me && Terrain.HasGround ? _ground ??= Surface : null, _lamps, delta);
+            model.Pose(s, p == Me && Terrain.HasGround ? _ground ??= Surface : null, _lamps, Hud.Clock, delta);
             model.Scale = Vector3.One * (float)size;
         }
     }
@@ -412,7 +412,7 @@ public abstract partial class GameHost : Node3D
                 Pilot.Ghost = !Pilot.Ghost;
                 Hud.Say(Pilot.Ghost ? "Walls off" : "Walls on");
                 break;
-            case (Key.R, _): Tuning.Ridge = !Tuning.Ridge; ApplyTuning(); break;
+            case (Key.R, _): Tuning.SwitchRidge(); ApplyTuning(); break;
             case (Key.Tab, _) or (_, JoyButton.X): _panel.Visible = !_panel.Visible; break;
             case (Key.F12, _): Capture.TakePicture(); break;
             case (Key.F11, _): Capture.ToggleVideo(); break;

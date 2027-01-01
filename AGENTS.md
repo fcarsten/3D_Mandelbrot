@@ -97,7 +97,18 @@ task and watch `log.txt` for `MARK` lines while the user plays. `README.md` and 
 
 Commands are in `README.md`. After changing a shader or a `.glsl` file, run the import command before starting the game.
 
-| After a change to | Run |
+**How much to test** (the owner wants short waits after each change):
+
+1. **After each change:** build, and only what shows that this change works: the one or two fastest tests that touch it, and the
+   pictures it changes. Aim for about a minute in total. Add a short test of its own rather than using a long one. Say in the report
+   what was left for later.
+2. **Before merging into `main`**, or before committing there directly: unit tests, and the rows of the table below for everything that
+   changed since the last such run.
+3. **Before a release:** everything in the table, and the package.
+
+Fix what a larger run finds before going on. A change that could crash the computer or damage stored settings is checked at once, in full.
+
+| Changed since the last merge | Run before merging |
 |---|---|
 | anything in `src/` | both unit test projects |
 | terrain, zoom or shaders | `sync=7` and `sync=8`, in parallel; `steady` |
@@ -106,10 +117,11 @@ Commands are in `README.md`. After changing a shader or a `.glsl` file, run the 
 | plants | `stay` (alone), `unfold=`; `plants=`, with and without `bare`; look at the pictures |
 | flight or camera | `trip=`, `sporttrip=`, `cycle=`, `turn=`, `land=`; all but `cycle=` also with `large` |
 | the dragonfly | `land=`, with and without `large`, `players=`; look at the pictures |
+| the cockpit | `cockpit=`; look at the pictures |
 | Descent or the engine hooks for games | `descent=`, `menu=` |
 | Roam, plateaus or the ground style | `roam=`, `materials=`, `game=roam sync=8`, `game=roam smooth` |
 | Tunnels | `tunnel=`, `walls=`, both also with `game=tunnelflight`, `game=tunnels sync=8`, `game=tunnels smooth` |
-| the settings | `panel=`, look at the pictures |
+| the settings, mist of ridge and valley | `panel=`, look at the pictures |
 | start-up, leaving, window | `quit`, `screen=`, `menu=` |
 | the package, or start-up | `package.ps1` (see `README.md`); extract the zip elsewhere and run it with an empty `APPDATA` |
 | pictures and videos | `capture=`; look at the files |

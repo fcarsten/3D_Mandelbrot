@@ -60,6 +60,7 @@ public abstract class AutoTest(Main main)
             if (a.StartsWith("descent=")) return new DescentRun(main, a[8..]);
             if (a.StartsWith("cycle=")) return new Cycle(main, a[6..]);
             if (a.StartsWith("land=")) return new LandRun(main, a[5..]);
+            if (a.StartsWith("cockpit=")) return new CockpitRun(main, a[8..]);
             if (a.StartsWith("turn=")) return new Turn(main, a[5..]);
             if (a.StartsWith("players=")) return new Players(main, a[8..]);
             if (a.StartsWith("materials=")) return new Materials(main, a[10..]);
@@ -627,6 +628,18 @@ public abstract class AutoTest(Main main)
                 foreach (bool down in (bool[])[true, false]) Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = Key.Tab, Pressed = down });
             else if (size >= Sizes.Length)
             {
+                // Ridge and valley each keep their own mist, and ridges start without.
+                var t = Main.Tuning;
+                double valley = t.Mist.Value;
+                t.SwitchRidge();
+                bool mist = valley > 0 && t.Ridge && t.Mist.Value == 0;
+                t.Mist.Value = 0.1;
+                t.SwitchRidge();
+                mist &= !t.Ridge && t.Mist.Value == valley;
+                t.SwitchRidge();
+                mist &= t.Mist.Value == 0.1;
+                GD.Print($"{(mist ? "ok  " : "FAIL")} mist of ridge and valley");
+                _ok &= mist;
                 Quit(_ok);
                 return;
             }

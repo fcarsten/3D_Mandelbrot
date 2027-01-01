@@ -45,7 +45,9 @@ Later:
 - [ ] Far shadows and shading from the height grids, beyond the 350 m of the shadow maps
 - [ ] Dragonfly: is the beat of the wings pleasant, or should they blur? Wind and wing
       sounds are missing
-- [ ] Large dragonfly: does the frame of the windows disturb the view from the seat? Is its handling right? The cargo door does not
+- [ ] Cockpit: is the view free enough now, and are the instruments of use? The passenger still sits stiffly, and there is no switch or lamp besides
+      the instruments
+- [ ] Large dragonfly: is its handling right? The cargo door does not
       open yet, and nothing can be carried
 - [ ] The large dragonfly in Descent, and choosing the craft in the menu?
 - [ ] Ground seen from close by, as when standing, shows a fine pattern in the shade

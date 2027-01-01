@@ -81,9 +81,10 @@ In the game, the legs follow photographs of real dragonflies and differ from thi
 
 The user's idea, closer to the insect than the large version with a cabin above, which is kept as the alternative.
 
-- **Head:** the cockpit, with two seats side by side. The two compound eyes are its windows, domes of six-sided panes in wooden
-  frames that meet at the top, so the crew sees ahead, up, down and to its own side. The cells are large, as small ones hide the crew
-  and spoil the view from the seat.
+- **Head:** the cockpit, with two seats side by side. The two compound eyes are its windows, six-sided panes in wooden
+  frames. In the game they meet in one wide bubble with a slim post, as on small helicopters, since the thick beam between two domes of the
+  sketch hid too much; the pilot sits far to the left. The cells are large, as small ones hide the crew and spoil the view from the seat.
+  Stick and lever are those of a helicopter; the instruments are on a column in the middle, so that the view down stays free.
 - **Headlights** sit on the face below the eyes, which are now windows. The three small eyes of the insect between the large ones are
   position lamps.
 - **Chest:** the cargo hold, with a door that swings up on each side. It carries the wings and the legs.

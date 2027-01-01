@@ -49,7 +49,7 @@ public partial class TuningPanel : PanelContainer
         box.MoveChild(quality, 0); // within reach in small windows, too
 
         var ridge = new CheckBox { Text = "Ridge mode", FocusMode = FocusModeEnum.None };
-        ridge.Toggled += on => { _tuning.Ridge = on; _changed(); };
+        ridge.Toggled += _ => { _tuning.SwitchRidge(); _changed(); };
         _refresh.Add(() => ridge.SetPressedNoSignal(_tuning.Ridge));
         box.AddChild(ridge);
 
