@@ -44,7 +44,7 @@ This is the user's main PC. **Operational stability comes first.**
 | `game/Testing/` | Automated runs |
 | `game/Main.cs` | List of games, start-up |
 | `docs/` | Design, measurements, game ideas, and `TODO.md` with all open work |
-| `prototype/` | Early Python experiments; reference only, not shipped |
+| `prototype/` | Early Python experiments and the sketches for `docs/VEHICLES.md`; reference only, not shipped |
 
 ## Rules that are easy to break
 

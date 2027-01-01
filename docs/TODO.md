@@ -46,7 +46,9 @@ Later:
 - [ ] The drone flies through trees and stones. Let it collide, or keep plants out of its way?
 - [ ] Roam and Descent have the same plants and rocks now. Do they suit those games?
 - [ ] Far shadows and shading from the height grids, beyond the 350 m of the shadow maps
-- [ ] A better drone model; motion blur; sharper anti-aliasing
+- [ ] Choose a craft to replace the drone model and build it: ten first ideas, then dragonfly and crystal swarm in five styles and two
+      sizes ([VEHICLES.md](VEHICLES.md))
+- [ ] Motion blur; sharper anti-aliasing
 - [ ] Measure at 4K
 - [ ] Tune the looks besides Natural; Neon night is still dark over water
 
