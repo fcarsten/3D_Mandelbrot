@@ -89,7 +89,8 @@ least height of a drone, and calm at the shore.
 
 **Noise octaves** give the ground, the waves and the mist their texture. They are tied to the plane. An
 octave changes its index each time the scale doubles, so nothing may depend on the index, only on the
-size, or the pattern jumps while zooming (`smooth` test).
+size, or the pattern jumps while zooming (`smooth` test). Ground seen from close by, as when standing, gets four finer octaves; pixels
+farther away skip them.
 
 **Mist** lies over the sea at a fixed height in the view and hides hills while they are small. It is
 calculated per pixel along the line of sight, on terrain only. Amount 0 uses a shader without it.

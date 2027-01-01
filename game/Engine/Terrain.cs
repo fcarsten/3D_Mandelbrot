@@ -473,7 +473,30 @@ public partial class Terrain : Node3D, IGround
         SetParameter("noise_size", sizes);
         SetParameter("noise_weight", weights);
         SetParameter("octave_shift", (float)(first - exact));
+        SetCloseNoise(first, exact, smallest, weights[0]);
         SetClouds();
+    }
+
+    /// <summary>
+    /// Finer octaves for ground seen from close by. The last one is the smallest of the others again, with the weight that it
+    /// lacks there, as it fades out while growing smaller.
+    /// </summary>
+    private void SetCloseNoise(int first, double exact, float smallest, float given)
+    {
+        const int octaves = 4, wrap = 1024;
+        var bases = new Godot.Vector2[octaves];
+        float[] sizes = new float[octaves], weights = new float[octaves];
+        for (int i = 0; i < octaves; i++)
+        {
+            int index = first + i - (octaves - 1);
+            float x = (float)(index - exact);
+            sizes[i] = smallest * MathF.Pow(2, x);
+            weights[i] = i == octaves - 1 ? 0.2f - given : Mathf.SmoothStep(-octaves, 1 - octaves, x) * 0.2f;
+            bases[i] = new Godot.Vector2((float)Lattice.Modulo(_view.Point.Re, Bits, index, wrap), (float)Lattice.Modulo(_view.Point.Im, Bits, index, wrap));
+        }
+        SetParameter("close_base", bases);
+        SetParameter("close_size", sizes);
+        SetParameter("close_weight", weights);
     }
 
     /// <summary>Noise octaves of the clouds, see clouds.gdshaderinc.</summary>
