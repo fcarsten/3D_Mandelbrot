@@ -1,0 +1,6 @@
+<Project>
+  <!-- Godot packages with a configuration of its own, for which .NET would not optimise. -->
+  <PropertyGroup Condition="'$(Configuration)' == 'ExportRelease'">
+    <Optimize>true</Optimize>
+  </PropertyGroup>
+</Project>

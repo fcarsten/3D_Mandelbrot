@@ -43,6 +43,7 @@ This is the user's main PC. **Operational stability comes first.**
 | `game/Games/` | Display of each game |
 | `game/Testing/` | Automated runs |
 | `game/Main.cs` | List of games, start-up |
+| `packaging/` | Script and read-me for the Windows package |
 | `docs/` | Design, measurements, game ideas, and `TODO.md` with all open work |
 | `prototype/` | Early Python experiments and the sketches for `docs/VEHICLES.md`; reference only, not shipped |
 
@@ -108,6 +109,8 @@ Commands are in `README.md`. After changing a shader or a `.glsl` file, run the 
 | Descent or the engine hooks for games | `descent=`, `menu=` |
 | Roam, plateaus or the ground style | `roam=`, `materials=`, `game=roam sync=8`, `game=roam smooth` |
 | Tunnels | `tunnel=`, `walls=`, both also with `game=tunnelflight`, `game=tunnels sync=8`, `game=tunnels smooth` |
+| start-up, leaving | `quit`, `menu=` |
+| the package, or start-up | `package.ps1` (see `README.md`); extract the zip elsewhere and run it with an empty `APPDATA` |
 | pictures and videos | `capture=`; look at the files |
 | the map | `map=`, `game=explore map=` (also with `flat`), `game=roam map=` |
 | `fractal.glsl`, `Fractal.cs` | also `bench` |

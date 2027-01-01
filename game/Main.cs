@@ -8,7 +8,7 @@ using MandelbrotFlyer.Testing;
 namespace MandelbrotFlyer;
 
 /// <summary>
-/// Shows the menu and starts a game. Arguments after "--": "game=&lt;id&gt;" starts one directly, others select a
+/// Starts free flight. Arguments after "--": "menu" shows the menu with all games, "game=&lt;id&gt;" starts one directly, others select a
 /// test, see <see cref="AutoTest"/>; "large" runs it with the large dragonfly.
 /// </summary>
 public partial class Main : GameHost
@@ -69,17 +69,18 @@ public partial class Main : GameHost
             if (args.FirstOrDefault(a => a.StartsWith("debug=")) is { } d) AddChild(_recorder = new Recorder(this, d[6..]));
             if (_test != null || args.Any(a => a == "quiet" || a.StartsWith("menu="))) BeQuiet();
             string? id = args.FirstOrDefault(a => a.StartsWith("game="))?[5..];
-            if (id == null && _test == null)
+            if (WithMenu && id == null && _test == null)
             {
                 _menu = new CanvasLayer();
                 AddChild(_menu);
                 _menu.AddChild(new GameMenu(Games, Choose));
                 return;
             }
-            id ??= _test!.Game;
+            id ??= _test?.Game ?? "explore";
             var game = Games.FirstOrDefault(g => g.Rules().Id == id)
                 ?? throw new ArgumentException($"Unknown game {id}. Available: {string.Join(", ", Games.Select(g => g.Rules().Id))}");
             Run(game, _test == null);
+            if (!WithMenu) Hud.HelpForQuitting();
         }
         catch (Exception e)
         {
@@ -89,6 +90,9 @@ public partial class Main : GameHost
             GetTree().Quit(1);
         }
     }
+
+    private static bool WithMenu => OS.GetCmdlineUserArgs().Any(a => a == "menu" || a.StartsWith("menu="));
+    private ulong _escape; // when it was last pressed, in milliseconds; 0 for never
 
     /// <summary>For the menu test.</summary>
     internal bool InMenu => _menu != null;
@@ -129,7 +133,13 @@ public partial class Main : GameHost
         if (e is InputEventKey { PhysicalKeycode: Key.Escape, Pressed: true, Echo: false })
         {
             if (_menu != null) GetTree().Quit();
-            else Leave();
+            else if (WithMenu) Leave();
+            else if (_escape > 0 && Time.GetTicksMsec() - _escape < 3000) GetTree().Quit();
+            else
+            {
+                _escape = Time.GetTicksMsec();
+                Hud.Say("Press Esc again to quit");
+            }
         }
         else if (_menu == null) base._UnhandledInput(e);
     }

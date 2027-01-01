@@ -29,8 +29,9 @@ dotnet test src/Mandel.Core.Tests          # maths tests
 dotnet test src/Mandel.Engine.Tests        # flight, world state and game rules
 dotnet build game                          # build the game code
 & $godot --path game --headless --import   # once, and after shader changes
-& $godot --path game                       # menu, then a game; controls are shown on screen
-& $godot --path game -- game=explore       # skips the menu; also game=descent, game=roam,
+& $godot --path game                       # free flight; controls are shown on screen
+& $godot --path game -- menu               # menu with all games
+& $godot --path game -- game=descent       # one of them directly; also game=explore, game=roam,
                                            # game=tunnels, game=tunnelflight
                                            # "quiet": no sound and no rumble; tests always run that way
 & $godot --path game -- bench              # GPU speed and accuracy tables
@@ -52,6 +53,7 @@ dotnet build game                          # build the game code
 & $godot --path game -- sporttrip=<folder> # the same with sport handling
 & $godot --path game -- descent=<folder>   # a bot plays Descent for three layers
 & $godot --path game -- menu=<folder>      # menu, game started with button A, and back, three times
+& $godot --path game -- quit               # Esc ends the program only when pressed twice; must print "ok"
 & $godot --path game -- cycle=<folder>     # zooming in and out again must not lower the drone
 & $godot --path game -- turn=<folder>      # banking in turns, both styles and cameras
 & $godot --path game -- land=<folder>      # landing on flat, sloping and steep ground and on water; feet must touch the ground
@@ -64,6 +66,16 @@ dotnet build game                          # build the game code
 & $godot --path game -- map=<folder>       # compares the map with the ground, in the tunnels or with game=...; "flat" without the lens
 & $godot --path game -- sync=<seed>        # drawn against collision heights; exit code 1 on failure. Also with game=roam or game=tunnels
 ```
+
+## Package for Windows
+
+```powershell
+./packaging/package.ps1 -Templates <folder>   # makes build/MandelbrotFlyer-windows.zip
+```
+
+The folder is that of Godot's export templates for 4.8, .NET edition (`Godot_v4.8-stable_mono_export_templates.tpz`, a zip file, from the
+official release). The script downloads nothing; the .NET 10 runtime installed on this PC goes into the package. The read-me for
+players is `packaging/README.txt`.
 
 ## Choosing the craft
 

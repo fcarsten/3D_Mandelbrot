@@ -45,6 +45,9 @@ public partial class Hud : Control
         .Replace("R3           F12", "             F12").Replace("hold R3      F11", "             F11")
         .Replace("D-pad up ", "R3           G       walls on / off\nD-pad up ");
 
+    /// <summary>Without a menu to go back to.</summary>
+    public void HelpForQuitting() => _help.Text = _help.Text.Replace("Esc     menu", "Esc     twice: quit");
+
     /// <summary>For games in which the pilot chooses the craft.</summary>
     public void HelpForCraft() => _help.Text = _help.Text.Replace("Y            Space   special, see top", "Y            V       small / large dragonfly");
 

@@ -42,6 +42,7 @@ public abstract class AutoTest(Main main)
             if (a == "day") return new Day(main);
             if (a == "steady") return new Steady(main);
             if (a == "stay") return new Stay(main);
+            if (a == "quit") return new QuitRun(main);
             if (a.StartsWith("unfold=")) return new Unfold(main, a[7..]);
             if (a.StartsWith("plants=")) return new Plants(main, a[7..], args.Contains("bare"));
             if (a.StartsWith("capture=")) return new CaptureRun(main, a[8..]);
@@ -492,6 +493,29 @@ public abstract class AutoTest(Main main)
                     if (Math.Abs(p.R - q.R) + Math.Abs(p.G - q.G) + Math.Abs(p.B - q.B) > 0.06f) changed++;
                 }
             return (double)changed / all;
+        }
+    }
+
+    /// <summary>Esc ends the program only if pressed twice within a few seconds.</summary>
+    private sealed class QuitRun(Main main) : AutoTest(main)
+    {
+        private static readonly double[] Presses = [1, 5, 6]; // seconds
+        private double _time;
+        private int _pressed;
+
+        public override bool TakesKeys => true;
+
+        public override void AfterFrame(double delta)
+        {
+            _time += Math.Min(delta, 0.1);
+            if (_pressed < Presses.Length && _time > Presses[_pressed])
+            {
+                if (++_pressed == Presses.Length) GD.Print("ok   still running after Esc twice with a long pause");
+                foreach (bool down in (bool[])[true, false]) Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = Key.Escape, Pressed = down });
+            }
+            if (_time < 8) return;
+            GD.Print("FAIL still running after Esc twice");
+            Quit(false);
         }
     }
 

@@ -2,6 +2,7 @@
 .godot/
 *.translation
 export_presets.cfg.bak
+game/export_presets.cfg
 # .NET
 bin/
 obj/

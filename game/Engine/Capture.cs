@@ -61,9 +61,11 @@ public partial class Capture : Node
 
     public override void _ExitTree()
     {
-        // Pictures still underway are lost, but the file must be completed.
         if (_recording is { } r)
         {
+            // Pictures that arrive when .NET has ended would crash the program. Reading waits for the graphics card, and delivers them.
+            if (r.Underway > 0) RenderingServer.GetRenderingDevice().BufferGetData(_buffer, 0, 4);
+            if (r.Underway > 0) GD.PushError($"{r.Underway} pictures of the video are still underway");
             r.Queue.CompleteAdding();
             r.Encoder.Wait(5000);
         }
