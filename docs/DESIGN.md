@@ -7,11 +7,12 @@ How the program works and why. Setup and commands are in the [README](../README.
 
 | Topic | Decision |
 |---|---|
-| Platform | Windows 11, dedicated GPU. Meant to be shared; costs nothing to build or run |
+| Platform | Windows 11, dedicated GPU. Shared as a zip, under the MIT licence; costs nothing to build or run |
 | Technology | Godot 4.8 .NET (MIT licence), Forward+ renderer on **Vulkan**, C#, GLSL compute shaders |
 | Height | Distance estimate × iteration-count modulation (section 2) |
 | Orientation | Valley: the set is the sea, land rises around it. Ridge is available as an option |
 | Look | Natural by default, others as presets |
+| Start | Straight into free flight, the best part to show. The menu with all games is for development (`menu`) |
 | Zoom | Direct control, separate from flying and from height (section 3) |
 | Depth | View width 4 to 10^-29, a magnification of 3·10^29 |
 | Players | Single player first. Multiplayer must stay possible |
@@ -329,7 +330,7 @@ only the destinations of free flight. Two menu entries, on the ground and flying
 
 ![On the ground, and flying](tunnels.png)
 
-## 10. Targets and measurements
+## 10. Speed
 
 | | |
 |---|---|
@@ -340,6 +341,27 @@ only the destinations of free flight. Two menu entries, on the ground and flying
 
 Only the reference PC has been measured. Integrated GPUs are best effort.
 
+### Quality levels
+
+`Quality.cs` has five levels. The highest is the full picture; the lowest needs about a quarter of its time. Lowering the resolution alone would
+not do, as the triangles of the land cost as much as the pixels ([MEASUREMENTS](MEASUREMENTS.md)). So the levels also differ in:
+
+- **Land:** all but the highest draw every second grid point, a quarter of the triangles. Colours and light still come from the full
+  grids. The drone stands on the full ones, too; close by, its cells
+  are only 5 to 20 cm wide, so the difference is small.
+- **Shadows:** each shadow map draws all the land again. Four maps, two, or none.
+- **Smoothing of edges, shading of corners, light between slopes, reflections, steps through the clouds.** The resolution goes down to half, with
+  texts always sharp. Plants change to their simple shape earlier, as they have fewer pixels.
+
+**The automatic choice** measures for 1.5 seconds at a time. It goes down if fewer than 57 pictures per second are shown and the graphics card
+is the reason, by several levels at once if need be, and up if the card needs less than 9 ms. Both values together matter, as a card with little to
+do slows down to save power. A level that was too slow is tried again after the card has been idle for a while, longer each time, so that the
+picture does not go back and forth. The level found is stored for the next start. It does not change during a video. Tests always use the highest
+level, unless `quality=` says otherwise.
+
+**Land is computed faster or slower** depending on whether frames arrive in time. What counts as late follows from the refresh rate of the
+screen; with a fixed limit, screens with 60 Hz would always get the slowest.
+
 ## 11. Roadmap
 
 | Step | Content | Status |
@@ -349,17 +371,21 @@ Only the reference PC has been measured. Integrated GPUs are best effort.
 | Game 1 | Descent, first step: energy, gates, sonar | Built, to be judged by playing |
 | Roam | Ground-bound, zoom as fast travel | Experiment, to be judged by playing |
 | Tunnels | Below an upside-down landscape | Experiment, to be judged by playing |
-| M4 | Bookmarks, settings, quality presets, minimap, wind and motor sound, exported `.exe` | Later |
+| Graphics | Free flight as good-looking as possible: plants, water, clouds, time of day, dragonflies, landing | Built, on `feature/graphics` |
+| Tech demo | Map, pictures and videos, quality levels, full screen, package for Windows | Built, to be tried on other PCs |
+| M4 | Bookmarks, more settings, wind and wing sound | Later |
 | VR | Quest 3 by Link or Virtual Desktop; 90 fps in stereo, eye distance in units, comfort options | Later |
 
-M4 is complete when the program runs on another Windows 11 PC without development tools. An unsigned `.exe`
-triggers a SmartScreen warning; signing costs money, so the release will explain the warning. It must
-include the licence notices of Godot and its libraries.
+### Package
+
+`packaging/package.ps1` makes a zip that runs without installation and contains the .NET runtime, a read-me for players, and the licences
+of this program, Godot, .NET and their libraries. An unsigned `.exe` triggers a SmartScreen warning; signing costs money, so the read-me
+explains it. The demo is complete when it has run on another Windows 11 PC.
 
 ## 12. Risks
 
 | Risk | Response |
 |---|---|
 | Deep terrain feels repetitive | Palette, light and `f(ν)` that depend on depth |
-| Weaker GPUs | Quality presets: grid size, work per frame, shadows |
+| Weaker GPUs | Quality levels, chosen automatically (section 10). Not yet tried on one |
 | Zoom in VR causes discomfort | Cockpit frame, vignette, limited zoom rate |

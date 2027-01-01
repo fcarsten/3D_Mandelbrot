@@ -10,6 +10,7 @@ namespace MandelbrotFlyer;
 /// <summary>
 /// Starts free flight. Arguments after "--": "menu" shows the menu with all games, "game=&lt;id&gt;" starts one directly, others select a
 /// test, see <see cref="AutoTest"/>; "large" runs it with the large dragonfly.
+/// "quality=&lt;0 to 4&gt;" draws with that level, otherwise tests use the highest one.
 /// </summary>
 public partial class Main : GameHost
 {
@@ -71,6 +72,7 @@ public partial class Main : GameHost
             if (_test != null && args.Contains("large")) _test.CraftId = Craft.Large;
             if (args.FirstOrDefault(a => a.StartsWith("debug=")) is { } d) AddChild(_recorder = new Recorder(this, d[6..]));
             if (_test != null || args.Any(a => a == "quiet" || a.StartsWith("menu="))) BeQuiet();
+            if (args.FirstOrDefault(a => a.StartsWith("quality=")) is { } q) FixedQuality = Math.Clamp(int.Parse(q[8..]), 0, QualityLevel.All.Length - 1);
             string? id = args.FirstOrDefault(a => a.StartsWith("game="))?[5..];
             if (WithMenu && id == null && _test == null)
             {

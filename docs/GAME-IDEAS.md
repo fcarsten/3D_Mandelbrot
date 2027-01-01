@@ -95,7 +95,7 @@ If not, they will not save it. After that: first enemies, then guardians, equipm
 
 Effort is a rough judgement relative to the other ideas.
 
-| Idea | Uses the zoom | Effort | Needs the drone (M3) |
+| Idea | Uses the zoom | Effort | Needs the drone |
 |---|---|---|---|
 | Descent (action RPG) | Core | Very high | Yes, or a character |
 | Island Hunter | Core | Low | Yes |

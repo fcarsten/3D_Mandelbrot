@@ -163,7 +163,7 @@ public partial class Scatter : Node3D
         }
         var rules = terrain.Rules;
         var eye = camera.GlobalPosition;
-        float pixels = camera.GetViewport().GetVisibleRect().Size.Y / (2 * MathF.Tan(Mathf.DegToRad(camera.Fov) / 2)); // of something of size 1 at a distance of 1
+        float pixels = camera.GetViewport().GetVisibleRect().Size.Y * camera.GetViewport().Scaling3DScale / (2 * MathF.Tan(Mathf.DegToRad(camera.Fov) / 2)); // of something of size 1 at a distance of 1
         float shadow = Math.Min(2.5f / MathF.Tan(Mathf.DegToRad(Math.Max(sunHeight, 1))), 30); // length for a height of 1, with room for slopes
         Rid[] shapes = [.. _shapes], tints = [.. _tints];
         var jobs = new List<(Group, byte[])>();

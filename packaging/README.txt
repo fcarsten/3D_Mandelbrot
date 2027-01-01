@@ -11,8 +11,9 @@ START
 
 NEEDED
   Windows 11 (64 bit) and a graphics card for games with a current driver (Vulkan). It was made and tested on
-  a GeForce RTX 4070 only. If it is slow: press Alt+Enter for a window, make that smaller, or press Tab and
-  lower "Cloud quality", "Clouds" and "Plants and stones".
+  a GeForce RTX 4070 only. The program adapts the quality of the picture to the speed of your graphics card; give
+  it some seconds after the start. To choose it yourself, press Tab and open "Quality". If even the lowest is
+  slow, press Alt+Enter for a window and make that smaller.
 
 CONTROLS - gamepad, or keyboard and mouse
   Gamepad      Keyboard

@@ -1,18 +1,55 @@
 # 3D Mandelbrot Flyer
 
-Fly a drone through an endlessly detailed 3D Mandelbrot landscape. Early development: the
-drone flies with calm or sport handling, chase or cockpit camera, and practically endless zoom. There is a
-first small game, **Descent**, and free flight. See [docs/DESIGN.md](docs/DESIGN.md) for the design and plan,
-and [docs/GAME-IDEAS.md](docs/GAME-IDEAS.md) for where the game might go.
-Open work and parked ideas are in [docs/TODO.md](docs/TODO.md).
+Fly a dragonfly through the Mandelbrot set as a landscape with forests, rivers, clouds and a day and night, and zoom in practically
+without end, up to 3·10^29 times. All land is computed while you fly. Two craft, calm or sport handling, views from behind and from the
+cockpit, landing, a map, pictures and videos.
 
-![Descent](docs/descent.png)
+The program starts in **free flight**. A first small game, **Descent**, and the experiments Roam and Tunnels are in a menu for development.
+
 ![Dragonfly in flight, standing, and at night](docs/dragonfly.jpg)
 ![Large dragonfly with its cockpit](docs/large-dragonfly.jpg)
+
+| Document | Content |
+|---|---|
+| [docs/DESIGN.md](docs/DESIGN.md) | How it works and why, roadmap |
+| [docs/TODO.md](docs/TODO.md) | Open work and parked ideas |
+| [docs/GAME-IDEAS.md](docs/GAME-IDEAS.md), [docs/DESCENT-NEXT.md](docs/DESCENT-NEXT.md) | Where the games might go |
+| [docs/VEHICLES.md](docs/VEHICLES.md) | Designs of the craft |
+| [docs/MEASUREMENTS.md](docs/MEASUREMENTS.md) | Speed of the graphics card |
+
+## Controls
+
+A gamepad, or keyboard and mouse. H shows this list in the program.
+
+| Gamepad | Keyboard, mouse | |
+|---|---|---|
+| Left stick | W A S D | Fly |
+| Right stick | Arrows, or mouse with the right button held | Look |
+| RT / LT | E / Q | Up / down; down at the ground lands |
+| RB / LB | X / Z | Zoom in / out |
+| L3 | Shift | Boost |
+| A | F | Calm or sport handling |
+| B | C | View from behind or from the cockpit |
+| Y | V | Small or large dragonfly |
+| D-pad left / right, Back | , / . and Enter | Choose a destination, jump there |
+| D-pad up / down | N / L | Map / colours |
+| X | Tab | Settings, for the mouse |
+| R3, hold R3 | F12, F11 | Picture, video |
+| Start | H | Show or hide the controls |
+| | T (hold) | Time flies |
+| | R / M / U / F3 | Ridge or valley / sound / hide all displays / debug display |
+| | Alt+Enter | Full screen or window |
+| | Esc twice | Quit |
+
+## More pictures
+
+![Descent](docs/descent.png)
 ![Dive from the full set](docs/m2-dive.png)
 ![Terrain and looks](docs/m1-looks.png)
 
-## Setup
+## Setup for development
+
+To only run the program, no setup is needed: see "Package for Windows".
 
 1. Windows 11, a dedicated GPU with Vulkan, .NET SDK 10 or later.
 2. Download `Godot_v4.8-stable_mono_win64.zip` from the
@@ -55,6 +92,8 @@ dotnet build game                          # build the game code
 & $godot --path game -- menu=<folder>      # menu, game started with button A, and back, three times
 & $godot --path game -- quit               # Esc ends the program only when pressed twice; must print "ok"
 & $godot --path game -- screen=<folder>    # Alt+Enter: full screen and back; exit code 1 on failure
+& $godot --path game -- levels=<folder>    # quality levels: pictures, GPU times, automatic choice; exit code 1 on failure
+                                           # "quality=<0 to 4>" runs other tests with a level; they use the highest otherwise
 & $godot --path game -- cycle=<folder>     # zooming in and out again must not lower the drone
 & $godot --path game -- turn=<folder>      # banking in turns, both styles and cameras
 & $godot --path game -- land=<folder>      # landing on flat, sloping and steep ground and on water; feet must touch the ground
@@ -79,6 +118,13 @@ official release). The script downloads nothing; the .NET 10 runtime installed o
 players is `packaging/README.txt`.
 
 The icon is drawn by `prototype/icon.py`.
+
+## Quality levels
+
+![Highest, medium, lowest](docs/quality.jpg)
+
+Five levels, chosen automatically so that the graphics card keeps up 60 pictures per second, or fixed in the settings (Tab). The picture
+shows the highest, medium and lowest. What each level does is in `game/Engine/Quality.cs`.
 
 ## Full screen
 
@@ -108,7 +154,7 @@ Downloads or the user's own folder instead; if nothing works, a dialog asks for 
 
 ## Debugging together
 
-In the tunnels, G or pressing the right stick switches the walls off and on. While recording, the right stick is taken by
+In the tunnels (`menu`), G or pressing the right stick switches the walls off and on. While recording, the right stick is taken by
 the marks, so only G does.
 
 F3 shows frame times and the exact position of the drone, as does the last slider (X on the gamepad), which can be saved.

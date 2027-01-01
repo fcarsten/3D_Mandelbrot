@@ -47,6 +47,34 @@ the CPU is mostly idle.
 | Engine on the main thread | 0.6 ms | 0.6 ms |
 | Whole program, of 24 logical processors | 0.6 | 0.65 |
 
+These are values of the highest quality level.
+
+## Quality levels
+
+GPU time per frame without the computing of land, mean of four places with many plants or much water (`levels`, 2027-01-01).
+
+| Level | 1920×1080 | 2560×1440 |
+|---|---|---|
+| Lowest | 1.9 ms | 2.3 ms |
+| Low | 2.3 ms | 2.8 ms |
+| Medium | 3.5 ms | 4.6 ms |
+| High | 4.8 ms | 6.9 ms |
+| Highest | 7.7 ms | 10.2 ms |
+
+What the parts of the highest level cost at 1920×1080, found by leaving one out, in four places:
+
+| Without | Saves |
+|---|---|
+| Resolution: half in each direction | 2.2 to 3.5 ms |
+| Shadows | 1.2 to 2.0 ms |
+| Smoothing of edges (MSAA 4×) | 0.9 to 1.3 ms |
+| Clouds | 0.3 to 2.1 ms |
+| Plants and stones | 0.2 to 1.2 ms |
+| Shading of corners, light between slopes, reflections, glow | 0 to 0.5 ms each |
+
+More than half of the time at this size does not depend on the resolution: it goes into the triangles of the land, which shadows draw
+again. So the lower levels also use fewer triangles and shadow maps.
+
 ## Limits of these numbers
 
 - Few locations were measured. Regions with large interior areas run to the iteration limit and cost more.

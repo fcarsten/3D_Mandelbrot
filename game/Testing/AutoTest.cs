@@ -42,6 +42,7 @@ public abstract class AutoTest(Main main)
             if (a == "day") return new Day(main);
             if (a == "steady") return new Steady(main);
             if (a == "stay") return new Stay(main);
+            if (a.StartsWith("levels=")) return new Levels(main, a[7..]);
             if (a == "quit") return new QuitRun(main);
             if (a.StartsWith("screen=")) return new ScreenRun(main, a[7..]);
             if (a.StartsWith("unfold=")) return new Unfold(main, a[7..]);
@@ -531,6 +532,77 @@ public abstract class AutoTest(Main main)
             else (_before, _jumps) = (window.Size, Main.Me.State.Jumps);
             if (_step++ < 2) AltEnter();
             else Quit(_ok);
+        }
+    }
+
+    /// <summary>All quality levels: pictures and times of the graphics card, and the choice between them for cards of different speed.</summary>
+    private sealed class Levels(Main main, string folder) : AutoTest(main)
+    {
+        private static readonly int[] Spots = [0, 1, 3, 8]; // of Plants
+        private readonly double[,] _gpu = new double[QualityLevel.All.Length, Spots.Length];
+        private readonly List<double> _times = [];
+        private int _spot, _level = QualityLevel.All.Length, _settled = -1;
+
+        public override void AfterFrame(double delta)
+        {
+            var id = Main.GetViewport().GetViewportRid();
+            RenderingServer.ViewportSetMeasureRenderTime(id, true);
+            if (_settled >= 0)
+            {
+                if (Main.Terrain.Busy) return;
+                if (++_settled > 20) _times.Add(RenderingServer.ViewportGetMeasuredRenderTimeGpu(id));
+                if (_settled < 60) return;
+                _times.Sort();
+                _gpu[_level, _spot] = _times[_times.Count / 2];
+                Save($"{folder}/level{_spot}-{_level}.png");
+            }
+            _times.Clear();
+            bool move = _settled < 0;
+            _settled = 0;
+            if (--_level < 0)
+            {
+                (_level, move) = (QualityLevel.All.Length - 1, true);
+                _spot++;
+            }
+            if (_spot >= Spots.Length)
+            {
+                Finish();
+                return;
+            }
+            Main.Quality.Choice = _level;
+            if (!move) return;
+            Main.ShowOverlay(false);
+            var (place, x, y, heading) = Plants.Spots[Spots[_spot]];
+            var p = Places.All[place];
+            Main.World.Place(Main.Me, new StartPoint(new Viewpoint(p.Center, p.Width).Move(x, y), _spot == 0 ? 55 : 4, heading, _spot == 0 ? -0.75f : -0.12f));
+            Main.Pilot.Cockpit = true;
+        }
+
+        private void Finish()
+        {
+            int top = QualityLevel.All.Length - 1;
+            var mean = Enumerable.Range(0, top + 1).Select(l => Enumerable.Range(0, Spots.Length).Average(s => _gpu[l, s])).ToArray();
+            for (int l = 0; l <= top; l++)
+                GD.Print($"{QualityLevel.All[l].Name,-8} GPU {mean[l]:0.0} ms: {string.Join(", ", Enumerable.Range(0, Spots.Length).Select(s => $"{_gpu[l, s]:0.0}"))}");
+            bool good = true;
+            for (int l = 1; l <= top; l++) good &= mean[l] > mean[l - 1];
+            // Cards that are slower by a factor, with a screen of 60 Hz
+            foreach (double slower in (double[])[0.5, 1, 1.5, 2, 3, 4, 6, 10, 30])
+                foreach (int start in (int[])[0, top])
+                {
+                    int level = start, limit = top, last = 0;
+                    for (int i = 0; i < 40; i++)
+                    {
+                        double gpu = mean[level] * slower;
+                        int before = level;
+                        (level, limit) = Quality.Next(level, limit, gpu, Math.Max(gpu / 1000, 1 / 60.0));
+                        if (level != before) last = i + 1;
+                    }
+                    bool ok = last < 12 && (mean[level] * slower < 17.6 || level == 0);
+                    good &= ok;
+                    GD.Print($"{(ok ? "ok  " : "FAIL")} {slower} times slower, from {QualityLevel.All[start].Name}: {QualityLevel.All[level].Name} after {last} steps, {mean[level] * slower:0.0} ms");
+                }
+            Quit(good);
         }
     }
 

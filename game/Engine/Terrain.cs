@@ -173,6 +173,25 @@ public partial class Terrain : Node3D, IGround
     private readonly ShaderMaterial _floorMaterial = new();
     private readonly MeshInstance3D _floor = new() { Visible = false, Mesh = new PlaneMesh { Size = Godot.Vector2.One * 6000 } };
 
+    private static PlaneMesh ChunkMesh(int parts) => new() { Size = Godot.Vector2.One * Chunk, SubdivideWidth = parts - 1, SubdivideDepth = parts - 1 };
+    private readonly PlaneMesh _fineMesh = ChunkMesh(Chunk), _coarseMesh = ChunkMesh(Chunk / 2);
+    private bool _coarse;
+
+    /// <summary>Draws only every second point of the grids, for slower graphics cards. Colours and light keep their detail.</summary>
+    public bool Coarse
+    {
+        get => _coarse;
+        set
+        {
+            if (value == _coarse) return;
+            _coarse = value;
+            foreach (var (node, _, _) in _slots.SelectMany(s => s.Chunks)) node.Mesh = value ? _coarseMesh : _fineMesh;
+        }
+    }
+
+    /// <summary>Seconds per frame from which on less land is computed at once.</summary>
+    public double SlowFrame { get; set; } = 0.012;
+
     private Level Slot(int k) => _slots[((k % Levels) + Levels) % Levels];
 
     public override void _Ready()
@@ -181,7 +200,6 @@ public partial class Terrain : Node3D, IGround
         _floorMaterial.Shader = GD.Load<Shader>("res://shaders/floor.gdshader");
         _floor.MaterialOverride = _floorMaterial;
         AddChild(_floor);
-        var mesh = new PlaneMesh { Size = Godot.Vector2.One * Chunk, SubdivideWidth = Chunk - 1, SubdivideDepth = Chunk - 1 };
         for (int i = 0; i < Levels; i++)
         {
             var level = _slots[i];
@@ -201,7 +219,7 @@ public partial class Terrain : Node3D, IGround
                 {
                     var node = new MeshInstance3D
                     {
-                        Mesh = mesh, MaterialOverride = m, Position = new Godot.Vector3(cx + Chunk / 2, 0, cz + Chunk / 2),
+                        Mesh = _fineMesh, MaterialOverride = m, Position = new Godot.Vector3(cx + Chunk / 2, 0, cz + Chunk / 2),
                     };
                     level.Root.AddChild(node);
                     level.Chunks.Add((node, cx, cz));
@@ -267,7 +285,7 @@ public partial class Terrain : Node3D, IGround
 
     private void Compute(double delta)
     {
-        _budget = Math.Clamp(_budget * (delta > 0.012 ? 0.7 : 1.15), MinBudget, MaxBudget);
+        _budget = Math.Clamp(_budget * (delta > SlowFrame ? 0.7 : 1.15), MinBudget, MaxBudget);
         double left = _budget;
         for (int k = _finest + Levels - 1; k >= _finest; k--) // coarse to fine, so there is always ground
         {

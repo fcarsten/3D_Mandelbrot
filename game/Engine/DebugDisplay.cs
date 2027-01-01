@@ -29,14 +29,15 @@ public partial class DebugDisplay : Label
     /// <param name="surface">Surface height below the drone.</param>
     /// <param name="loading">Whether land is still being computed.</param>
     /// <param name="beside">Panel in the same corner; the display moves aside while it is open.</param>
+    /// <param name="quality">Shown with the speed.</param>
     /// <param name="work">Milliseconds that the program itself needed for the last frame.</param>
-    public void Show(bool visible, in DroneState s, float surface, bool loading, Control beside, double work, double delta)
+    public void Show(bool visible, in DroneState s, float surface, bool loading, Control beside, double work, Quality quality, double delta)
     {
         var viewport = GetViewport().GetViewportRid();
         if (visible != Visible)
         {
             Visible = visible;
-            RenderingServer.ViewportSetMeasureRenderTime(viewport, visible);
+            if (visible) RenderingServer.ViewportSetMeasureRenderTime(viewport, true);
             (_time, _worst, _gpu, _cpu, _frames, _speed) = (0, 0, 0, 0, 0, "measuring\n");
         }
         if (!visible) return;
@@ -48,7 +49,7 @@ public partial class DebugDisplay : Label
         _cpu += work + RenderingServer.GetFrameSetupTimeCpu() + RenderingServer.ViewportGetMeasuredRenderTimeCpu(viewport);
         if (_time >= Interval)
         {
-            _speed = Plain($"{_frames / _time:0} fps   frame {_time / _frames * 1000:0.0} ms, worst {_worst * 1000:0.0}\nGPU {_gpu / _frames:0.0} ms   CPU {_cpu / _frames:0.0} ms\n");
+            _speed = Plain($"{_frames / _time:0} fps   frame {_time / _frames * 1000:0.0} ms, worst {_worst * 1000:0.0}\nGPU {_gpu / _frames:0.0} ms   CPU {_cpu / _frames:0.0} ms\nQuality {quality.Level.Name}{(quality.Choice < 0 ? ", automatic" : "")}\n");
             (_time, _worst, _gpu, _cpu, _frames) = (0, 0, 0, 0, 0);
         }
 

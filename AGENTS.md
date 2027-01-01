@@ -114,11 +114,12 @@ Commands are in `README.md`. After changing a shader or a `.glsl` file, run the 
 | pictures and videos | `capture=`; look at the files |
 | the map | `map=`, `game=explore map=` (also with `flat`), `game=roam map=` |
 | `fractal.glsl`, `Fractal.cs` | also `bench` |
-| anything that may cost speed | `dive=` |
+| anything that may cost speed | `dive=`, `levels=` |
+| quality levels, the mesh of the land | `levels=`, look at the pictures; `sync=8`, `steady` and `smooth` with `quality=0` |
 
 Tests run without sound and rumble. When starting the game yourself for another reason than letting the user play, add `quiet`.
 
-Run `bench`, `dive` and `smooth` with nothing else using the GPU; the others may run in parallel, about
+Run `bench`, `dive`, `levels` and `smooth` with nothing else using the GPU; the others may run in parallel, about
 four at a time, as with more `sync` can time out. Also look for
 `ERROR` in the output: exceptions inside Godot callbacks do not fail a run. In checks, remember that comparisons with NaN are always
 false.

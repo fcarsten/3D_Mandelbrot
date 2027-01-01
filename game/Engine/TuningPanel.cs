@@ -6,10 +6,11 @@ namespace MandelbrotFlyer.Engine;
 public partial class TuningPanel : PanelContainer
 {
     private readonly Tuning _tuning;
+    private readonly Quality _quality;
     private readonly Action _changed;
     private readonly List<Action> _refresh = [], _values = [];
 
-    public TuningPanel(Tuning tuning, Action changed) => (_tuning, _changed) = (tuning, changed);
+    public TuningPanel(Tuning tuning, Quality quality, Action changed) => (_tuning, _quality, _changed) = (tuning, quality, changed);
 
     public override void _Ready()
     {
@@ -26,6 +27,18 @@ public partial class TuningPanel : PanelContainer
         look.ItemSelected += i => { _tuning.Look = (int)i; _changed(); };
         _refresh.Add(() => look.Selected = _tuning.Look);
         box.AddChild(look);
+
+        var quality = new OptionButton { FocusMode = FocusModeEnum.None };
+        quality.AddItem("");
+        foreach (var l in QualityLevel.All) quality.AddItem("Quality: " + l.Name.ToLowerInvariant());
+        quality.ItemSelected += i => { _quality.Choice = (int)i - 1; Refresh(); };
+        _refresh.Add(() =>
+        {
+            quality.SetItemText(0, $"Quality: automatic ({_quality.Level.Name.ToLowerInvariant()})");
+            quality.Selected = _quality.Choice + 1;
+        });
+        box.AddChild(quality);
+        box.MoveChild(quality, 0); // within reach in small windows, too
 
         var ridge = new CheckBox { Text = "Ridge mode", FocusMode = FocusModeEnum.None };
         ridge.Toggled += on => { _tuning.Ridge = on; _changed(); };

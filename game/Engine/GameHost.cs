@@ -41,6 +41,7 @@ public abstract partial class GameHost : Node3D
     private readonly DebugDisplay _debug = new();
     public Tones Tones { get; } = new();
     public Capture Capture { get; } = new();
+    public Quality Quality { get; private set; } = null!;
     public MapView Map { get; } = new();
     public World World { get; private set; } = null!;
     public Player Me { get; private set; } = null!;
@@ -106,11 +107,12 @@ public abstract partial class GameHost : Node3D
             FogSkyAffect = 0,
         };
         AddChild(new WorldEnvironment { Environment = _environment });
+        Quality = new Quality(interactive && FixedQuality == null, FixedQuality ?? QualityLevel.All.Length - 1, ApplyQuality);
         AddChild(_ui);
         _ui.AddChild(Map);
         _ui.AddChild(Hud);
         _ui.AddChild(_debug);
-        _panel = new TuningPanel(Tuning, ApplyTuning) { Position = new Vector2(14, 14), Visible = false };
+        _panel = new TuningPanel(Tuning, Quality, ApplyTuning) { Position = new Vector2(14, 14), Visible = false };
         _ui.AddChild(_panel);
         game.Settings?.Invoke(Tuning);
         if (!interactive) Tuning.DayLength.SetDefault(0); // tests need the same light each time
@@ -120,6 +122,7 @@ public abstract partial class GameHost : Node3D
             Pilot.LoadPreferences();
         }
 
+        Terrain.SlowFrame = SlowFrame();
         World = new World(game.Rules()) { Rules = Tuning.Rules };
         Pilot.CanChooseStyle = World.Game.FixedStyle == null;
         Pilot.CanChooseCraft = World.Game.FixedCraft == null;
@@ -130,7 +133,7 @@ public abstract partial class GameHost : Node3D
         }
         if (World.Rules.Cave > 0) Hud.HelpForTunnels();
         if (World.Game.FixedStyle == FlightStyle.Ground) Hud.HelpForGround();
-        ApplyTuning();
+        ApplyQuality();
         Me = World.Add(LocalPlayer, "Player", Terrain);
         _view = game.View();
         _view.Attach(this);
@@ -139,6 +142,35 @@ public abstract partial class GameHost : Node3D
     }
 
     public void ShowOverlay(bool visible) => _ui.Visible = _view.Visible = visible;
+
+    /// <summary>A level chosen at the start, instead of the stored or automatic one.</summary>
+    protected int? FixedQuality { get; set; }
+
+    private void ApplyQuality()
+    {
+        var q = Quality.Level;
+        var view = GetViewport();
+        view.Scaling3DMode = q.Scale < 1 ? Viewport.Scaling3DModeEnum.Fsr : Viewport.Scaling3DModeEnum.Bilinear;
+        view.Scaling3DScale = q.Scale;
+        view.Msaa3D = q.Smoothing;
+        view.ScreenSpaceAA = q.Smoothing == Viewport.Msaa.Disabled ? Viewport.ScreenSpaceAAEnum.Fxaa : Viewport.ScreenSpaceAAEnum.Disabled;
+        _sun.ShadowEnabled = q.ShadowParts > 0;
+        _sun.DirectionalShadowMode = q.ShadowParts > 2 ? DirectionalLight3D.ShadowMode.Parallel4Splits : DirectionalLight3D.ShadowMode.Parallel2Splits;
+        _sun.DirectionalShadowMaxDistance = q.ShadowReach;
+        RenderingServer.DirectionalShadowAtlasSetSize(q.ShadowSize, true);
+        Terrain.Coarse = q.CoarseLand;
+        (_environment.SsaoEnabled, _environment.SsilEnabled, _environment.SsrEnabled) = (q.Corners, q.Bounce, q.Mirror);
+        ApplyTuning();
+    }
+
+    /// <summary>A frame is late if it takes longer than the screen shows it, but on fast screens 12 ms are always fine.</summary>
+    private static double SlowFrame()
+    {
+        double rate = DisplayServer.ScreenGetRefreshRate(); // below 0 if unknown
+        if (rate < 20) rate = 60;
+        if (Godot.Engine.MaxFps > 0) rate = Math.Min(rate, Godot.Engine.MaxFps);
+        return Math.Max(0.012, 1.15 / rate);
+    }
 
     /// <summary>Applies the sliders to the world and its display.</summary>
     public void ApplyTuning()
@@ -153,7 +185,7 @@ public abstract partial class GameHost : Node3D
         (_environment.AdjustmentContrast, _environment.AdjustmentSaturation) = (look.Contrast, look.Saturation);
         float clouds = look.Clouds * (float)Tuning.Clouds.Value;
         _sky.SetShaderParameter("cloud_height", CloudHeight);
-        _sky.SetShaderParameter("cloud_steps", (int)Tuning.CloudSteps.Value);
+        _sky.SetShaderParameter("cloud_steps", Math.Max(8, (int)(Tuning.CloudSteps.Value * Quality.Level.CloudShare)));
         Terrain.SetParameter("cloud_lid", CloudHeight + InsideClouds);
         Terrain.SetParameter("cloud_amount", Math.Min(1, clouds));
         _environment.FogDensity = haze;
@@ -313,7 +345,8 @@ public abstract partial class GameHost : Node3D
                 Basis.FromEuler(new Vector3(Math.Clamp(Pilot.Pitch, -1.2f, 0.3f) * 0.7f - 0.08f, Pilot.Heading - side * 0.10f, 0)), place);
         }
         Hud.Begin(s, _surface, Ghost, delta);
-        _debug.Show(Tuning.Debug.Value > 0, s, _surface, Terrain.Busy, _panel, _work, delta);
+        Quality.Measure(GetViewport(), Terrain.HasGround && !Capture.Busy, delta);
+        _debug.Show(Tuning.Debug.Value > 0, s, _surface, Terrain.Busy, _panel, _work, Quality, delta);
         foreach (var e in World.TakeEvents())
         {
             if (e is Bumped b && b.Player == Me.Id && !_quiet)

@@ -15,15 +15,14 @@ Open work and parked ideas. Finished and rejected items are removed; git keeps t
 ## Graphics (`feature/graphics`)
 
 Goal: free flight as good-looking as Godot allows. Built: surface relief, rock layers and ledges,
-conifers, broadleaf trees, bushes, flowers, grass and stones, clouds with
-volume, their shadows and shafts of light, a day with sunset, moon and stars, waves, clear
+conifers, broadleaf trees, bushes, flowers, grass and stones, two dragonflies that can land, clouds with volume, their shadows and shafts of light, a day with sunset, moon and stars, waves, clear
 shallow water with surf, reflections, indirect light.
 
 To judge by playing:
 
 - [ ] Clouds: they grow and move apart while zooming in, as the land does. Pleasant or distracting? Are shafts of light strong enough?
 - [ ] Water: is it calm enough, does the surf look right in motion, do the light patterns on the ground flicker?
-- [ ] Do plants flicker, or visibly change their shape on approach (at a height of about 60 pixels)?
+- [ ] Do plants flicker?
 - [ ] The default mist went from 0.4 to 0.2, as it hid the water
 - [ ] Shadows of plants with a very low sun
 - [ ] Time of day: is a day of 24 minutes right? Is the night bright enough, and the headlight pleasant? Should the clock run in
@@ -53,6 +52,7 @@ Later:
 - [ ] Ground seen from close by, as when standing, shows a fine pattern in the shade
 - [ ] Motion blur; sharper anti-aliasing
 - [ ] Measure at 4K
+- [ ] Shadows from coarser land on the highest quality level, too? They cost up to 2 ms
 - [ ] Tune the looks besides Natural; Neon night is still dark over water
 
 ## Descent (parked)
@@ -95,14 +95,15 @@ Later:
 
 ## Program (M4)
 
-- [ ] Try the Windows demo on other PCs, above all with slower graphics cards and ones by AMD and Intel. Perhaps quality levels to choose from
+- [ ] Try the Windows demo on other PCs, above all with slower graphics cards and ones by AMD and Intel.
+- [ ] Quality levels: do they choose well on a slower card? Is the change visible enough to disturb? So far only tried by loading the RTX 4070
+      with other work
 - [ ] Size of texts on screens with a high resolution; they keep their size in pixels
 - [ ] Linux build: videos use Media Foundation of Windows, so switch them off there. Untested
-- [ ] Quality presets for weaker graphics cards, chosen automatically
 - [ ] Measure on other hardware: GTX 1660 and RTX 3060 class are unverified targets
-- [ ] Settings, bookmarks
+- [ ] The settings are taller than a window of 720 pixels, so the lower ones cannot be reached there
+- [ ] Bookmarks; settings that can be used with a gamepad, and ordered by subject
 - [ ] Videos: choice of size and quality; the sound has only been tested as silence, not with the tones of Descent
-- [ ] Wind and motor sound
 
 ## Small things
 
