@@ -94,6 +94,7 @@ dotnet build game                          # build the game code
 & $godot --path game -- screen=<folder>    # Alt+Enter: full screen and back; exit code 1 on failure
 & $godot --path game -- levels=<folder>    # quality levels: pictures, GPU times, automatic choice; exit code 1 on failure
                                            # "quality=<0 to 4>" runs other tests with a level; they use the highest otherwise
+& $godot --path game -- panel=<folder>     # the settings fit into small windows; exit code 1 on failure
 & $godot --path game -- cycle=<folder>     # zooming in and out again must not lower the drone
 & $godot --path game -- turn=<folder>      # banking in turns, both styles and cameras
 & $godot --path game -- land=<folder>      # landing on flat, sloping and steep ground and on water; feet must touch the ground

@@ -101,7 +101,6 @@ Later:
 - [ ] Size of texts on screens with a high resolution; they keep their size in pixels
 - [ ] Linux build: videos use Media Foundation of Windows, so switch them off there. Untested
 - [ ] Measure on other hardware: GTX 1660 and RTX 3060 class are unverified targets
-- [ ] The settings are taller than a window of 720 pixels, so the lower ones cannot be reached there
 - [ ] Bookmarks; settings that can be used with a gamepad, and ordered by subject
 - [ ] Videos: choice of size and quality; the sound has only been tested as silence, not with the tones of Descent
 

@@ -2,25 +2,33 @@ using Godot;
 
 namespace MandelbrotFlyer.Engine;
 
-/// <summary>Mouse-operated sliders. Nothing takes keyboard or gamepad focus, so flying still works.</summary>
+/// <summary>
+/// Mouse-operated sliders. Nothing takes keyboard or gamepad focus, so flying still works. In windows that are too small for all of them,
+/// the sliders scroll, while the quality above and the buttons below stay in place.
+/// </summary>
 public partial class TuningPanel : PanelContainer
 {
     private readonly Tuning _tuning;
     private readonly Quality _quality;
     private readonly Action _changed;
+    private readonly ScrollContainer _scroll = new() { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, FocusMode = FocusModeEnum.None };
+    private readonly VBoxContainer _sliders = new() { SizeFlagsHorizontal = SizeFlags.ExpandFill };
     private readonly List<Action> _refresh = [], _values = [];
 
     public TuningPanel(Tuning tuning, Quality quality, Action changed) => (_tuning, _quality, _changed) = (tuning, quality, changed);
 
     public override void _Ready()
     {
+        AddThemeStyleboxOverride("panel", new StyleBoxFlat { BgColor = new Color(0.09f, 0.10f, 0.11f, 0.88f) }); // the flight data may lie behind it
         var margin = new MarginContainer();
         foreach (var side in (string[])["left", "right", "top", "bottom"])
             margin.AddThemeConstantOverride($"margin_{side}", 12);
         AddChild(margin);
         var box = new VBoxContainer();
         margin.AddChild(box);
-        foreach (var s in _tuning.Sliders) box.AddChild(Row(s));
+        box.AddChild(_scroll);
+        _scroll.AddChild(_sliders);
+        foreach (var s in _tuning.Sliders) _sliders.AddChild(Row(s));
 
         var look = new OptionButton { FocusMode = FocusModeEnum.None };
         foreach (var l in Look.All) look.AddItem(l.Name);
@@ -55,6 +63,22 @@ public partial class TuningPanel : PanelContainer
         reset.Pressed += () => { _tuning.Reset(); _changed(); };
         buttons.AddChild(reset);
         Refresh();
+        GetViewport().SizeChanged += Fit;
+        _sliders.MinimumSizeChanged += Fit;
+        Fit();
+    }
+
+    public override void _ExitTree() => GetViewport().SizeChanged -= Fit;
+
+    /// <summary>As high as the sliders, but not higher than the window allows.</summary>
+    private void Fit()
+    {
+        var all = _sliders.GetCombinedMinimumSize();
+        float others = GetCombinedMinimumSize().Y - _scroll.GetCombinedMinimumSize().Y;
+        float room = Math.Max(GetViewportRect().Size.Y - 2 * Position.Y - others, 80);
+        bool scrolls = all.Y > room;
+        _scroll.CustomMinimumSize = new Vector2(all.X + (scrolls ? _scroll.GetVScrollBar().GetCombinedMinimumSize().X + 6 : 0), Math.Min(all.Y, room));
+        Size = Vector2.Zero; // as small as the content allows
     }
 
     public void Refresh()
@@ -77,6 +101,7 @@ public partial class TuningPanel : PanelContainer
         {
             MinValue = s.Min, MaxValue = s.Max, Step = s.Step, FocusMode = FocusModeEnum.None,
             CustomMinimumSize = new Vector2(170, 0), SizeFlagsVertical = SizeFlags.ShrinkCenter,
+            Scrollable = false, // the wheel moves the list, not the values
         };
         var value = new Label { CustomMinimumSize = new Vector2(45, 0) };
         slider.ValueChanged += v => { s.Value = v; _changed(); };

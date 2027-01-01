@@ -109,6 +109,7 @@ Commands are in `README.md`. After changing a shader or a `.glsl` file, run the 
 | Descent or the engine hooks for games | `descent=`, `menu=` |
 | Roam, plateaus or the ground style | `roam=`, `materials=`, `game=roam sync=8`, `game=roam smooth` |
 | Tunnels | `tunnel=`, `walls=`, both also with `game=tunnelflight`, `game=tunnels sync=8`, `game=tunnels smooth` |
+| the settings | `panel=`, look at the pictures |
 | start-up, leaving, window | `quit`, `screen=`, `menu=` |
 | the package, or start-up | `package.ps1` (see `README.md`); extract the zip elsewhere and run it with an empty `APPDATA` |
 | pictures and videos | `capture=`; look at the files |

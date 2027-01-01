@@ -42,6 +42,7 @@ public abstract class AutoTest(Main main)
             if (a == "day") return new Day(main);
             if (a == "steady") return new Steady(main);
             if (a == "stay") return new Stay(main);
+            if (a.StartsWith("panel=")) return new PanelRun(main, a[6..]);
             if (a.StartsWith("levels=")) return new Levels(main, a[7..]);
             if (a == "quit") return new QuitRun(main);
             if (a.StartsWith("screen=")) return new ScreenRun(main, a[7..]);
@@ -603,6 +604,61 @@ public abstract class AutoTest(Main main)
                     GD.Print($"{(ok ? "ok  " : "FAIL")} {slower} times slower, from {QualityLevel.All[start].Name}: {QualityLevel.All[level].Name} after {last} steps, {mean[level] * slower:0.0} ms");
                 }
             Quit(good);
+        }
+    }
+
+    /// <summary>The settings must fit into windows of any size, with all sliders within reach of the wheel and none changed by it.</summary>
+    private sealed class PanelRun(Main main, string folder) : AutoTest(main)
+    {
+        private static readonly Vector2I[] Sizes = [new(1280, 720), new(1000, 500), new(1600, 1100)];
+        private int _step, _wait;
+        private bool _ok = true;
+
+        public override bool TakesKeys => true;
+
+        public override void AfterFrame(double delta)
+        {
+            if (Main.Terrain.Busy || ++_wait < 10) return;
+            _wait = 0;
+            var panel = Main.FindChildren("*", "PanelContainer", true, false).OfType<TuningPanel>().First();
+            var scroll = panel.FindChildren("*", "ScrollContainer", true, false).OfType<ScrollContainer>().First(s => s.GetChildCount() > 0); // the quality menu has an empty one
+            int size = (_step - 1) / 3;
+            if (_step == 0)
+                foreach (bool down in (bool[])[true, false]) Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = Key.Tab, Pressed = down });
+            else if (size >= Sizes.Length)
+            {
+                Quit(_ok);
+                return;
+            }
+            else if (_step % 3 == 1) Main.GetWindow().Size = Sizes[size];
+            else if (_step % 3 == 2)
+            {
+                Check(panel, $"{Sizes[size]}");
+                Save($"{folder}/panel{size}.png");
+                // Over a slider
+                var at = scroll.GlobalPosition + new Vector2(230, 60);
+                for (int i = 0; i < 60; i++)
+                    foreach (bool down in (bool[])[true, false])
+                        Main.GetViewport().PushInput(new InputEventMouseButton { ButtonIndex = MouseButton.WheelDown, Pressed = down, Position = at, GlobalPosition = at });
+            }
+            else
+            {
+                var last = (Control)scroll.GetChild(0).GetChild(-1);
+                bool reached = last.GetGlobalRect().End.Y <= scroll.GetGlobalRect().End.Y + 1, same = Main.Tuning.Sliders.All(s => s == Main.Tuning.Time || s.Value == s.Default);
+                _ok &= reached && same;
+                GD.Print($"{(reached && same ? "ok  " : "FAIL")} {Sizes[size]}: last slider {(reached ? "reached" : "out of reach")}, values {(same ? "kept" : "changed")}");
+                Save($"{folder}/panel{size}-end.png");
+                scroll.ScrollVertical = 0;
+            }
+            _step++;
+        }
+
+        private void Check(Control panel, string name)
+        {
+            var window = Main.GetViewport().GetVisibleRect();
+            bool ok = panel.Visible && window.Encloses(panel.GetGlobalRect());
+            _ok &= ok;
+            GD.Print($"{(ok ? "ok  " : "FAIL")} {name}: panel {panel.GetGlobalRect()} in {window.Size}");
         }
     }
 
