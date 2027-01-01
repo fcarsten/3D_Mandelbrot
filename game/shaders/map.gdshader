@@ -1,7 +1,7 @@
 shader_type canvas_item;
 
-// Round map around the drone, read directly from the detail grids of the terrain. A lens: the distance grows with a power of
-// the radius, so that the scale is ever smaller towards the rim. See MapView.cs, which has the same formula.
+// Round map around the drone, read directly from the detail grids of the terrain. With "magnify" above
+// 0 it is a lens: the distance grows with a power of the radius. See MapView.cs, which has the same formula.
 
 const int GRIDS = 9;
 uniform sampler2D grids[GRIDS] : filter_linear, repeat_enable; // shape textures, from fine to coarse
@@ -10,7 +10,7 @@ uniform int count = 1;
 uniform float half_cells = 256.0;
 uniform float cell = 0.1;   // of the first grid; each following one has cells twice as large
 uniform float reach = 2000.0;
-uniform float magnify = 1.0;  // power of the radius above 1
+uniform float magnify = 0.0;  // power of the radius above 1; 0 = the same scale everywhere
 uniform float middle = 0.05;   // radius within which the scale is even
 uniform float heading = 0.0;
 uniform float diameter = 300.0; // in pixels
@@ -32,10 +32,17 @@ vec4 grid(int level, vec2 p) {
 }
 
 vec4 land(vec2 p, float size) {
-    vec2 a = abs(p);
-    // Fine enough for the pixel, and large enough to reach the place
-    float level = log2(max(size, max(a.x, a.y) / (half_cells * 0.85)) / cell);
-    level = clamp(level, 0.0, float(count - 1));
+    // The finest grid that reaches the place, going over to the next one before its edge. Both grids that are mixed have to reach it, as
+    // the textures start again beyond the edge and would show land from the other side.
+    float level = float(count - 1);
+    for (int i = 0; i < count - 1; i++) {
+        vec2 a = abs(p - places[i].xy) / (cell * exp2(float(i)) * half_cells);
+        float r = max(a.x, a.y);
+        if (r >= 0.95) continue;
+        level = float(i) + smoothstep(0.7, 0.95, r);
+        break;
+    }
+    level = clamp(max(level, log2(size / cell)), 0.0, float(count - 1)); // no finer than a pixel
     return mix(grid(int(level), p), grid(int(level) + 1, p), fract(level));
 }
 

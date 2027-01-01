@@ -56,11 +56,12 @@ dotnet build game                          # build the game code
 & $godot --path game -- turn=<folder>      # banking in turns, both styles and cameras
 & $godot --path game -- land=<folder>      # landing on flat, sloping and steep ground and on water; feet must touch the ground
 & $godot --path game -- players=<folder>   # drones of other players at other scales
+& $godot --path game -- unfold=<folder>    # trees must not change visibly between simple and detailed shape; exit code 1 on failure
 & $godot --path game -- materials=<folder> # Roam: rock, grass and snow must stay in place while zooming
 & $godot --path game -- roam=<folder>      # Roam: heights while zooming, and two trips along the ground
 & $godot --path game -- tunnel=<folder>    # wanders through tunnels; also with game=tunnelflight
 & $godot --path game -- walls=<folder>     # tunnels: through the rock with walls off, and back; also with game=tunnelflight
-& $godot --path game -- map=<folder>       # compares the map with the ground, in the tunnels or with game=...
+& $godot --path game -- map=<folder>       # compares the map with the ground, in the tunnels or with game=...; "flat" without the lens
 & $godot --path game -- sync=<seed>        # drawn against collision heights; exit code 1 on failure. Also with game=roam or game=tunnels
 ```
 

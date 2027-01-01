@@ -4,10 +4,10 @@ using Mandel.Engine;
 namespace MandelbrotFlyer.Engine;
 
 /// <summary>
-/// Round map from above, with the local drone in the middle and its heading upwards. It works like a lens: near the drone
-/// the scale is even, towards the rim it shrinks more and more. The distance is a power of the radius: so shapes are squeezed equally
-/// everywhere, by about 2 with the usual lens, while an exponential lens would turn all that is far away into rings. Drawn from the grids of the terrain, so it costs no
-/// further computation and shows what is there, but only as far as the grids reach.
+/// Round map from above, with the local drone in the middle and its heading upwards. It works like a lens: near the
+/// drone the scale is even, towards the rim it shrinks more and more. The distance is a power of the radius, which squeezes shapes equally
+/// everywhere, by about 2 with the usual lens; the setting 0 gives a map with one scale. Drawn from the grids of the terrain, so it costs
+/// no further computation and shows what is there, but only as far as the grids reach.
 /// </summary>
 public partial class MapView : Control
 {
@@ -15,9 +15,11 @@ public partial class MapView : Control
 
     private readonly ShaderMaterial _material = new();
     private readonly ColorRect _land = new() { MouseFilter = MouseFilterEnum.Ignore };
-    private readonly Control _signs = new() { MouseFilter = MouseFilterEnum.Ignore };
+
+    /// <summary>Distances, marks and the drone.</summary>
+    public Control Signs { get; } = new() { MouseFilter = MouseFilterEnum.Ignore };
     private readonly List<(Vector2 At, Color Color)> _marks = [];
-    private const float Middle = 0.05f; // radius within which the scale is even
+    private const float Middle = 0.05f; // radius within which the scale of the lens is even
     private float _reach = 1, _magnify = 1, _heading;
 
     public override void _Ready()
@@ -26,8 +28,8 @@ public partial class MapView : Control
         _material.Shader = GD.Load<Shader>("res://shaders/map.gdshader");
         _land.Material = _material;
         AddChild(_land);
-        AddChild(_signs);
-        _signs.Draw += DrawSigns;
+        AddChild(Signs);
+        Signs.Draw += DrawSigns;
     }
 
     /// <param name="marks">Things to show, by their position in the scene.</param>
@@ -39,7 +41,7 @@ public partial class MapView : Control
         var screen = GetViewportRect().Size;
         float diameter = size == Small ? Math.Min(300, screen.Y * 0.42f) : screen.Y * 0.86f;
         Position = size == Small ? new Vector2(screen.X - diameter - 14, 14) : (screen - Vector2.One * diameter) / 2;
-        Size = _land.Size = _signs.Size = Vector2.One * diameter;
+        Size = _land.Size = Signs.Size = Vector2.One * diameter;
 
         _reach = Math.Min((float)tuning.MapReach.Value, terrain.FillMap(_material));
         _magnify = (float)tuning.MapLens.Value / 5;
@@ -51,7 +53,7 @@ public partial class MapView : Control
         _material.SetParameter("diameter", diameter);
         _marks.Clear();
         _marks.AddRange(marks.Select(m => (ToMap(m.At.X, m.At.Z), m.Color)));
-        _signs.QueueRedraw();
+        Signs.QueueRedraw();
     }
 
     /// <summary>Distance from the middle, 1 at the rim, for a distance in units.</summary>
@@ -93,24 +95,28 @@ public partial class MapView : Control
         float radius = Size.X / 2;
         var middle = Size / 2;
         var font = GetThemeDefaultFont();
-        for (float distance = 10; distance < _reach; distance *= 10)
+        float last = 0;
+        for (int i = 3; ; i++)
         {
+            float distance = MathF.Pow(10, i / 3) * (i % 3) switch { 0 => 1, 1 => 2, _ => 5 }; // 10, 20, 50, 100 ...
+            if (distance >= _reach) break;
             float r = Radius(distance) * radius;
-            if (r < 30 || r > radius * 0.96f) continue;
-            _signs.DrawArc(middle, r, 0, MathF.Tau, 64, new Color(1, 1, 1, 0.28f), 1, true);
+            if (r < last + 40 || r > radius * 0.96f) continue;
+            last = r;
+            Signs.DrawArc(middle, r, 0, MathF.Tau, 64, new Color(1, 1, 1, 0.28f), 1, true);
             var at = middle + new Vector2(-14, r - 3);
             string text = distance < 1000 ? $"{distance:0} m" : $"{distance / 1000:0} km";
-            _signs.DrawStringOutline(font, at, text, HorizontalAlignment.Left, -1, 12, 4, new Color(0, 0, 0, 0.7f));
-            _signs.DrawString(font, at, text, HorizontalAlignment.Left, -1, 12);
+            Signs.DrawStringOutline(font, at, text, HorizontalAlignment.Left, -1, 12, 4, new Color(0, 0, 0, 0.7f));
+            Signs.DrawString(font, at, text, HorizontalAlignment.Left, -1, 12);
         }
-        _signs.DrawArc(middle, radius - 1, 0, MathF.Tau, 128, new Color(0, 0, 0, 0.7f), 3, true);
+        Signs.DrawArc(middle, radius - 1, 0, MathF.Tau, 128, new Color(0, 0, 0, 0.7f), 3, true);
         foreach (var (at, color) in _marks)
         {
-            _signs.DrawCircle(middle + at * radius, 6, new Color(0, 0, 0, 0.7f));
-            _signs.DrawCircle(middle + at * radius, 4.5f, color);
+            Signs.DrawCircle(middle + at * radius, 6, new Color(0, 0, 0, 0.7f));
+            Signs.DrawCircle(middle + at * radius, 4.5f, color);
         }
         Vector2[] arrow = [middle + new Vector2(0, -10), middle + new Vector2(7, 7), middle + new Vector2(0, 3), middle + new Vector2(-7, 7)];
-        _signs.DrawColoredPolygon(arrow, new Color("ff2ea6"));
-        _signs.DrawPolyline([.. arrow, arrow[0]], Colors.White, 1.5f, true);
+        Signs.DrawColoredPolygon(arrow, new Color("ff2ea6"));
+        Signs.DrawPolyline([.. arrow, arrow[0]], Colors.White, 1.5f, true);
     }
 }

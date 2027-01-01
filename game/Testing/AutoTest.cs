@@ -7,7 +7,7 @@ using MandelbrotFlyer.Engine;
 namespace MandelbrotFlyer.Testing;
 
 /// <summary>
-/// Unattended runs: "shot=&lt;folder&gt;" captures every place and look, "plants=&lt;folder&gt;" plants from close by, "sun=&lt;folder&gt;" eight times of day, "day" looks for sudden changes of light during a day, "stay" checks that none vanish while flying, "dive=&lt;folder&gt;" flies from the full
+/// Unattended runs: "shot=&lt;folder&gt;" captures every place and look, "plants=&lt;folder&gt;" plants from close by, "sun=&lt;folder&gt;" eight times of day, "day" looks for sudden changes of light during a day, "stay" checks that none vanish while flying, "unfold=<folder>" that the change between simple and detailed trees cannot be seen, "dive=&lt;folder&gt;" flies from the full
 /// set to 10^12x, "mist=&lt;folder&gt;"
 /// captures mist settings, "smooth" looks for sudden changes of the picture while zooming, "steps=&lt;folder&gt;" captures one place at three zoom steps, "low=&lt;folder&gt;" does a shorter one
 /// from the seahorse valley, "deep=&lt;folder&gt;" one to the zoom limit, "sync=&lt;seed&gt;" compares drawn and collision heights after
@@ -42,6 +42,7 @@ public abstract class AutoTest(Main main)
             if (a == "day") return new Day(main);
             if (a == "steady") return new Steady(main);
             if (a == "stay") return new Stay(main);
+            if (a.StartsWith("unfold=")) return new Unfold(main, a[7..]);
             if (a.StartsWith("plants=")) return new Plants(main, a[7..], args.Contains("bare"));
             if (a.StartsWith("capture=")) return new CaptureRun(main, a[8..]);
             if (a.StartsWith("dive=")) return new Dive(main, a[5..]);
@@ -59,7 +60,7 @@ public abstract class AutoTest(Main main)
             if (a.StartsWith("players=")) return new Players(main, a[8..]);
             if (a.StartsWith("materials=")) return new Materials(main, a[10..]);
             if (a.StartsWith("replay=")) return new Replay(main, a[7..], args);
-            if (a.StartsWith("map=")) return new MapRun(main, a[4..]);
+            if (a.StartsWith("map=")) return new MapRun(main, a[4..], args.Contains("flat"));
             if (a.StartsWith("tunnel=")) return new TunnelRun(main, a[7..]);
             if (a.StartsWith("walls=")) return new WallRun(main, a[6..]);
             if (a.StartsWith("roam=")) return new RoamRun(main, a[5..]);
@@ -402,7 +403,7 @@ public abstract class AutoTest(Main main)
     /// <summary>Captures plants, first from above and then from low above the ground, and shores, with GPU times.</summary>
     private sealed class Plants(Main main, string folder, bool bare) : AutoTest(main)
     {
-        private static readonly (int Place, double X, double Y, float Heading)[] Spots =
+        public static readonly (int Place, double X, double Y, float Heading)[] Spots =
             [(0, 0, 60, 0), (0, 25, -20, 0.6f), (0, -40, -10, 2.5f), (0, 10, 38, 4), (1, 20, 0, 1), (2, 0, -25, 0), (3, 15, 15, 5), (5, -20, 10, 3), (8, 10, 20, 2), (12, 30, 30, 1),
                 (0, 25, -20, 0.6f), (1, 20, 0, 1), (12, 30, 30, 1)];
         private const int Shores = 10; // from here on, a look down at the shore
@@ -435,6 +436,62 @@ public abstract class AutoTest(Main main)
             bool shore = _index >= Shores;
             Main.World.Place(Main.Me, new StartPoint(new Viewpoint(p.Center, p.Width).Move(x, y), _index == 0 ? 55 : shore ? 2.5f : 4, heading, _index == 0 ? -0.75f : shore ? -0.4f : -0.12f));
             Main.Pilot.Cockpit = true;
+        }
+    }
+
+    /// <summary>
+    /// The detailed shape of trees and bushes has to start out with exactly the look of the simple one, or plants change suddenly on
+    /// approach. Compares pictures of both while time stands still, and for comparison with the usual look.
+    /// </summary>
+    private sealed class Unfold(Main main, string folder) : AutoTest(main)
+    {
+        private static readonly int[] Looks = [1, 2, 0], Spots = [1, 2, 7, 8]; // of Plants, those with many trees
+        private readonly Image[] _images = new Image[3];
+        private int _spot = -1, _look, _settled;
+        private bool _failed;
+
+        public override void AfterFrame(double delta)
+        {
+            if (_spot >= 0)
+            {
+                if (Main.Terrain.Busy || ++_settled < 30) return;
+                Godot.Engine.TimeScale = 0; // no wind
+                Main.Scatter.Far = Looks[_look];
+                if (_settled < 40) return;
+                _images[_look] = Main.GetViewport().GetTexture().GetImage();
+                Save($"{folder}/unfold{_spot}-{_look}.png");
+                _settled = 30;
+                if (++_look < 3) return;
+                double swap = Changed(_images[0], _images[1]), usual = Changed(_images[0], _images[2]);
+                bool ok = swap < 0.001 && usual > 0.01;
+                _failed |= !ok;
+                GD.Print($"{(ok ? "ok  " : "FAIL")} unfold{_spot}: {swap:P3} of the picture changes with the shape, {usual:P1} between far and near look");
+            }
+            Godot.Engine.TimeScale = 1;
+            Main.Scatter.Far = 0;
+            (_look, _settled) = (0, 0);
+            if (++_spot >= Spots.Length)
+            {
+                Quit(!_failed);
+                return;
+            }
+            Main.ShowOverlay(false);
+            var (place, x, y, heading) = Plants.Spots[Spots[_spot]];
+            var p = Places.All[place];
+            Main.World.Place(Main.Me, new StartPoint(new Viewpoint(p.Center, p.Width).Move(x, y), 4, heading, -0.12f));
+            Main.Pilot.Cockpit = true;
+        }
+
+        private static double Changed(Image a, Image b)
+        {
+            int changed = 0, all = 0;
+            for (int y = 0; y < a.GetHeight(); y += 2)
+                for (int x = 0; x < a.GetWidth(); x += 2, all++)
+                {
+                    Color p = a.GetPixel(x, y), q = b.GetPixel(x, y);
+                    if (Math.Abs(p.R - q.R) + Math.Abs(p.G - q.G) + Math.Abs(p.B - q.B) > 0.06f) changed++;
+                }
+            return (double)changed / all;
         }
     }
 
@@ -1245,7 +1302,7 @@ public abstract class AutoTest(Main main)
     }
 
     /// <summary>Compares the map with the ground at several places and headings. Works with every game.</summary>
-    private sealed class MapRun(Main main, string folder) : AutoTest(main)
+    private sealed class MapRun(Main main, string folder, bool flat) : AutoTest(main)
     {
         private int _place = -1, _wait;
         private bool _failed;
@@ -1260,13 +1317,14 @@ public abstract class AutoTest(Main main)
                 var image = Main.GetViewport().GetTexture().GetImage();
                 var map = Main.Map;
                 int open = 0, closed = 0, wrong = 0;
-                for (int i = 0; i < 3000; i++)
+                for (int i = 0; i < 6000; i++)
                 {
-                    float angle = Random.NextSingle() * MathF.Tau, radius = 0.08f + 0.6f * MathF.Sqrt(Random.NextSingle());
+                    float within = Main.World.Rules.Solid ? 0.6f : 0.86f;
+                    float angle = Random.NextSingle() * MathF.Tau, radius = 0.08f + within * MathF.Sqrt(Random.NextSingle());
                     var q = new Godot.Vector2(MathF.Cos(angle), MathF.Sin(angle)) * radius;
                     var at = map.ToScene(q);
                     // Only clear cases: the same all around, and far from the limit
-                    float size = 0.02f * at.Length();
+                    float size = Math.Max(0.02f * at.Length(), 6 * at.Length() / radius / map.Size.X); // wider than a pixel
                     if (Main.World.Rules.Solid && at.Length() > 250) continue; // rock inside the set is only known up to there
                     int? kind = Kind(at.X, at.Y);
                     if (kind == null || kind != Kind(at.X + size, at.Y) || kind != Kind(at.X - size, at.Y) || kind != Kind(at.X, at.Y + size) || kind != Kind(at.X, at.Y - size)) continue;
@@ -1289,6 +1347,8 @@ public abstract class AutoTest(Main main)
             }
             GoTo(_place);
             Main.Pilot.Face(_place * 0.9f, -0.3f);
+            Main.Hud.Visible = Main.Map.Signs.Visible = false; // they may cover the land on the map
+            if (flat) Main.Tuning.MapLens.Value = 0;
             Main.Tuning.Map.Value = _place % 2 == 0 ? MapView.Large : MapView.Small;
             _wait = 0;
         }

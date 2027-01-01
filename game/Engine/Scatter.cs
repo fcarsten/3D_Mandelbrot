@@ -14,7 +14,7 @@ public partial class Scatter : Node3D
 {
     /// <param name="Spacing">Least distance in units between lattice points.</param>
     /// <param name="Side">Points along each side of the area around the viewer, a multiple of 8.</param>
-    /// <param name="Simple">Shape with fewer corners for the distance.</param>
+    /// <param name="Simple">Shape with fewer corners for the distance. The detailed one starts out with the same look and unfolds on approach.</param>
     private sealed record Kind(Mesh Mesh, Mesh? Simple, float Spacing, int Side, float Size, bool Shadow);
 
     private sealed record Group(Kind Kind, int Index, int Offset, Shape Shape, ShaderMaterial Material, Rid Mesh, Rid Instance)
@@ -44,10 +44,11 @@ public partial class Scatter : Node3D
     public Scatter()
     {
         // In the order of the numbers in the shaders
+        List<Corner> conifer = Conifer(), broadleaf = Broadleaf(), bush = Bush();
         Kind[] kinds =
         [
-            new(Conifer(false), Conifer(true), 4.5f, 96, 4.2f, true), new(Stone(), null, 2.6f, 64, 1, true), new(Grass(), null, 0.4f, 128, 0.55f, false),
-            new(Broadleaf(false), Broadleaf(true), 5.5f, 80, 4, true), new(Bush(false), Bush(true), 1.9f, 96, 0.8f, true), new(Flowers(), null, 0.5f, 96, 0.4f, false),
+            new(Detailed(conifer), Simple(conifer), 4.5f, 96, 4.2f, true), new(Stone(), null, 2.6f, 64, 1, true), new(Grass(), null, 0.4f, 128, 0.55f, false),
+            new(Detailed(broadleaf), Simple(broadleaf), 5.5f, 80, 4, true), new(Detailed(bush), Simple(bush), 1.9f, 96, 0.8f, true), new(Flowers(), null, 0.5f, 96, 0.4f, false),
         ];
         var shader = GD.Load<Shader>("res://shaders/scatter.gdshader");
         for (int i = 0; i < kinds.Length; i++)
@@ -114,6 +115,9 @@ public partial class Scatter : Node3D
 
     /// <summary>For tests: keeps plants that are out of view, too.</summary>
     public bool KeepAll { get; set; }
+
+    /// <summary>For tests: 0 as usual; otherwise all look as from far away, drawn with 1 the simple, 2 the detailed shape.</summary>
+    public int Far { get; set; }
 
     /// <summary>For tests: kind and position of everything placed in this frame. Waits for the graphics card.</summary>
     public List<(int Kind, Vector3 At, float Size)> ReadBack()
@@ -183,7 +187,7 @@ public partial class Scatter : Node3D
                 g.Kind.Size, KeepAll ? 1e9f : g.Kind.Shadow ? g.Kind.Size * shadow : 0, rules.Water, rules.Shape.Ridge ? 1 : 0,
                 rules.Flatten, rules.Plateau, snow, colorPeriod,
                 eye.X, eye.Y, eye.Z, pixels / SimpleBelow,
-                Bits32((int)g.Shape), 0, 0, 0,
+                Bits32((int)g.Shape), Bits32(Far), 0, 0,
             ];
             var data = MemoryMarshal.AsBytes(new ReadOnlySpan<float>([.. shared, .. own])).ToArray();
             jobs.Add((g, data));
@@ -240,25 +244,54 @@ public partial class Scatter : Node3D
 
     // Texture coordinates cut the outline of small leaves or needles out of a face, see scatter.gdshader; zero leaves it whole.
 
-    private static void Face(SurfaceTool t, params ReadOnlySpan<(Vector3 At, Vector3 Normal, Color Color)> corners) =>
-        Cut(t, default, default, default, corners);
+    /// <param name="Far">Where this corner is when seen from far away. Faces without an area there are left out of the simple shape.</param>
+    /// <param name="FarLight">Brightness from far away.</param>
+    private readonly record struct Corner(Vector3 At, Vector3 Normal, Color Color, Vector2 Uv, Vector3 Far, float FarLight);
 
-    private static void Cut(SurfaceTool t, Vector2 first, Vector2 second, Vector2 third, params ReadOnlySpan<(Vector3 At, Vector3 Normal, Color Color)> corners)
+    private static void Face(List<Corner> t, params ReadOnlySpan<(Vector3 At, Vector3 Normal, Color Color)> corners)
     {
-        for (int i = 0; i < 3; i++)
+        foreach (var (at, normal, color) in corners) t.Add(new(at, normal, color, default, at, color.R));
+    }
+
+    /// <summary>The shape for close by. CUSTOM0 holds the look from far away, see scatter.gdshader.</summary>
+    private static Mesh Detailed(List<Corner> corners)
+    {
+        var t = new SurfaceTool();
+        t.Begin(Mesh.PrimitiveType.Triangles);
+        t.SetCustomFormat(0, SurfaceTool.CustomFormat.RgbaFloat);
+        foreach (var c in corners)
         {
-            var (at, normal, color) = corners[i];
-            t.SetUV(i == 0 ? first : i == 1 ? second : third);
-            t.SetColor(color);
-            t.SetNormal(normal);
-            t.AddVertex(at);
+            t.SetCustom(0, new Color(c.Far.X, c.Far.Y, c.Far.Z, Math.Min(c.FarLight, 1))); // as colours are limited to 1
+            Add(t, c);
         }
+        return t.Commit();
+    }
+
+    /// <summary>The same as it looks from far away, without what cannot be seen.</summary>
+    private static Mesh Simple(List<Corner> corners)
+    {
+        var t = new SurfaceTool();
+        t.Begin(Mesh.PrimitiveType.Triangles);
+        for (int i = 0; i < corners.Count; i += 3)
+        {
+            if ((corners[i + 1].Far - corners[i].Far).Cross(corners[i + 2].Far - corners[i].Far).LengthSquared() < 1e-14f) continue;
+            for (int k = i; k < i + 3; k++) Add(t, corners[k] with { At = corners[k].Far, Color = corners[k].Color with { R = corners[k].FarLight } });
+        }
+        return t.Commit();
+    }
+
+    private static void Add(SurfaceTool t, Corner c)
+    {
+        t.SetUV(c.Uv);
+        t.SetColor(c.Color);
+        t.SetNormal(c.Normal);
+        t.AddVertex(c.At);
     }
 
     private static Vector3 Around(float angle) => new(MathF.Cos(angle), 0, MathF.Sin(angle));
 
     /// <summary>A tapering limb between two points; without a width at the end, a cone.</summary>
-    private static void Limb(SurfaceTool t, Vector3 from, Vector3 to, float low, float high, int sides, Color bottom, Color top)
+    private static void Limb(List<Corner> t, Vector3 from, Vector3 to, float low, float high, int sides, Color bottom, Color top)
     {
         var along = (to - from).Normalized();
         var x = along.Cross(MathF.Abs(along.Y) > 0.9f ? Vector3.Right : Vector3.Up).Normalized();
@@ -272,14 +305,13 @@ public partial class Scatter : Node3D
         }
     }
 
-    private static Mesh Conifer(bool simple)
+    private static List<Corner> Conifer()
     {
-        var t = new SurfaceTool();
-        t.Begin(Mesh.PrimitiveType.Triangles);
+        var t = new List<Corner>();
         var random = new Random(11);
-        Limb(t, Vector3.Zero, Vector3.Up * 0.99f, 0.028f, 0.001f, simple ? 3 : 5, new Color(0.9f, 0, 1, 0), new Color(0.9f, 0.5f, 1, 0));
+        Limb(t, Vector3.Zero, Vector3.Up * 0.99f, 0.028f, 0.001f, 4, new Color(0.9f, 0, 1, 0), new Color(0.9f, 0.5f, 1, 0));
         Limb(t, Vector3.Up * 0.2f, Vector3.Up * 0.86f, 0.11f, 0, 6, new Color(0.35f, 0.1f, 0, 0), new Color(0.5f, 0.5f, 0, 0)); // dark inside
-        int whorls = simple ? 9 : 14;
+        const int whorls = 14;
         for (int w = 0; w < whorls; w++)
         {
             float share = w / (whorls - 1f), y = 0.17f + 0.81f * share, reach = 0.045f + 0.235f * MathF.Pow(1 - share, 0.85f);
@@ -294,28 +326,26 @@ public partial class Scatter : Node3D
                     Vector3.Up * (y + length * (0.12f - 0.75f * along + 0.32f * along * along) - MathF.Abs(side) * 0.35f) + way * (length * along) + across * side;
                 Color Shade(float along) => new(0.45f + 0.8f * along, sway * along, 0, 1 - 0.55f * along);
                 Vector3 normal = (way * 0.8f + Vector3.Up * 0.6f).Normalized(), left = (normal - across * 0.5f).Normalized(), right = (normal + across * 0.5f).Normalized();
-                if (simple)
-                {
-                    foreach (int side in (int[])[-1, 1])
-                        Face(t, (At(0, 0), normal, Shade(0.1f)), (At(0.62f, side * length * 0.42f), side < 0 ? left : right, Shade(0.7f) with { A = 0.35f }), (At(1, 0), normal, Shade(0.85f)));
-                    continue;
-                }
-                // Twigs on both sides give the branch a jagged outline.
+                // Twigs on both sides give the branch a jagged outline. From far away, those at the trunk cover all of it, and the others lie flat along it.
                 for (int k = 0; k < 3; k++)
                 {
                     float from = k * 0.25f, to = from + 0.45f + 0.05f * k, wide = length * (0.40f - 0.10f * k);
                     foreach (int side in (int[])[-1, 1])
-                        Cut(t, new(from + 0.01f, 0), new(to, 1), new(from + 0.38f, 0), (At(from, 0), normal, Shade(from)), (At(to, side * wide), side < 0 ? left : right, Shade(to) with { A = 0.35f }), (At(from + 0.38f, 0), normal, Shade(from + 0.38f)));
+                    {
+                        t.Add(new(At(from, 0), normal, Shade(from), new(from + 0.01f, 0), k == 0 ? At(0, 0) : At(from, 0), Shade(k == 0 ? 0.1f : from).R));
+                        t.Add(new(At(to, side * wide), side < 0 ? left : right, Shade(to) with { A = 0.35f }, new(to, 1), k == 0 ? At(0.62f, side * length * 0.38f) : At(from, 0), Shade(0.7f).R));
+                        t.Add(new(At(from + 0.38f, 0), normal, Shade(from + 0.38f), new(from + 0.38f, 0), k == 0 ? At(1, 0) : At(from + 0.38f, 0), Shade(k == 0 ? 0.85f : from + 0.38f).R));
+                    }
                 }
             }
         }
-        return t.Commit();
+        return t;
     }
 
-    /// <summary>A ball of leaves around a dark inside.</summary>
-    private static void Leaves(SurfaceTool t, Random random, Vector3 middle, float radius, int count, float size, Vector3 crown, float sway, bool simple)
+    /// <summary>A ball of leaves around a dark inside. From far away, every sixth leaf is large and stands for its neighbours; six, as these are
+    /// then spread evenly as well.</summary>
+    private static void Leaves(List<Corner> t, Random random, Vector3 middle, float radius, int count, float size, Vector3 crown, float sway)
     {
-        if (simple) (count, size) = (count / 5, size * 2);
         Color dark = new(0.4f, sway * 0.5f, 0, 0);
         for (int i = 0; i < 5; i++)
         {
@@ -337,19 +367,19 @@ public partial class Scatter : Node3D
             Color c = new(light, sway, 0, Math.Clamp(0.55f + 0.6f * way.Y, 0, 1));
             s *= 1.35f;
             Vector3 a = at - along * s, b = at + across * s, tip = at + along * s + way * s * 0.3f, d = at - across * s;
-            Cut(t, new(-1, -1), new(1, -1), new(1, 1), (a, normal, c), (b, normal, c), (tip, normal, c));
-            Cut(t, new(-1, -1), new(1, 1), new(-1, 1), (a, normal, c), (tip, normal, c), (d, normal, c));
+            float far = i % 6 == 2 ? 2.2f : 0;
+            foreach (var (corner, uv) in ((Vector3, Vector2)[])[(a, new(-1, -1)), (b, new(1, -1)), (tip, new(1, 1)), (a, new(-1, -1)), (tip, new(1, 1)), (d, new(-1, 1))])
+                t.Add(new(corner, normal, c, uv, at + (corner - at) * far, c.R));
         }
     }
 
-    private static Mesh Broadleaf(bool simple)
+    private static List<Corner> Broadleaf()
     {
-        var t = new SurfaceTool();
-        t.Begin(Mesh.PrimitiveType.Triangles);
+        var t = new List<Corner>();
         var random = new Random(4);
         Color wood = new(1, 0, 1, 0), twig = new(0.9f, 0.3f, 1, 0);
         Vector3 fork = new(0.02f, 0.36f, -0.01f), crown = new(0, 0.6f, 0);
-        Limb(t, Vector3.Zero, fork, 0.045f, 0.03f, simple ? 3 : 6, wood, wood);
+        Limb(t, Vector3.Zero, fork, 0.045f, 0.03f, 5, wood, wood);
         (Vector3 At, float Radius)[] balls =
         [
             (new(0, 0.82f, 0.02f), 0.17f), (new(0.2f, 0.62f, 0.05f), 0.17f), (new(-0.12f, 0.64f, 0.19f), 0.17f), (new(-0.17f, 0.58f, -0.12f), 0.18f),
@@ -357,26 +387,26 @@ public partial class Scatter : Node3D
         ];
         foreach (var (at, radius) in balls)
         {
-            if (!simple) Limb(t, fork, at, 0.02f, 0.006f, 3, wood, twig);
-            Leaves(t, random, at, radius, 66, 0.046f, crown, 0.3f + 0.6f * at.Y, simple);
+            int first = t.Count;
+            Limb(t, fork, at, 0.02f, 0.006f, 3, wood, twig);
+            for (int i = first; i < t.Count; i++) t[i] = t[i] with { Far = fork }; // hidden from far away
+            Leaves(t, random, at, radius, 66, 0.046f, crown, 0.3f + 0.6f * at.Y);
         }
-        return t.Commit();
+        return t;
     }
 
-    private static Mesh Bush(bool simple)
+    private static List<Corner> Bush()
     {
-        var t = new SurfaceTool();
-        t.Begin(Mesh.PrimitiveType.Triangles);
+        var t = new List<Corner>();
         var random = new Random(9);
         (Vector3 At, float Radius)[] balls = [(new(0, 0.38f, 0), 0.4f), (new(0.36f, 0.24f, 0.1f), 0.3f), (new(-0.2f, 0.22f, 0.32f), 0.28f), (new(-0.15f, 0.26f, -0.33f), 0.27f)];
-        foreach (var (at, radius) in balls) Leaves(t, random, at, radius, 46, 0.105f, new Vector3(0, 0.1f, 0), 0.5f, simple);
-        return t.Commit();
+        foreach (var (at, radius) in balls) Leaves(t, random, at, radius, 46, 0.105f, new Vector3(0, 0.1f, 0), 0.5f);
+        return t;
     }
 
     private static Mesh Flowers()
     {
-        var t = new SurfaceTool();
-        t.Begin(Mesh.PrimitiveType.Triangles);
+        var t = new List<Corner>();
         var random = new Random(2);
         for (int i = 0; i < 4; i++)
         {
@@ -397,7 +427,7 @@ public partial class Scatter : Node3D
                 Face(t, (top, up, heart), (Rim(k + 0.05f), up, petal), (Rim(k + 0.85f), up, petal));
             }
         }
-        return t.Commit();
+        return Simple(t);
     }
 
     private static Mesh Stone()

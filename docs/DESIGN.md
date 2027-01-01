@@ -65,7 +65,9 @@ less than 0.1 ms. They are decoration: nothing collides with them.
 Whether something grows is read from one grid that covers all of its lattice, not from the finest, or plants would vanish on
 approach (`stay` test). Conifers and snow share the same regions of iteration counts, broadleaf trees take the rest, and autumn colours come in rings
 around the set. Below a height of about 60 pixels, trees and bushes have a simple shape with a
-fraction of the corners. Small leaves and needles are cut out of larger faces, close by only.
+fraction of the corners. So that the change is not seen, it is made from the detailed shape: each corner of that also has a place for the
+view from far away (`CUSTOM0`), where most leaves and twigs have no size and a few are large. The detailed shape starts out like
+this and unfolds until the plant is twice as large on the screen (`unfold` test). Small leaves and needles are cut out of larger faces, close by only.
 
 **Water** is opaque for the engine; `terrain.gdshader` works out what lies below. It follows the line of sight, bent by the waves, to
 the ground in the height grid, and mixes sand, light patterns and the colour of the water by the way the light has travelled.
@@ -240,7 +242,8 @@ to a larger one near the ground raises it smoothly.
 the tunnels). The drone is in the middle and its heading points up. The map is a lens: the distance is
 `reach · r · (r² + m²)^(k/2)`, scaled to be `reach` at the rim, for a radius r. The scale is even within m = 0.05 and shrinks
 towards the rim. Shapes are squeezed along the radius by 1 + k everywhere; an exponential lens squeezes them by 5 near the rim, which
-turns distant land into rings. "Map lens" is 5 · k, "Map reach" the distance at the rim. `map.gdshader` reads the grids of the terrain, choosing the
+turns distant land into rings. "Map lens" is 5 · k, with 0 for one scale everywhere, "Map reach" the distance at the rim. The textures of
+the grids start again beyond their edges, so both grids mixed at a place must reach it, or land from the other side appears. `map.gdshader` reads the grids of the terrain, choosing the
 level by the size of a pixel, so no fractal has to be computed. That limits the reach to a few kilometres. What games mark
 in the HUD also appears on the map, at the rim if it is further away.
 

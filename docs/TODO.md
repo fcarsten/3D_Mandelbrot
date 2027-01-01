@@ -83,6 +83,11 @@ Later:
 - [ ] Walls can be switched off by anyone (G). Hide this in a finished game, or keep it as a cheat?
 - [ ] Ridge / valley and the mist, water and snow sliders do nothing here; hide them
 
+## Tests
+
+- [ ] `stay` sometimes fails when run together with others: a few tufts of grass and flowers vanish or appear. Find out whether this can
+      happen in the game at low frame rates, or only in the test
+
 ## Map
 
 - [ ] Judge it by playing: size, lens, reach, heading up or fixed? On by default in the other games, too?

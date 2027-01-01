@@ -43,6 +43,7 @@ layout(set = 0, binding = 4, std140) uniform Params {
     float color_period;
     vec4 eye;            // position of the camera; w: size that needs detail at a distance of 1 is 1 / w
     int shape;           // 0 = the only one, 1 = detailed, for close by, 2 = simple, for the distance
+    int all_far;         // for tests, see Scatter.Far
 };
 
 uint mixed(uint h) {
@@ -147,11 +148,14 @@ void main() {
     }
 
     // Plants change at different distances, so that no line of change is seen.
-    if (shape != 0 && (big * eye.w > distance(eye.xyz, base) * (0.85 + 0.3 * q.w)) != (shape == 1)) return;
+    float nearness = big * eye.w / (distance(eye.xyz, base) * (0.85 + 0.3 * q.w));
+    if (all_far > 0) nearness = all_far == 1 ? 0.5 : 1.0001;
+    if (shape != 0 && (nearness > 1.0) != (shape == 1)) return;
+    float far = shape == 1 ? 1.0 - smoothstep(1.0, 2.0, nearness) : 0.0; // the detailed shape starts out with the look of the simple one
 
     Instance o;
     mat3 m = spin * mat3(vec3(stretch.x, 0.0, 0.0), vec3(0.0, stretch.y, 0.0), vec3(0.0, 0.0, stretch.z)) * big;
     for (int i = 0; i < 3; i++) o.rows[i] = vec4(m[0][i], m[1][i], m[2][i], base[i]);
-    o.custom = vec4(fract(s.a / color_period), q.z, kind == 2 ? s.gb : kind == 5 ? vec2(random((id >> 4) & 63, 60).x, 0.0) : vec2(snowy, 0.0));
+    o.custom = vec4(fract(s.a / color_period), q.z, kind == 2 ? s.gb : kind == 5 ? vec2(random((id >> 4) & 63, 60).x, 0.0) : vec2(snowy, far));
     instances[atomicAdd(command[1], 1u)] = o;
 }

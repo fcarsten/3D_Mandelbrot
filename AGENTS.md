@@ -102,14 +102,14 @@ Commands are in `README.md`. After changing a shader or a `.glsl` file, run the 
 | terrain, zoom or shaders | `sync=7` and `sync=8`, in parallel; `steady` |
 | shaders, mist, water | also `smooth` |
 | sky, clouds, light, time of day | `day`; `sun=`, look at the pictures |
-| plants | `stay`; `plants=`, with and without `bare`; look at the pictures |
+| plants | `stay` (alone), `unfold=`; `plants=`, with and without `bare`; look at the pictures |
 | flight or camera | `trip=`, `sporttrip=`, `cycle=`, `turn=`, `land=`; all but `cycle=` also with `large` |
 | the dragonfly | `land=`, with and without `large`, `players=`; look at the pictures |
 | Descent or the engine hooks for games | `descent=`, `menu=` |
 | Roam, plateaus or the ground style | `roam=`, `materials=`, `game=roam sync=8`, `game=roam smooth` |
 | Tunnels | `tunnel=`, `walls=`, both also with `game=tunnelflight`, `game=tunnels sync=8`, `game=tunnels smooth` |
 | pictures and videos | `capture=`; look at the files |
-| the map | `map=`, `game=explore map=`, `game=roam map=` |
+| the map | `map=`, `game=explore map=` (also with `flat`), `game=roam map=` |
 | `fractal.glsl`, `Fractal.cs` | also `bench` |
 | anything that may cost speed | `dive=` |
 

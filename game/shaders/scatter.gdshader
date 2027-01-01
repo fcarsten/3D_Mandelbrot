@@ -2,7 +2,8 @@ shader_type spatial;
 render_mode cull_disabled, skip_vertex_transform;
 
 // Draws plants and stones that scatter.glsl has placed. INSTANCE_CUSTOM: x = iteration count within the colour period, y = random,
-// z = snow; for grass z and w = normal x/z of the ground; for flowers z = kind of blossom. COLOR: see Scatter.cs.
+// z = snow, w = how far the detailed shape of trees and bushes still has the look from far away, which is in CUSTOM0: position and
+// brightness; for grass z and w = normal x/z of the ground; for flowers z = kind of blossom. COLOR: see Scatter.cs.
 
 uniform int kind = 0;        // 0 conifers, 1 stones, 2 grass, 3 broadleaf trees, 4 bushes, 5 flowers
 uniform vec3 low_color : source_color;
@@ -39,6 +40,10 @@ float grain(vec3 p) { // smooth noise, 0 to 1
 }
 
 void vertex() {
+    if (kind == 0 || kind == 3 || kind == 4) {
+        VERTEX = mix(VERTEX, CUSTOM0.xyz, INSTANCE_CUSTOM.w);
+        COLOR.r = mix(COLOR.r, CUSTOM0.w, INSTANCE_CUSTOM.w);
+    }
     vec3 base = MODEL_MATRIX[3].xyz;
     float big = length(MODEL_MATRIX[0].xyz), more = fract(INSTANCE_CUSTOM.y * 61.0);
     vec3 at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
