@@ -17,12 +17,19 @@ public partial class Main : GameHost
     /// <summary>All games. A new one needs rules in Mandel.Games, a view in game/Games, and an entry here.</summary>
     private static readonly GameEntry[] Games = 
     [
+        new("Courier", "Deliver parcels between settlements, and dive for treasures", () => new Courier(), () => new CourierView(), CourierTerrain),
         new("Descent", "Find gates by sonar, collect energy, dive as deep as you can", () => new Descent(), () => new DescentView(), t => t.DayLength.SetDefault(0)),
         new("Free flight", "Fly and zoom wherever you like", () => new Explore(), () => new ExploreView()),
         new("Roam", "Stay on the ground: zoom out to travel, zoom in to explore", () => new Roam(), () => new ExploreView(), RoamTerrain),
         new("Tunnels, on the ground", "Below an upside-down landscape; zooming in opens new tunnels", () => new Tunnels(true), () => new ExploreView(), TunnelTerrain),
         new("Tunnels, flying", "The same with the drone", () => new Tunnels(false), () => new ExploreView(), TunnelTerrain),
     ];
+
+    private static void CourierTerrain(Tuning t)
+    {
+        t.Profile = "courier"; // settlements were chosen for this land
+        t.Map.SetDefault(MapView.Small);
+    }
 
     /// <summary>Zooming stretches the land only sideways, see <see cref="Rules.Flattened"/>.</summary>
     private static void RoamTerrain(Tuning t)

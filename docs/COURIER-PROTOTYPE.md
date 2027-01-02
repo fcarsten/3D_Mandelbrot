@@ -1,7 +1,7 @@
 # Courier: prototype
 
 Solution design, plan and task list for the first playable version of [Courier](Courier-Game-Idea.md). Work happens on the branch
-`feature/courier`. **Status: planned, nothing built.**
+`feature/courier`. **Status: step 1 is built.** Start it with `game=courier`.
 
 ## 1. What the prototype must show
 
@@ -60,11 +60,11 @@ where 1 unit of the plane is 10 km. Flights were simulated by a bot that flies s
 | **Travel** | Zoomed out, up to 10× at first | Drains the tank, more the further out |
 | **Dive** | Zoomed in, up to 50× at first | Drains the tank, more the deeper. Not within 150 m of a settlement |
 
-- The zone is part of the player's state. Zooming always stops at the home scale; to go on to the other side, the player releases
+- The zone follows from the scale. Zooming always stops at the home scale; to go on to the other side, the player releases
   the button and presses again. So nobody slips from travel into a dive, and returning needs no care.
 - Zooming keeps the place, so a dive ends where it began.
 - **Empty tank:** the game zooms back to the home scale by itself, at the same place. Cargo and treasures stay on board.
-- Travel and dives need energy for a few seconds at least (5 units); otherwise the zoom does not start.
+- Travel and dives need energy for a few seconds at least (5 units); otherwise the zoom does not start. Nor does it while standing.
 
 ### Energy, one tank
 
@@ -76,17 +76,21 @@ Starting values, to be tuned by playing. A doubling is a factor of 2 in scale: 1
 | Boost | 1 per second |
 | Travel | 1 per doubling and second. About 25 for 1.6 km at 10× |
 | Dive | 0.3 per doubling and second. About 50 for a dive of half a minute to 50× |
-| Tank | 100, filled at settlements for 0.2 credits per unit |
+| Tank | 100, filled at settlements for 0.2 credits per unit (free until step 2 brings credits) |
 
-So one urgent trip and one dive just fit into a tank, but not two dives. That is the intended choice.
+So one trip of 1 to 3 km and one dive just fit into a tank, but not two dives. That is the intended choice. The longest way, 4.3 km, leaves
+no energy for a dive of that length.
 
 ### Settlements
 
-- Three to begin with. First candidates, as offsets in metres from -0.7463 + 0.1102i: (-102, 144), (-4, 1745), (-161, -2688).
-  The ways are 1.6, 2.8 and 4.4 km, about 75, 135 and 210 s at home speed. To be looked at before they are fixed.
+- Three to begin with: Seahorse Landing, Fernhook and Spiral Reach. They were found by searching for level pads with room for houses and
+  water in sight. The ways are 1.4, 2.9 and 4.3 km, about 65, 140 and 200 s at home speed (calculated). With fast travel the bot takes
+  13, 21 and 27 s, landing included, and 32, 49 and 69 units of energy.
 - Places are constants in the code, like `Places`, not state. A unit test checks that pads are dry and flat enough to land.
-- Display: a pad, 8 to 12 simple houses, a mast with a light. Each stands on the drawn land (`Host.Surface`) and is scaled by
-  `home unit / view unit`. Zoomed out they become a light with a name; in a dive they are hidden.
+- Display: a ring of lamps as the pad, up to 10 simple houses, a mast with a light and a wind wheel. Each stands on the drawn land (`Host.Surface`) and is scaled by
+  `home unit / view unit`. From 90 m on, a beam of light with name and distance
+  marks them; in a dive they sink away. Houses stand where the land is dry and gentle (`Settlement.Houses`), and nothing but grass and
+  flowers grows among them (`Scatter.Clearings`).
 - Nothing collides with houses, as with trees today.
 
 ### Jobs and cargo
@@ -140,7 +144,7 @@ no energy, so there is always a way out of debt.
 
 **State**
 
-- *Per player:* zone, energy, credits, debt, job with its state and deadline, treasures on board, upgrades, last settlement.
+- *Per player:* energy, whether the zoom has been released at home scale, credits, debt, job with its state and deadline, treasures on board, upgrades, last settlement.
 - *Shared:* offers of each settlement, treasures found near players, cells already emptied.
 
 All of it is written by `Courier.Write`. Rules run on the host, and each player has a job of their own, so several players stay possible.
@@ -156,10 +160,11 @@ All of it is written by `Courier.Write`. Rules run on the host, and each player 
 
 **New in the engine,** all without knowledge of the game:
 
-1. `ZoomRange.Open`: a width down to which zooming in is never blocked for lack of a coast.
+1. *(built)* `ZoomRange.Open`: a width down to which zooming in is never blocked for lack of a coast.
 2. Mixing two looks by a share, and a factor for plants, set by the game (`Host.UseLook`). No new Godot objects per frame.
 3. A panel with a list of choices for the board, readable from a sofa.
-4. Saving and loading `World` to a file: written to a second file first and then renamed, so that a crash cannot destroy it.
+4. *(built)* `GameView.Materials` and `building.gdshader`: things on the land in the same mist and light. `Scatter.Clearings`: areas without trees.
+5. Saving and loading `World` to a file: written to a second file first and then renamed, so that a crash cannot destroy it.
 
 ### Looks of the zones
 
@@ -199,15 +204,15 @@ Each step ends with something to play. Size is relative.
 
 ### Step 1: world
 
-- [ ] Engine: `ZoomRange.Open`, with unit tests: return possible far from any coast, other games unchanged
-- [ ] `Settlement.cs`: look at the candidates in the program, choose three, name them; unit test for dry and flat pads
-- [ ] `Courier.cs`: start, zones, stop at the home scale, limits near settlements
-- [ ] Energy: travel, dive, boost; height limit; return with an empty tank
-- [ ] `Write` / `Read` with checks for bad data, and the test with two worlds
-- [ ] `SettlementView.cs`: pad, houses, mast; light and name when zoomed out; direction and distance in the HUD and on the map
-- [ ] Gauge of the tank, zone and warnings in the HUD
-- [ ] Entry in `Main.cs`, sliders with a file of their own
-- [ ] Test `courier=<folder>`: bot flies between all settlements; pictures of each at home scale and zoomed out
+- [x] Engine: `ZoomRange.Open`, with unit tests: return possible far from any coast, other games unchanged
+- [x] `Settlement.cs`: look at the candidates in the program, choose three, name them; unit test for dry and flat pads
+- [x] `Courier.cs`: start, zones, stop at the home scale, limits near settlements
+- [x] Energy: travel, dive, boost; height limit; return with an empty tank
+- [x] `Write` / `Read` with checks for bad data, and the test with two worlds
+- [x] `SettlementView.cs`: pad, houses, mast; light and name when zoomed out; direction and distance in the HUD and on the map
+- [x] Gauge of the tank, zone and warnings in the HUD
+- [x] Entry in `Main.cs`, sliders with a file of their own
+- [x] Test `courier=<folder>`: bot flies between all settlements; pictures of each at home scale and zoomed out
 
 ### Step 2: deliveries
 

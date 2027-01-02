@@ -3,7 +3,8 @@ using Mandel.Core;
 namespace Mandel.Engine;
 
 /// <summary>View widths allowed by the rules.</summary>
-public readonly record struct ZoomRange(double Min, double Max)
+/// <param name="Open">Above this width, zooming in is possible even where no coast is near. For games with a scale that players must always be able to return to.</param>
+public readonly record struct ZoomRange(double Min, double Max, double Open = double.PositiveInfinity)
 {
     public static readonly ZoomRange Free = new(Viewpoint.MinWidth, Viewpoint.MaxWidth);
 }

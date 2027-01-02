@@ -17,21 +17,21 @@ public partial class GameMenu : ColorRect
         AddChild(center);
         center.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         var box = new VBoxContainer();
-        box.AddThemeConstantOverride("separation", 14);
+        box.AddThemeConstantOverride("separation", 7);
         center.AddChild(box);
         box.AddChild(Text("Mandelbrot Flyer", 44, Colors.White));
-        box.AddChild(new Control { CustomMinimumSize = new Vector2(0, 16) });
+        box.AddChild(new Control { CustomMinimumSize = new Vector2(0, 8) });
         Button? first = null;
         foreach (var g in _games)
         {
-            var b = new Button { Text = g.Name, CustomMinimumSize = new Vector2(420, 56) };
+            var b = new Button { Text = g.Name, CustomMinimumSize = new Vector2(420, 50) };
             b.AddThemeFontSizeOverride("font_size", 24);
             b.Pressed += () => _chosen(g);
             box.AddChild(b);
             box.AddChild(Text(g.Description, 16, new Color("a9bccd")));
             first ??= b;
         }
-        box.AddChild(new Control { CustomMinimumSize = new Vector2(0, 16) });
+        box.AddChild(new Control { CustomMinimumSize = new Vector2(0, 8) });
         box.AddChild(Text("D-pad and A, arrows and Enter, or mouse      Esc: quit", 14, new Color("7d93a6")));
         first?.GrabFocus();
     }

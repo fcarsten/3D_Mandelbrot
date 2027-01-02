@@ -22,6 +22,10 @@ public abstract partial class GameHost : Node3D
     private readonly Dictionary<int, Dragonfly> _models = [];
     private readonly SpotLight3D[] _headlights = [NewHeadlight(), NewHeadlight()];
     private float _lamps; // brightness of the headlights, 0 to 1
+
+    /// <summary>How much lamps are needed: 0 by day, 1 at night.</summary>
+    public float Lamps { get; private set; }
+
     private Godot.Environment _environment = null!;
     private TuningPanel _panel = null!;
     private GameView _view = null!;
@@ -83,6 +87,8 @@ public abstract partial class GameHost : Node3D
         AddChild(_scatter);
         Terrain.Guests.AddRange(_scatter.Materials);
         Terrain.Guests.Add(_sky);
+        _view = game.View();
+        Terrain.Guests.AddRange(_view.Materials);
         Terrain.SetParameter("cloud_texture", Terrain.CloudTexture());
         AddChild(Pilot);
         AddChild(Tones);
@@ -141,7 +147,6 @@ public abstract partial class GameHost : Node3D
         if (World.Game.FixedStyle == FlightStyle.Ground) Hud.HelpForGround();
         ApplyQuality();
         Me = World.Add(LocalPlayer, "Player", Terrain);
-        _view = game.View();
         _view.Attach(this);
         AddChild(_view);
         AfterJump();
@@ -270,7 +275,8 @@ public abstract partial class GameHost : Node3D
         _environment.FogLightColor = horizon;
         Terrain.SetParameter("haze_color", horizon);
         Terrain.SetParameter("mist_color", (look.Mist ?? horizon.Lerp(Colors.White, 0.25f)).Lerp(new Color("34496f"), night));
-        _lamps = World.Rules.Cave > 0 ? 0 : (float)Tuning.Headlight.Value * Mathf.SmoothStep(0.3f, 0.9f, night);
+        Lamps = Mathf.SmoothStep(0.3f, 0.9f, night);
+        _lamps = World.Rules.Cave > 0 ? 0 : (float)Tuning.Headlight.Value * Lamps;
         foreach (var light in _headlights)
         {
             light.LightEnergy = 5.5f * _lamps;

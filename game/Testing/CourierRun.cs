@@ -1,0 +1,101 @@
+using Godot;
+using Mandel.Core;
+using Mandel.Engine;
+using Mandel.Games;
+using MandelbrotFlyer.Engine;
+
+namespace MandelbrotFlyer.Testing;
+
+/// <summary>"courier=&lt;folder&gt;": pictures of all settlements, then a bot travels between them, lands, and fills the tank.</summary>
+internal sealed class CourierRun(Main main, string folder) : AutoTest(main)
+{
+    private readonly record struct Shot(string Name, int Settlement, float Distance, float Height, float Pitch, double Time = Daylight.Morning, double Scale = 1);
+
+    private static readonly Shot[] Shots =
+    [
+        new("0", 0, 48, 9, -0.2f), new("0-above", 0, 30, 45, -1.0f), new("0-night", 0, 30, 6, -0.12f, 22), new("1", 1, 48, 9, -0.2f), new("1-close", 1, 16, 3, -0.05f),
+        new("2", 2, 48, 9, -0.2f), new("2-evening", 2, 32, 7, -0.15f, 18.6), new("0-out3", 0, 48, 20, -0.35f, Scale: 3), new("0-out10", 0, 48, 25, -0.4f, Scale: 10), new("0-in", 0, 200, 9, -0.1f, Scale: 0.6),
+    ];
+
+    private readonly List<double> _times = [];
+    private int _index = -1, _leg, _skip;
+    private double _time, _nextPicture;
+    private float _least = Courier.Tank;
+    private bool _landed, _bad;
+
+    public override string Game => "courier";
+
+    private bool Flying => _index >= Shots.Length;
+    private Carrier Carrier => ((Courier)Main.World.Game).Find(Main.Me.Id)!;
+    private int Goal => (_leg + 1) % Settlement.All.Count;
+
+    public override PilotInput NextInput()
+    {
+        if (!Flying) return base.NextInput();
+        var input = CourierBot.Play(Main.World, Main.Me, Goal, true);
+        Main.Pilot.Face(input.Heading, input.Pitch);
+        return input;
+    }
+
+    public override void AfterFrame(double delta)
+    {
+        _time += delta;
+        if (Flying) Fly(delta);
+        else Look();
+    }
+
+    private void Look()
+    {
+        if (_index >= 0)
+        {
+            if (Main.Terrain.Busy || _time < 0.8) return;
+            Save($"{folder}/{Shots[_index].Name}.png");
+        }
+        _time = 0;
+        if (++_index == Shots.Length)
+        {
+            Main.Tuning.Time.Value = Daylight.Morning;
+            Main.ApplyTuning();
+            Main.World.Place(Main.Me, Settlement.All[0].Approach(Main.World.Rules));
+            return;
+        }
+        var shot = Shots[_index];
+        var s = Settlement.All[shot.Settlement];
+        var start = s.Approach(Main.World.Rules);
+        var away = start.View.OffsetTo(s.Pad);
+        double share = 1 - shot.Distance * shot.Scale / away.Magnitude; // of the way from the start to the pad
+        var view = start.View.Move(away.Real * share, away.Imaginary * share);
+        Main.World.Place(Main.Me, start with { View = view with { Width = view.Width * shot.Scale }, Height = shot.Height, Pitch = shot.Pitch });
+        Main.Pilot.Cockpit = true;
+        Main.Tuning.Time.Value = shot.Time;
+        Main.ApplyTuning();
+    }
+
+    private void Fly(double delta)
+    {
+        Main.Pilot.Cockpit = false;
+        if (_skip > 0) _skip--;
+        else if (_time > 1) _times.Add(delta * 1000);
+        if (_leg == 0 && _time > _nextPicture)
+        {
+            Save($"{folder}/flight{_time:00}.png");
+            _nextPicture = _time + 4;
+            _skip = 2;
+        }
+        _least = Math.Min(_least, Carrier.Energy);
+        bool there = Main.Me.State.Phase == FlightPhase.Landed && Carrier.Base == Goal;
+        if (there && !_landed) GD.Print($"ok   landed at {Settlement.All[Goal].Name} after {_time:0} s, least energy {_least:0}");
+        _landed = there;
+        if (_time > 60)
+        {
+            GD.Print($"FAIL on the way to {Settlement.All[Goal].Name}");
+            _bad = true;
+        }
+        if (!_bad && (!there || Carrier.Energy < Courier.Tank)) return;
+        if (!_bad) Save($"{folder}/landed{Goal}.png");
+        (_time, _least, _landed, _skip) = (0, Courier.Tank, false, 2);
+        if (!_bad && ++_leg < Settlement.All.Count) return;
+        GD.Print($"{(_bad ? "FAIL" : "ok  ")} courier: {Summary(_times)}");
+        Quit(!_bad);
+    }
+}

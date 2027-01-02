@@ -6,7 +6,9 @@ Open work and parked ideas. Finished and rejected items are removed; git keeps t
 
 All tasks are in [COURIER-PROTOTYPE.md](COURIER-PROTOTYPE.md), section 6.
 
-- [ ] Step 1: world with three settlements, zones and the tank
+- [ ] To judge by playing step 1: settlements, zones, stop at the home scale, speed of the tank
+- [ ] The sliders can move the land away from the settlements, and R turns it upside down. Lock these in Courier?
+- [ ] Names of two settlements in the same direction overlap in the display
 - [ ] Step 2: deliveries
 - [ ] Step 3: treasures; then the owner plays and decides
 - [ ] Step 4 to 6: progress, mood, balance

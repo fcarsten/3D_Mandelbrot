@@ -593,7 +593,9 @@ public partial class Terrain : Node3D, IGround
         {
             var s = Slot(k);
             if (s.K != k || !s.Shown || s.Cell < 2) continue;
-            var h = GridHeight(s, (gx - s.PosX) / s.Cell, (gz - s.PosZ) / s.Cell);
+            float u = (gx - s.PosX) / s.Cell, w = (gz - s.PosZ) / s.Cell;
+            if (Math.Max(Math.Abs(u), Math.Abs(w)) >= Half) continue; // just after a jump, only coarser grids reach this far
+            var h = GridHeight(s, u, w);
             return _rules.Flattened(h.X / scale, h.Y, Inside(gx, gz, InsideShare));
         }
         return 0;

@@ -44,6 +44,7 @@ layout(set = 0, binding = 4, std140) uniform Params {
     vec4 eye;            // position of the camera; w: size that needs detail at a distance of 1 is 1 / w
     int shape;           // 0 = the only one, 1 = detailed, for close by, 2 = simple, for the distance
     int all_far;         // for tests, see Scatter.Far
+    vec4 clearings[4];   // position and radius of areas without trees, bushes and stones
 };
 
 uint mixed(uint h) {
@@ -111,6 +112,7 @@ void main() {
     float grown = smoothstep(q.x * 0.6, q.x * 0.6 + 0.4, presence);
     grown *= 1.0 - smoothstep(0.7, 1.0, length(p) / (float(side / 2 - 1) * spacing));
     if (grown <= 0.01) return;
+    if (kind != 2 && kind != 5) for (int i = 0; i < 4; i++) if (distance(p, clearings[i].xy) < clearings[i].z) return;
     vec4 s = land(p);
     float height = shaped(s);
 

@@ -57,6 +57,7 @@ public abstract class AutoTest(Main main)
             if (a.StartsWith("deep=")) return new Dive(main, a[5..], 9, Viewpoint.MinWidth * 1.01);
             if (a.StartsWith("trip=")) return new Trip(main, a[5..], 0);
             if (a.StartsWith("sporttrip=")) return new Trip(main, a[10..], 1);
+            if (a.StartsWith("courier=")) return new CourierRun(main, a[8..]);
             if (a.StartsWith("descent=")) return new DescentRun(main, a[8..]);
             if (a.StartsWith("cycle=")) return new Cycle(main, a[6..]);
             if (a.StartsWith("land=")) return new LandRun(main, a[5..]);

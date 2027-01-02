@@ -376,7 +376,7 @@ screen; with a fixed limit, screens with 60 Hz would always get the slowest.
 |---|---|---|
 | M0 to M2 | Technology, look, endless zoom | Done |
 | M3 | Drone, cameras, HUD, engine for games | Done |
-| Courier | Main game: deliveries, treasures, one tank ([prototype](COURIER-PROTOTYPE.md)) | Planned |
+| Courier | Main game: deliveries, treasures, one tank ([prototype](COURIER-PROTOTYPE.md)) | Step 1 built: settlements, zones, tank |
 | Descent | First step: energy, gates, sonar | Built, parked; replaced by Courier as the main game |
 | Roam | Ground-bound, zoom as fast travel | Experiment, to be judged by playing |
 | Tunnels | Below an upside-down landscape | Experiment, to be judged by playing |

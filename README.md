@@ -83,7 +83,7 @@ dotnet build game                          # build the game code
 & $godot --path game --headless --import   # once, and after shader changes
 & $godot --path game                       # free flight; controls are shown on screen
 & $godot --path game -- menu               # menu with all games
-& $godot --path game -- game=descent       # one of them directly; also game=explore, game=roam,
+& $godot --path game -- game=descent       # one of them directly; also game=courier, game=explore, game=roam,
                                            # game=tunnels, game=tunnelflight
                                            # "quiet": no sound and no rumble; tests always run that way
 & $godot --path game -- bench              # GPU speed and accuracy tables
@@ -104,6 +104,7 @@ dotnet build game                          # build the game code
 & $godot --path game -- deep=<folder>      # dive to the zoom limit
 & $godot --path game -- trip=<folder>      # flies to a spiral and back with the calm drone
 & $godot --path game -- sporttrip=<folder> # the same with sport handling
+& $godot --path game -- courier=<folder>   # Courier: pictures of the settlements; a bot travels between them; exit code 1 on failure
 & $godot --path game -- descent=<folder>   # a bot plays Descent for three layers
 & $godot --path game -- menu=<folder>      # menu, game started with button A, and back, three times
 & $godot --path game -- quit               # Esc ends the program only when pressed twice; must print "ok"

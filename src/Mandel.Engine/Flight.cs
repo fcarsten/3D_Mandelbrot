@@ -70,7 +70,7 @@ public static partial class Flight
                 s.ZoomSpeed = 0;
                 if (input.Zoom != 0) s.ZoomStop = ZoomStop.NotAllowed;
             }
-            else if (inwards && covered && !ground.CoastInReach(s.View)) s.ZoomStop = ZoomStop.NothingFiner;
+            else if (inwards && covered && s.View.Width <= range.Open && !ground.CoastInReach(s.View)) s.ZoomStop = ZoomStop.NothingFiner;
             else if (covered)
             {
                 growth = style.Hover > 0 ? rules.Surface(ground.Height(next, 0, 0)) - rules.Surface(ground.Height(s.View, 0, 0))

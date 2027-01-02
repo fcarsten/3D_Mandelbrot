@@ -141,7 +141,11 @@ public partial class Scatter : Node3D
         return found;
     }
 
-    private const int ParamsSize = (Terrain.Levels * 2 + 6) * 16 + 112;
+    private const int MostClearings = 4;
+    private const int ParamsSize = (Terrain.Levels * 2 + 6) * 16 + 112 + MostClearings * 16;
+
+    /// <summary>Circles in the scene without trees, bushes and stones, at most four: x, z and radius. For what games build there.</summary>
+    public List<Vector3> Clearings { get; } = [];
 
     /// <param name="amount">0 none, 1 all.</param>
     /// <param name="sunHeight">In degrees; a low sun casts shadows into the view from far outside.</param>
@@ -167,6 +171,8 @@ public partial class Scatter : Node3D
         float shadow = Math.Min(2.5f / MathF.Tan(Mathf.DegToRad(Math.Max(sunHeight, 1))), 30); // length for a height of 1, with room for slopes
         Rid[] shapes = [.. _shapes], tints = [.. _tints];
         var jobs = new List<(Group, byte[])>();
+        var clearings = new float[MostClearings * 4];
+        for (int i = 0; i < Math.Min(Clearings.Count, MostClearings); i++) (clearings[i * 4], clearings[i * 4 + 1], clearings[i * 4 + 2]) = (Clearings[i].X, Clearings[i].Y, Clearings[i].Z);
         foreach (var g in _all)
         {
             double exact = Math.Log2(g.Kind.Spacing * view.Unit);
@@ -187,7 +193,7 @@ public partial class Scatter : Node3D
                 g.Kind.Size, KeepAll ? 1e9f : g.Kind.Shadow ? g.Kind.Size * shadow : 0, rules.Water, rules.Shape.Ridge ? 1 : 0,
                 rules.Flatten, rules.Plateau, snow, colorPeriod,
                 eye.X, eye.Y, eye.Z, pixels / SimpleBelow,
-                Bits32((int)g.Shape), Bits32(Far), 0, 0,
+                Bits32((int)g.Shape), Bits32(Far), 0, 0, .. clearings,
             ];
             var data = MemoryMarshal.AsBytes(new ReadOnlySpan<float>([.. shared, .. own])).ToArray();
             jobs.Add((g, data));

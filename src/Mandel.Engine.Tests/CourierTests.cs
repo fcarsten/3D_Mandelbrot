@@ -1,0 +1,219 @@
+using Mandel.Core;
+using Mandel.Engine;
+using Mandel.Games;
+using Xunit;
+
+public class CourierTests
+{
+    private static readonly Rules Rules = Rules.Default with { Shape = TerrainShape.Default with { Crags = 1 } }; // as in the program
+
+    private sealed class Session
+    {
+        public readonly World World = new(new Courier()) { Rules = Rules };
+        public readonly Player Me;
+        private readonly ComputedGround _ground;
+        public readonly List<WorldEvent> Events = [];
+        public Carrier Carrier => ((Courier)World.Game).Find(1)!;
+        public Zone Zone => Courier.ZoneOf(Me.State);
+
+        public Session()
+        {
+            _ground = new ComputedGround(Settlement.All[0].View, () => World.Rules);
+            Me = World.Add(1, "Player", _ground);
+            Step();
+        }
+
+        public void Step(float zoom = 0, float climb = 0, float forward = 0, Buttons buttons = Buttons.None) =>
+            Step(new PilotInput(forward, 0, climb, zoom, Me.State.Heading, 0, 0, buttons));
+
+        public void Step(PilotInput input)
+        {
+            _ground.Follow(Me.State.View);
+            World.Step(new Dictionary<int, PilotInput> { [1] = input });
+            Events.AddRange(World.TakeEvents());
+        }
+
+        /// <summary>Goes to a place at home scale, in units from the first settlement.</summary>
+        public void Jump(double x, double z)
+        {
+            World.Place(Me, new StartPoint(Settlement.All[0].View.Move(x, z), 10, 0, 0));
+            for (int i = 0; i < 30; i++) Step();
+        }
+
+        /// <summary>A place at the coast, away from settlements.</summary>
+        public void JumpToCoast()
+        {
+            var view = Settlement.All[0].View;
+            for (int i = 0; i < 200; i++)
+            {
+                double x = (160 + i) * Math.Cos(i * 2.4), z = (160 + i) * Math.Sin(i * 2.4);
+                var at = view.Move(x, z) with { Width = view.Width / 4 };
+                if (!new ReferenceTracker(at).CoastInReach(at)) continue;
+                Jump(x, z);
+                return;
+            }
+            Assert.Fail("No coast found");
+        }
+
+        public void Run(double seconds, float zoom = 0, float climb = 0, float forward = 0, Buttons buttons = Buttons.None)
+        {
+            for (int i = 0; i < seconds * World.TicksPerSecond; i++) Step(zoom, climb, forward, buttons);
+        }
+    }
+
+    public static TheoryData<int> Settlements => [.. Enumerable.Range(0, Settlement.All.Count)];
+
+    [Theory]
+    [MemberData(nameof(Settlements))]
+    public void PadsAreDryAndLevelWithRoomForHouses(int index)
+    {
+        var s = Settlement.All[index];
+        var ground = new ComputedGround(s.View, () => Rules);
+        float middle = ground.Height(s.View, 0, 0);
+        for (int i = 0; i < 12; i++)
+        {
+            float a = MathF.Tau * i / 12, h = ground.Height(s.View, 5 * MathF.Cos(a), 5 * MathF.Sin(a));
+            Assert.InRange(h, Rules.Water + 0.5f, 100);
+            Assert.InRange(Math.Abs(h - middle) / 5, 0, 0.35f);
+        }
+        var houses = s.Houses(Rules);
+        Assert.Equal(houses, s.Houses(Rules));
+        Assert.InRange(houses.Length, 7, 10);
+        Assert.All(houses, h => Assert.InRange(MathF.Sqrt(h.X * h.X + h.Z * h.Z), 12, Settlement.Radius));
+    }
+
+    [Theory]
+    [InlineData(0, 1, true)]
+    [InlineData(1, 2, true)]
+    [InlineData(0, 1, false)]
+    public void BotFliesFromPadToPad(int from, int to, bool travel)
+    {
+        var s = new Session();
+        s.World.Place(s.Me, Settlement.All[from].Approach(Rules));
+        s.Carrier.Energy = 90;
+        int ticks = 0;
+        float least = 100;
+        while (!s.Events.OfType<Visited>().Any(v => v.Settlement == to) && ticks++ < 150 * World.TicksPerSecond)
+        {
+            s.Step(CourierBot.Play(s.World, s.Me, to, travel));
+            least = Math.Min(least, s.Carrier.Energy);
+        }
+        Assert.Contains(s.Events, e => e is Visited v && v.Settlement == to);
+        Assert.Equal(to, s.Carrier.Base);
+        Assert.InRange(least, travel ? 20 : 90, travel ? 75 : 90); // flying at home scale is free
+        s.Run(5);
+        Assert.Equal(Courier.Tank, s.Carrier.Energy);
+        Assert.Single(s.Events.OfType<TankFull>());
+    }
+
+    [Fact]
+    public void ZoomStopsAtHomeScaleUntilReleased()
+    {
+        var s = new Session();
+        s.JumpToCoast();
+        s.Run(2, zoom: -1);
+        Assert.Equal(Zone.Travel, s.Zone);
+        s.Run(6, zoom: 1);
+        Assert.Equal(Courier.HomeWidth, s.Me.State.View.Width);
+        Assert.Equal(Hold.Release, ((Courier)s.World.Game).HoldOf(s.Me, true));
+        s.Run(0.2);
+        s.Run(2, zoom: 1);
+        Assert.Equal(Zone.Dive, s.Zone);
+        s.Run(6, zoom: -1);
+        Assert.Equal(Courier.HomeWidth, s.Me.State.View.Width);
+    }
+
+    /// <summary>Releasing at the moment of arrival must not let the remaining speed carry on.</summary>
+    [Fact]
+    public void DoesNotCoastPastHomeScale()
+    {
+        for (int late = 0; late < 4; late++)
+        {
+            var s = new Session();
+            s.JumpToCoast();
+            s.Run(1.5, zoom: -1);
+            for (int i = 0; i < 600 && s.Zone != Zone.Home; i++) s.Step(zoom: 1);
+            for (int i = 0; i < late; i++) s.Step(zoom: 1);
+            s.Run(1);
+            Assert.Equal(Zone.Home, s.Zone);
+        }
+    }
+
+    [Fact]
+    public void ReturnIsPossibleFarFromAnyCoast()
+    {
+        var view = Settlement.All[0].View;
+        var far = Enumerable.Range(1, 200).Select(i => (X: 20.0 * i, Z: 300.0)).First(p =>
+            !new ReferenceTracker(view.Move(p.X, p.Z).Zoom(1.2)).CoastInReach(view.Move(p.X, p.Z).Zoom(1.2)));
+        var s = new Session();
+        s.Jump(far.X, far.Z);
+        s.Run(1, zoom: 1);
+        Assert.Equal(Zone.Home, s.Zone); // nothing to dive for
+        s.Run(2, zoom: -1);
+        Assert.Equal(Zone.Travel, s.Zone);
+        s.Run(6, zoom: 1);
+        Assert.Equal(Zone.Home, s.Zone);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(1)]
+    public void EmptyTankBringsBackToHomeScale(float zoom)
+    {
+        var s = new Session();
+        s.JumpToCoast();
+        s.Run(8, zoom);
+        Assert.NotEqual(Zone.Home, s.Zone);
+        s.Carrier.Energy = 0.01f;
+        s.Run(8, zoom);
+        Assert.Equal(Zone.Home, s.Zone);
+        Assert.Single(s.Events.OfType<TankEmpty>());
+        s.Run(0.5);
+        s.Run(2, zoom);
+        Assert.Equal(Zone.Home, s.Zone); // not enough energy to start again
+        var before = s.Me.State.View;
+        s.Run(2, forward: 1, buttons: Buttons.Boost);
+        Assert.InRange(before.OffsetTo(s.Me.State.View.Point).Magnitude, 20, 60); // can still fly, without boost
+    }
+
+    [Fact]
+    public void LimitsOfTheZones()
+    {
+        var s = new Session();
+        s.Run(2, zoom: 1);
+        Assert.Equal(Zone.Home, s.Zone); // no dives at a settlement
+        Assert.Equal(Hold.Settlement, ((Courier)s.World.Game).HoldOf(s.Me, true));
+        s.JumpToCoast();
+        s.Run(6, zoom: -1);
+        Assert.Equal(Courier.HomeWidth * 10, s.Me.State.View.Width, 1e-9);
+        Assert.InRange(s.Carrier.Energy, 80, 90);
+        s.Run(5, climb: 1);
+        Assert.InRange(s.Me.State.Chosen, 20, Courier.HighestFlight + 1);
+    }
+
+    [Fact]
+    public void SavedStateIsIdenticalAndDamagedDataRejected()
+    {
+        static byte[] Save(World w)
+        {
+            var m = new MemoryStream();
+            w.Write(new BinaryWriter(m));
+            return m.ToArray();
+        }
+        var s = new Session();
+        s.Run(2, zoom: -1, forward: 1);
+        var good = Save(s.World);
+        var copy = new World(new Courier());
+        copy.Read(new BinaryReader(new MemoryStream(good)));
+        Assert.Equal(good, Save(copy));
+        var random = new Random(3);
+        for (int i = 0; i < 1500; i++)
+        {
+            var bad = (byte[])good.Clone();
+            bad[random.Next(bad.Length)] = (byte)random.Next(256);
+            var world = new World(new Courier());
+            try { world.Read(new BinaryReader(new MemoryStream(bad, 0, random.Next(1, bad.Length + 1)))); }
+            catch (Exception e) when (e is IOException or InvalidDataException) { }
+        }
+    }
+}

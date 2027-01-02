@@ -13,6 +13,9 @@ public abstract partial class GameView : Node3D
 
     public void Attach(GameHost host) => Host = host;
 
+    /// <summary>Materials of things that stand on the land. They get its parameters, such as water level, mist and light.</summary>
+    public virtual IEnumerable<ShaderMaterial> Materials => [];
+
     /// <summary>Once per frame, after terrain and camera have been placed.</summary>
     /// <param name="me">State of the local drone as displayed. It is at x = z = 0.</param>
     public abstract void Show(in DroneState me, double delta);
