@@ -133,7 +133,7 @@ internal sealed partial class CourierMap : Control
         var foot = new Vector2(12 * k, Size.Y - 12 * k);
         DrawLine(foot, foot + new Vector2(bar, 0), Colors.White, 2 * k);
         Write($"{km:0} km", foot + new Vector2(0, -6 * k), 12 * k, Colors.White);
-        Write("Circle: range of fast travel", foot + new Vector2(bar + 14 * k, 4 * k), 12 * k, Colors.White);
+        Write("Circle: range    Storms: from 3 on down to the ground", foot + new Vector2(bar + 14 * k, 4 * k), 12 * k, Colors.White);
         DrawRect(new Rect2(Vector2.Zero, Size), new Color(0, 0, 0, 0.8f), false, 3);
     }
 
@@ -157,9 +157,10 @@ internal sealed partial class CourierMap : Control
         {
             var at = At(Flat(s.Middle));
             float radius = s.Radius / 1000 * _unit;
-            DrawCircle(at, radius, new Color(0.13f, 0.12f, 0.2f, 0.62f * s.Strength));
-            DrawArc(at, radius, 0, Mathf.Tau, 40, new Color(0.8f, 0.78f, 1, 0.7f * s.Strength), 1.5f * k, true);
-            Hud.DrawDanger(this, at, Math.Clamp(radius * 0.6f, 6 * k, 11 * k), false, s.Strength);
+            var color = CourierView.Danger(s.Level);
+            DrawCircle(at, radius, new Color(0.13f, 0.12f, 0.2f, (0.3f + 0.09f * s.Level) * s.Strength));
+            DrawArc(at, radius, 0, Mathf.Tau, 40, new Color(color, 0.85f * s.Strength), (1 + 0.3f * s.Level) * k, true);
+            Hud.DrawDanger(this, at, Math.Clamp(radius * 0.6f, 9 * k, 12 * k), color, $"{s.Level}", s.Strength);
             // Where it will be in two minutes
             var to = At(Flat(s.Middle + s.Drift * 120));
             Vector2 way = (to - at).Normalized(), from = at + way * radius, end = from + to - at;

@@ -20,6 +20,7 @@ uniform bool solid = false;
 uniform bool ridge = false;
 uniform float water_level = 0.4;
 uniform vec4 dangers[8]; // x, z, radius, strength
+uniform vec3 danger_colors[8];
 
 // Raw height in units, normal x/z, share of the inside.
 vec4 grid(int level, vec2 p) {
@@ -89,7 +90,7 @@ void fragment() {
         if (dangers[i].w <= 0.0) continue;
         float away = distance(p, dangers[i].xy), edge = away - dangers[i].z;
         color = mix(color, vec3(0.16, 0.12, 0.22), 0.72 * dangers[i].w * (1.0 - smoothstep(-radial, radial, edge)));
-        color = mix(color, vec3(1.0, 0.75, 0.25), 0.9 * dangers[i].w * (1.0 - smoothstep(radial, 2.5 * radial, abs(edge))));
+        color = mix(color, danger_colors[i], 0.9 * dangers[i].w * (1.0 - smoothstep(radial, 2.5 * radial, abs(edge))));
     }
     color *= 1.0 - 0.35 * smoothstep(0.8, 1.0, r);
     COLOR = vec4(color, 0.88 * (1.0 - smoothstep(1.0 - 3.0 / diameter, 1.0, r)));

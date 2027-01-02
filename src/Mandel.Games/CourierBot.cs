@@ -48,7 +48,7 @@ public static class CourierBot
         {
             var to = (storm.Middle - here) / ratio;
             double keep = storm.Radius * 0.9 / ratio, distance = to.Magnitude;
-            if (storm.Strength < 0.2 || distance < keep || distance > length + keep) continue;
+            if (storm.Strength < 0.2 || storm.Level == 1 || distance < keep || distance > length + keep) continue;
             var side = to * Complex.Conjugate(way) / length; // along the way, and to its side
             if (side.Real < 0 || Math.Abs(side.Imaginary) > keep) continue;
             double angle = Math.Asin(keep / distance) * (side.Imaginary > 0 ? -1 : 1);

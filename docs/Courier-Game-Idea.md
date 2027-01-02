@@ -57,7 +57,7 @@
 | How many settlements? | About ten to start with, at very different distances |
 | How is the world made? | The first settlements by hand, the others by rules from a seed, kept as state. Entirely by hand, the game could not add any; entirely at random, no two players would share a world |
 | What comes before the treasures? | Travel when zoomed out, as it may influence the design of dives |
-| Dangers | Storms and winds first, with warnings on the map. With the first craft, flying through a storm most likely ends in a crash; better wings get through. Monsters later, if still needed |
+| Dangers | Storms and winds first, with warnings on the map. Storms have five levels; strong ones reach the ground, where only landing protects. Better wings get through, or above. Monsters later, if still needed |
 | Size of the world | So large that the player starts in a small area. Better wings, bought with earned money, reach further out and open more areas |
 | Emergency missions and reputation? | Yes, see below |
 | Faster time when zoomed out? | No. It adds mood but no new choice, as zooming out stays the quicker way, and players at different scales could not share a clock |

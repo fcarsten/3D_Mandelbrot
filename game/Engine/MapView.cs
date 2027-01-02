@@ -3,6 +3,12 @@ using Mandel.Engine;
 
 namespace MandelbrotFlyer.Engine;
 
+/// <summary>A dangerous area on the map.</summary>
+/// <param name="X">Of its middle in the scene, as Z.</param>
+/// <param name="Strength">0 to 1.</param>
+/// <param name="Sign">For the triangle, see <see cref="Hud.DrawDanger"/>.</param>
+public readonly record struct Danger(float X, float Z, float Radius, float Strength, Color Color, string Sign = "!");
+
 /// <summary>
 /// Round map from above, with the local drone in the middle and its heading upwards. It works like a lens: near the
 /// drone the scale is even, towards the rim it shrinks more and more. The distance is a power of the radius, which squeezes shapes equally
@@ -23,11 +29,12 @@ public partial class MapView : Control
     public Control Signs { get; } = new() { MouseFilter = MouseFilterEnum.Ignore };
     private readonly List<(Vector2 At, Color Color)> _marks = [];
 
-    /// <summary>Dangerous areas, set by the game in each frame: x and z of the middle in the scene, radius, strength from 0 to 1.</summary>
-    public List<Vector4> Dangers { get; } = [];
+    /// <summary>Dangerous areas, set by the game in each frame.</summary>
+    public List<Danger> Dangers { get; } = [];
     private const int MostDangers = 8; // as in map.gdshader
     private readonly Vector4[] _dangers = new Vector4[MostDangers];
-    private readonly List<(Vector2 At, float Strength)> _signs = [];
+    private readonly Vector3[] _dangerColors = new Vector3[MostDangers];
+    private readonly List<(Vector2 At, Danger Danger)> _signs = [];
     private const float Middle = 0.05f; // radius within which the scale of the lens is even
     private float _reach = 1, _magnify = 1, _heading;
 
@@ -60,11 +67,16 @@ public partial class MapView : Control
         _material.SetParameter("middle", Middle);
         _material.SetParameter("heading", heading);
         _material.SetParameter("diameter", diameter);
-        for (int i = 0; i < MostDangers; i++) _dangers[i] = i < Dangers.Count ? Dangers[i] : Vector4.Zero;
+        for (int i = 0; i < MostDangers; i++) 
+        {
+            var d = i < Dangers.Count ? Dangers[i] : default;
+            (_dangers[i], _dangerColors[i]) = (new Vector4(d.X, d.Z, d.Radius, d.Strength), new Vector3(d.Color.R, d.Color.G, d.Color.B));
+        }
+        _material.SetParameter("danger_colors", _dangerColors);
         _material.SetParameter("dangers", _dangers);
         _signs.Clear();
         foreach (var d in Dangers)
-            if (MathF.Sqrt(d.X * d.X + d.Y * d.Y) - d.Z < _reach * 1.3f) _signs.Add((ToMap(d.X, d.Y), d.W)); // at the rim if the middle is further away
+            if (MathF.Sqrt(d.X * d.X + d.Z * d.Z) - d.Radius < _reach * 1.3f) _signs.Add((ToMap(d.X, d.Z), d)); // at the rim if the middle is further away
         _marks.Clear();
         _marks.AddRange(marks.Select(m => (ToMap(m.At.X, m.At.Z), m.Color)));
         Signs.QueueRedraw();
@@ -124,7 +136,7 @@ public partial class MapView : Control
             Signs.DrawString(font, at, text, HorizontalAlignment.Left, -1, 12);
         }
         Signs.DrawArc(middle, radius - 1, 0, MathF.Tau, 128, new Color(0, 0, 0, 0.7f), 3, true);
-        foreach (var (at, strength) in _signs) Hud.DrawDanger(Signs, middle + at * radius * 0.95f, 9, false, strength);
+        foreach (var (at, d) in _signs) Hud.DrawDanger(Signs, middle + at * radius * 0.95f, 11, d.Color, d.Sign, d.Strength);
         foreach (var (at, color) in _marks)
         {
             Signs.DrawCircle(middle + at * radius, 6, new Color(0, 0, 0, 0.7f));

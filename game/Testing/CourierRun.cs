@@ -18,8 +18,11 @@ internal sealed class CourierRun(Main main, string folder) : AutoTest(main)
         .. Enumerable.Range(3, 13).Select(i => new Shot($"{i}", i, 48, 9, -0.2f)),
         new("storm", 0, 60, 16, -0.05f, Scale: 8, Weather: "storm"), new("storm-in", 0, 60, 16, -0.05f, Scale: 8, Weather: "in"),
         new("storm-ahead", 0, 250, 14, -0.1f, Scale: 4, Weather: "ahead"), new("storm-crash", 0, 250, 14, -0.1f, Scale: 4, Weather: "in"),
-        new("storm-night", 0, 60, 16, -0.05f, 22, Scale: 8, Weather: "storm"), new("storm-above", 0, 300, 9, 0.15f, Weather: "above"), new("wind", 0, 60, 18, -0.2f, Scale: 8, Weather: "wind"),
-        new("map", 0, 600, 12, -0.1f, Scale: 6, Weather: "real"), new("map-start", 0, 600, 12, -0.1f, Scale: 3, Weather: "real"), new("map-far", 0, 600, 12, -0.1f, Scale: 30, Weather: "real"), new("map-calm", 0, 600, 12, -0.1f, Scale: 6, Weather: "calm"),
+        new("storm-night", 0, 60, 16, -0.05f, 22, Scale: 8, Weather: "storm"), new("storm-above", 0, 300, 9, 0.15f, Weather: "above"), .. Enumerable.Range(1, 5).Select(i => new Shot($"level{i}", 0, 250, 14, 0.02f, Scale: 4, Weather: $"{i}")), new("level1-above", 0, 250, 26, -0.25f, Scale: 4, Weather: "1"), new("level3-above", 0, 90, 27, -0.25f, Scale: 12, Weather: "3"),
+        new("storm-home", 0, 300, 9, 0.05f, Weather: "home"), new("storm-dome", 0, 20, 5, 0.05f, Weather: "over"), new("storm-pad", 0, 0, 0, 0.05f, Weather: "over"),
+        new("dome", 0, 130, 14, -0.1f, Scale: 4), new("dome-rim", 0, 50, 10, -0.1f, Scale: 4), new("dome-above", 0, 35, 25, -0.6f, Scale: 4), new("dome-far", 0, 110, 14, -0.1f, Scale: 12), new("dome-home", 0, 80, 9, -0.1f), new("dome-night", 0, 90, 12, -0.1f, 22, Scale: 4),
+        new("wind", 0, 60, 18, -0.2f, Scale: 8, Weather: "wind"),
+        new("map", 0, 600, 12, -0.1f, Scale: 6, Weather: "real"), new("map-start", 0, 600, 12, -0.1f, Scale: 3, Weather: "real"), new("map-far", 0, 600, 12, -0.1f, Scale: 30, Weather: "real"), new("map-storms", 0, 600, 12, -0.1f, Scale: 6, Weather: "ahead"), new("map-calm", 0, 600, 12, -0.1f, Scale: 6, Weather: "calm"),
     ];
 
     private static readonly string[]? Only = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("only="))?[5..].Split(',');
@@ -109,7 +112,8 @@ internal sealed class CourierRun(Main main, string folder) : AutoTest(main)
         SetWeather(shot.Weather, Courier.PlaceOf(view.Point), Courier.PlaceOf(s.Pad));
         (Carrier.Broken, Carrier.Hull, Carrier.Energy) = (false, 1, Courier.Tank);
         Carrier.Wings = (byte)(shot.Name == "map-far" ? 2 : shot.Name is "map-start" or "storm-ahead" or "storm-crash" ? 0 : 1);
-        Main.World.Place(Main.Me, start with { View = view with { Width = view.Width * shot.Scale }, Height = shot.Height, Pitch = shot.Pitch });
+        if (shot.Name == "storm-pad") Main.World.Place(Main.Me, s.OnPad(Settlements[1]));
+        else Main.World.Place(Main.Me, start with { View = view with { Width = view.Width * shot.Scale }, Height = shot.Height, Pitch = shot.Pitch });
         Main.Pilot.Cockpit = true;
         if (shot.Name.StartsWith("map") && Carrier.Parcels.Count == 0)
         {
@@ -125,15 +129,18 @@ internal sealed class CourierRun(Main main, string folder) : AutoTest(main)
     /// <summary>Calm, except in the pictures that show weather.</summary>
     private void SetWeather(string kind, System.Numerics.Complex here, System.Numerics.Complex goal)
     {
-        var way = (goal - here) / (goal - here).Magnitude;
+        var way = goal == here ? 1 : (goal - here) / (goal - here).Magnitude;
         var side = way * System.Numerics.Complex.ImaginaryOne;
         ((Courier)Main.World.Game).Weather.Given = kind switch
         {
             "real" => null,
-            "storm" => ([new Storm(here + way * 2100 + side * 500, 0, 800, 1), new Storm(here + way * 4500 - side * 1900, 0, 900, 1)], []),
-            "ahead" => ([new Storm(here + way * 700, 0, 500, 1), new Storm(here - way * 2000, 0, 500, 1)], []),
-            "in" => ([new Storm(here + way * 200, 0, 800, 1)], []),
-            "above" => ([new Storm(here + way * 500, 0, 700, 1)], []),
+            "storm" => ([new Storm(here + way * 2100 + side * 500, 0, 800, 1, 4), new Storm(here + way * 4500 - side * 1900, 0, 900, 1, 5)], []),
+            "ahead" => ([new Storm(here + way * 700, 0, 500, 1, 4), new Storm(here - way * 2000, 0, 500, 1, 2)], []),
+            "in" => ([new Storm(here + way * 200, 0, 800, 1, 4)], []),
+            "above" => ([new Storm(here + way * 500, 0, 700, 1, 2)], []),
+            "home" => ([new Storm(here + way * 700, way * -12, 600, 1, 3)], []),
+            "over" => ([new Storm(here + way * 200 + side * 100, side * 10, 600, 1, 4)], []),
+            [>= '1' and <= '5'] => ([new Storm(here + way * 750 + side * 150, 0, 220 + 90 * (kind[0] - '0'), 1, kind[0] - '0')], []),
             "wind" => ([], [new AirStream(here - way * 1000 - side * 900, here + way * 1000 - side * 600, here + way * 2600 + side * 2500, 1)]),
             _ => ([], []),
         };

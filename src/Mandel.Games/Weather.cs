@@ -2,11 +2,37 @@ using System.Numerics;
 
 namespace Mandel.Games;
 
-/// <summary>A storm at travel scale. Positions are absolute, in units at home scale.</summary>
+/// <summary>A storm. Positions are absolute, in units at home scale.</summary>
 /// <param name="Drift">Units per second.</param>
 /// <param name="Strength">0 to 1; storms grow and fade.</param>
-public readonly record struct Storm(Complex Middle, Complex Drift, float Radius, float Strength)
+/// <param name="Level">From 1, a shower, to 5.</param>
+public readonly record struct Storm(Complex Middle, Complex Drift, float Radius, float Strength, int Level)
 {
+    public const int Levels = 5;
+
+    /// <summary>From this level on, a storm reaches down to the ground. Weaker ones are felt only when zoomed out.</summary>
+    public const int FirstToTheGround = 3;
+
+    private static readonly float[] Forces = [0.35f, 0.6f, 0.8f, 1, 1.3f], Tops = [90, 200, 350, 700, 1100];
+
+    /// <summary>How hard it shakes a craft, where 1 is hardly to be survived with the first wings.</summary>
+    public float Force => Forces[Level - 1];
+
+    /// <summary>Height above the land, in units at home scale, above which nothing is felt.</summary>
+    public float Top => Tops[Level - 1];
+
+    public bool ToTheGround => Level >= FirstToTheGround;
+
+    /// <summary>Seconds until it has drifted away from a place that stays where it is; 0 if it is not there.</summary>
+    public float Leaves(Complex place)
+    {
+        const float calm = 0.84f; // share of the radius from which hardly anything is left
+        Complex o = place - Middle;
+        double reach = Radius * calm, a = Drift.Real * Drift.Real + Drift.Imaginary * Drift.Imaginary;
+        double b = o.Real * Drift.Real + o.Imaginary * Drift.Imaginary, c = o.Magnitude * o.Magnitude - reach * reach;
+        return c >= 0 ? 0 : a < 1e-6 ? float.PositiveInfinity : (float)((b + Math.Sqrt(b * b - a * c)) / a);
+    }
+
     /// <summary>Strength at a place: full in the inner half, none at the rim.</summary>
     public float At(Complex place) => Strength * Smooth(2 * (1 - (float)((place - Middle).Magnitude / Radius)));
 
@@ -50,8 +76,11 @@ public sealed class AirStream(Complex from, Complex bend, Complex to, float stre
 /// </summary>
 public sealed class Weather(int seed, IReadOnlyList<Settlement> settlements)
 {
-    private const int StormSlots = 7, StreamSlots = 4;
+    private const int StormSlots = 8, StreamSlots = 4;
     private const double StormLife = 420, StreamLife = 660, Change = 45; // seconds; the last one for growing and fading
+
+    /// <summary>Seconds at the start of a game in which no storm begins, and in which only weak ones do.</summary>
+    public const double Calm = 180, Mild = 480;
 
     private int _tick = -1;
     private double _time;
@@ -75,21 +104,11 @@ public sealed class Weather(int seed, IReadOnlyList<Settlement> settlements)
         _blowing = [.. Enumerable.Range(0, StreamSlots).Select(i => StreamIn(i, time)).Where(s => s.Strength > 0)];
     }
 
-    /// <summary>0 to 1.</summary>
-    public float StormAt(Complex place)
-    {
-        float most = 0;
-        foreach (var s in Storms) most = Math.Max(most, s.At(place));
-        return most;
-    }
-
-    /// <summary>Wind at a place: 1 is the full speed of a stream. Storms turn around their middle.</summary>
+    /// <summary>Wind of the streams at a place: 1 is the full speed.</summary>
     public Complex WindAt(Complex place)
     {
         Complex sum = 0;
         foreach (var s in Streams) sum += s.At(place);
-        foreach (var s in Storms)
-            if (s.At(place) is > 0 and var k && (place - s.Middle) is { Magnitude: > 1 } o) sum += o / o.Magnitude * Complex.ImaginaryOne * (0.6 * k);
         return sum;
     }
 
@@ -119,13 +138,18 @@ public sealed class Weather(int seed, IReadOnlyList<Settlement> settlements)
     private Storm StormIn(int i, double time)
     {
         var (_, age, random) = Slot(i, StormSlots, StormLife, time, 1);
+        double born = time - age;
+        if (born < Calm) return default;
         // On the way between two settlements, where it matters
         var (a, b) = Pair(random, 1500, 9000);
         double t = 0.25 + 0.5 * random.NextDouble(), turn = random.NextDouble() * Math.Tau;
         var way = Place(b) - Place(a);
         var start = Place(a) + way * t + Complex.FromPolarCoordinates(600 * random.NextDouble(), random.NextDouble() * Math.Tau);
-        var drift = Complex.FromPolarCoordinates(2 + 4 * random.NextDouble(), turn);
-        return new Storm(start + drift * (age - StormLife / 2), drift, 300 + 400 * random.NextSingle(), Strength(age, StormLife));
+        int level = 1 + (int)(random.NextSingle() switch { < 0.28f => 0, < 0.55f => 1, < 0.77f => 2, < 0.92f => 3, _ => 4 });
+        if (born < Mild) level = Math.Min(level, Storm.FirstToTheGround - 1);
+        // Those that reach the ground move on quickly, so that waiting for them to pass takes about a minute.
+        var drift = Complex.FromPolarCoordinates((level >= Storm.FirstToTheGround ? 9 : 2) + 4 * random.NextDouble(), turn);
+        return new Storm(start + drift * (age - StormLife / 2), drift, 220 + 90 * level + 150 * random.NextSingle(), Strength(age, StormLife), level);
     }
 
     private AirStream StreamIn(int i, double time)

@@ -40,8 +40,11 @@ public partial class Hud : Control
     /// <summary>Time of day, empty if it does not matter.</summary>
     public string Clock { get; set; } = "";
 
-    private (string Text, bool Urgent)? _warning;
+    private (string Text, bool Urgent, string Sign, Color Color)? _warning;
     private double _warningTime;
+
+    /// <summary>Shows warnings at the lower edge, while something else covers the middle.</summary>
+    public bool LowWarning { get; set; }
     private float _messageOffset;
     private double _messageTime, _helpTime = 20;
 
@@ -165,15 +168,23 @@ public partial class Hud : Control
 
     /// <summary>Warns of a danger in this frame, with a triangle in the lower half of the picture.</summary>
     /// <param name="urgent">Red and blinking instead of yellow.</param>
-    public void Warn(string text, bool urgent) => _warning = (text, urgent);
+    public void Warn(string text, bool urgent, string sign = "!", Color? color = null) => _warning = (text, urgent, sign, color ?? (urgent ? Urgent : Caution));
 
-    /// <summary>A yellow or red triangle with an exclamation mark, the same sign for danger everywhere.</summary>
-    public static void DrawDanger(CanvasItem on, Vector2 at, float size, bool urgent = false, float strength = 1)
+    public static readonly Color Caution = new("ffcc33"), Urgent = new("ff4030");
+
+    /// <summary>A triangle with an exclamation mark or a number, the same sign for danger everywhere.</summary>
+    public static void DrawDanger(Control on, Vector2 at, float size, Color color, string sign = "!", float strength = 1)
     {
         Vector2[] corners = [at + new Vector2(0, -size), at + new Vector2(size, size * 0.75f), at + new Vector2(-size, size * 0.75f)];
         var dark = new Color(0.08f, 0.06f, 0.05f, strength);
-        on.DrawColoredPolygon(corners, urgent ? new Color(1, 0.25f, 0.18f, strength) : new Color(1, 0.8f, 0.2f, strength));
+        on.DrawColoredPolygon(corners, new Color(color, strength));
         on.DrawPolyline([.. corners, corners[0], corners[1]], dark, Math.Max(1.5f, size * 0.14f), true);
+        if (sign != "!")
+        {
+            int letters = Math.Max(8, (int)(size * 1.25f));
+            on.DrawString(on.GetThemeDefaultFont(), at + new Vector2(-size, size * 0.62f), sign, HorizontalAlignment.Center, 2 * size, letters, dark);
+            return;
+        }
         on.DrawLine(at + new Vector2(0, -size * 0.4f), at + new Vector2(0, size * 0.2f), dark, size * 0.2f);
         on.DrawCircle(at + new Vector2(0, size * 0.47f), size * 0.12f, dark);
     }
@@ -227,10 +238,10 @@ public partial class Hud : Control
         }
         if (_warning is not { } warning) return;
         // Above all markers, so that it can be read at once
-        var sign = new Vector2(Size.X / 2, Size.Y * 0.74f);
+        var sign = new Vector2(Size.X / 2, LowWarning ? Size.Y - 68 : Size.Y * 0.74f);
         float wide = font.GetStringSize(warning.Text, HorizontalAlignment.Left, -1, 22).X;
         DrawRect(new Rect2(sign.X - wide / 2 - 14, sign.Y - 40, wide + 28, 104), new Color(0.06f, 0.05f, 0.05f, 0.6f));
-        if (!warning.Urgent || _warningTime % 0.5 < 0.32) DrawDanger(this, sign, 30, warning.Urgent);
-        DrawString(font, new Vector2(sign.X - wide / 2, sign.Y + 51), warning.Text, HorizontalAlignment.Left, -1, 22, warning.Urgent ? new Color("ff9a86") : new Color("ffdf7a"));
+        if (!warning.Urgent || _warningTime % 0.5 < 0.32) DrawDanger(this, sign, 30, warning.Color, warning.Sign);
+        DrawString(font, new Vector2(sign.X - wide / 2, sign.Y + 51), warning.Text, HorizontalAlignment.Left, -1, 22, warning.Color.Lightened(0.4f));
     }
 }

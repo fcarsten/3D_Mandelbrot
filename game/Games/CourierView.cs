@@ -102,7 +102,7 @@ public partial class CourierView : GameView
             : pad && me.Phase == FlightPhase.Landed ? carrier.Energy >= Courier.Tank ? "The tank is full" : carrier.Credits > 0 ? "Filling the tank" : "No money to fill the tank"
             : pad ? "Keep going down to land" : low ? "Land at a settlement to fill the tank" : "";
         Host.Hud.SetGameText($"{where}      {Money(carrier)}\n{advice}");
-        Host.Hud.SetHint(carrier.OnPad ? "" : "Y / Space: map of the world\nLB / Z: fast travel, hold to pass over settlements      RB / X: dive      Back / Enter: call the rescue");
+        Host.Hud.SetHint(carrier.OnPad ? "" : "Domes lead to settlements: fly in to arrive, above to pass over\nY / Space: map of the world   LB / Z: fast travel      RB / X: dive      Back / Enter: call the rescue");
 
         WarnOfStorms(me, carrier);
 
@@ -115,15 +115,19 @@ public partial class CourierView : GameView
         else if (carrier.Energy > 30) _warned = false;
     }
 
+    /// <summary>Colour of the sign for a storm of a level.</summary>
+    public static Color Danger(int level) => Levels[level - 1].Color;
+
+    private static readonly (string Name, Color Color)[] Levels = [("Shower", new("f0ec9a")), ("Squall", new("ffcf33")), ("Storm", new("ff962e")), ("Severe storm", new("ff4a38")), ("Hurricane", new("d45cff"))];
+
     private void WarnOfStorms(in DroneState me, Carrier carrier)
     {
         Host.Map.Dangers.Clear();
         var here = Courier.PlaceOf(me.View.Point);
         float ratio = (float)(me.View.Width / Courier.HomeWidth);
         foreach (var s in Game.Weather.Storms)
-            Host.Map.Dangers.Add(new Vector4((float)(s.Middle.Real - here.Real) / ratio, (float)(s.Middle.Imaginary - here.Imaginary) / ratio, s.Radius / ratio, s.Strength));
+            Host.Map.Dangers.Add(new Danger((float)(s.Middle.Real - here.Real) / ratio, (float)(s.Middle.Imaginary - here.Imaginary) / ratio, s.Radius / ratio, s.Strength, Danger(s.Level), $"{s.Level}"));
 
-        bool inside = Game.StormAt(me) > 0.1f;
         if (carrier.Broken)
         {
             Host.Hud.Warn($"Crashed! Back / Enter: call the rescue, {Courier.RescuePrice + Courier.RepairPrice:0} credits", true);
@@ -131,14 +135,27 @@ public partial class CourierView : GameView
             return;
         }
         string hull = carrier.Hull < 1 ? $"   Hull {carrier.Hull * 100:0}%" : "";
+        void Warn(in Storm s, string text, bool urgent = false) => Host.Hud.Warn($"{Levels[s.Level - 1].Name}, level {s.Level}{text}{hull}", urgent, $"{s.Level}", Danger(s.Level));
+        bool home = Courier.ZoneOf(me) != Zone.Travel, landed = me.Phase != FlightPhase.Flying;
+        var ahead = Game.StormAhead(me, home ? 20 : 7);
+        var over = Game.StormOver(here);
+        bool inside = Game.StormOf(me) is { } f && f.Force > 0.1f * f.Storm.Force;
         if (inside)
-            Host.Hud.Warn((Courier.Reach[carrier.Wings].Storm > 0.3f ? "STORM! Turn away and climb, or zoom in" : "Storm") + hull, true);
-        else if (Game.StormAhead(me, 7) is not null)
         {
-            float way = Game.Weather.Storms.Min(s => (float)(s.Middle - here).Magnitude - s.Radius);
-            Host.Hud.Warn($"Storm ahead{(way > 20 ? $", {way:0} m" : "")}{hull}", false);
+            var s = Game.StormOf(me)!.Value.Storm;
+            Warn(s, home ? "! Land at once" : s.ToTheGround ? "! Turn away, or land" : "! Climb, or zoom in to pass below", true);
         }
-        else if (Courier.ZoneOf(me) == Zone.Home && !carrier.OnPad && Game.Weather.StormAt(here) > 0.1f) Host.Hud.Warn("Storm above. Do not zoom out here" + hull, false);
+        else if (landed || Game.InDome(me))
+        {
+            string safe = landed ? "You are safe on the ground" : "The dome protects you";
+            if (over is { ToTheGround: true } o) Warn(o, $". {safe}{(o.Leaves(here) is > 0 and < 600 and var left ? $", it passes in {Clock(left)}" : "")}");
+            else if (ahead is { } next) Warn(next.Storm, $" in {Clock(next.Time)}. {safe}");
+            else if (hull != "" && !carrier.OnPad) Host.Hud.Warn(hull.Trim() + ". Any landing pad repairs it", false);
+        }
+        else if (ahead is { } next)
+            Warn(next.Storm, $" in {Math.Ceiling(next.Time):0} s. " + (home ? "Land, or get away" : Courier.ClearsTop(next.Storm, carrier.Wings) ? "Go around, or climb above it"
+                : next.Storm.ToTheGround ? "Go around, or land" : "Go around, or zoom in to pass below"));
+        else if (home && over is { } weak) Warn(weak, " above. Do not zoom out here");
         else if (hull != "") Host.Hud.Warn(hull.Trim() + ". Any landing pad repairs it", false);
         if (inside && _time > _nextAlarm)
         {
@@ -195,7 +212,8 @@ public partial class CourierView : GameView
     {
         bool open = Host.Pilot.Choosing = carrier.OnPad;
         if (open != _stood) _showMap = _stood = open; // opens with the board, and is out of the way after taking off
-        Host.Hud.PlaceMessages(open ? 0.86f : 0.5f, open ? 0 : -190);
+        Host.Hud.PlaceMessages(open ? 0.82f : 0.5f, open ? 0 : -190);
+        Host.Hud.LowWarning = open;
         bool map = _showMap && Host.Terrain.HasGround;
         Host.Map.Replaced = map;
         var screen = GetViewport().GetVisibleRect().Size;
@@ -255,7 +273,7 @@ public partial class CourierView : GameView
         {
             Hold.Standing => "Take off first",
             Hold.NoEnergy => "Not enough energy",
-            Hold.Settlement => inwards ? "No dives near settlements" : "Leave the settlement first",
+            Hold.Settlement => inwards ? "No dives near settlements" : "Climb above the dome, or fly out of it",
             _ => "Home scale. Let go, then press again to go on",
         };
     }

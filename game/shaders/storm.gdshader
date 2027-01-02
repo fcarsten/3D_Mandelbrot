@@ -1,7 +1,7 @@
 shader_type spatial;
 render_mode unshaded, skip_vertex_transform, cull_disabled, shadows_disabled, depth_draw_never;
 
-// A puff of a storm cloud, always facing the viewer. INSTANCE_CUSTOM: seed, height within the cloud (0 to 1), strength, lightning.
+// A puff of a storm cloud, always facing the viewer. INSTANCE_CUSTOM: level (1 to 5) + seed, height within the cloud (0 to 1), strength, lightning.
 
 uniform bool ridge = false;
 uniform float water_level = 0.4;
@@ -13,12 +13,15 @@ uniform sampler2D depth : hint_depth_texture, filter_nearest;
 #include "res://shaders/mist.gdshaderinc"
 
 varying flat vec4 puff;
+varying flat float dark; // 0 for a shower to 1
 varying vec4 veil;
 varying float fade;
 varying float size;
 
 void vertex() {
     puff = INSTANCE_CUSTOM;
+    dark = (floor(puff.x) - 1.0) / 4.0;
+    puff.x = fract(puff.x);
     vec3 middle = MODEL_MATRIX[3].xyz;
     size = length(MODEL_MATRIX[0].xyz);
     vec3 at = (VIEW_MATRIX * vec4(middle, 1.0)).xyz;
@@ -37,9 +40,9 @@ void fragment() {
     float cover = smoothstep(0.05, 0.4, 1.0 - r + (n - 0.5) * 1.3) * smoothstep(1.0, 0.75, r);
     vec4 behind = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, texture(depth, SCREEN_UV).r, 1.0);
     float soft = clamp((VERTEX.z - behind.z / behind.w) / (0.3 * size), 0.0, 1.0); // no edges where it touches the land
-    ALPHA = cover * soft * fade * 0.93;
+    ALPHA = cover * soft * fade * mix(0.7, 0.95, min(1.0, 2.0 * dark));
     float up = clamp(puff.y + 0.25 * (0.5 - UV.y) + 0.9 * (n - 0.5), 0.0, 1.0);
     vec3 light = haze_color * 0.75 + sun_color * 0.12;
-    ALBEDO = light * mix(0.13, 0.95, up * up) * vec3(0.92, 0.96, 1.05) + vec3(0.75, 0.8, 1.0) * puff.w * (0.3 + n);
+    ALBEDO = light * mix(mix(0.5, 0.05, sqrt(dark)), mix(1.0, 0.62, dark), up * up) * mix(vec3(0.97, 0.99, 1.02), vec3(0.9, 0.9, 1.1), dark) + vec3(0.75, 0.8, 1.0) * puff.w * (0.3 + n);
     FOG = vec4(veil.rgb, veil.a * 0.6); // stays visible from afar
 }

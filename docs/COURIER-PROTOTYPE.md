@@ -65,8 +65,8 @@ better wings open more. **Both are needed:** at 10× out, 10 km take 48 s whatev
 | Wings | Zoom out | Area around the first settlement | Settlements with seed 1 | Range of a tank | Felt of a storm | Price |
 |---|---|---|---|---|---|---|
 | First | 4× | 6.5 km | 6 | 4.2 km | All | |
-| Better | 12× | 17 km | 5 more | 12.6 km | Half | 600 |
-| Best | 40× | No limit, up to 45 km used | 5 more | 42 km | A quarter | 2000 |
+| Better | 12× | 17 km | 5 more | 12.6 km | 60% | 600 |
+| Best | 40× | No limit, up to 45 km used | 5 more | 42 km | 45% | 2000 |
 
 - Wings are the last line on the board of every settlement.
 - Jobs lead to areas that the wings can reach. Only the fourth line of a board may offer more, marked "needs better wings", as something to look forward to.
@@ -83,11 +83,10 @@ better wings open more. **Both are needed:** at 10× out, 10 km take 48 s whatev
 
 - The zone follows from the scale. Zooming always stops at the home scale; to go on to the other side, the player releases
   the button and presses again. So nobody slips from travel into a dive, and returning needs no care.
-- **Approaching a settlement** brings the scale back to home by itself. The largest scale allowed is the distance divided by 45 m, so zooming out 4× ends
-  gradually from 180 m on, and nobody can land in a settlement while zoomed out. Zoomed out, a settlement never looks closer than 45 m. Leaving, the scale may grow in the same
-  way. Who is too fast to zoom in time is slowed down. Flying to a settlement in a dive ends the dive.
-- **Passing over a settlement:** whoever holds the button for zooming out keeps the scale and flies on, but cannot go down there. Letting go means being
-  taken in.
+- **Domes:** around each settlement stands a translucent dome (`DomeView`), 45 m in radius and 18 m high as the player sees it, at any scale from home outwards. **Who flies into it is
+  brought to home scale, who flies above it passes over.** The largest scale allowed at its edge is the distance divided by its radius at the height of the player, so the scale shrinks gradually
+  and nobody can land in a settlement while zoomed out. Who is too fast to zoom in time is slowed down, and who comes from above waits at that height until the scale has followed.
+  Zooming out is possible outside the dome or above it. The dome also keeps storms out. Flying to a settlement in a dive ends the dive.
 - Zooming keeps the place, so a dive ends where it began.
 - **Empty tank:** the game zooms back to the home scale by itself, at the same place. Cargo and treasures stay on board.
 - Travel and dives need energy for a few seconds at least (5 units); otherwise the zoom does not start. Nor does it while standing.
@@ -158,22 +157,41 @@ travel, a living one on the same flight cannot stand it.
 
 ### Storms and winds
 
-They exist at travel scale only: not felt at home, fully from 5 times out (`Weather.cs`). They follow from the seed and the time alone, so they are not part of
-the state, and everybody sees the same.
+They follow from the seed and the time alone (`Weather.cs`), so they are not part of the state, and everybody sees the same. Winds and weak storms are felt when
+zoomed out only, fully from 5 times out. Storms have five levels:
 
-- **Storms:** up to seven at a time, of 300 to 700 m radius, for 7 minutes each, between settlements. They drift by 2 to 6 m/s. Inside,
-  - gusts push to all sides, and a **downdraft** presses the craft to the ground. It is gentle at the rim and stronger than any climb in the middle,
-  - contact with the ground costs **hull**, and with no hull left the craft **crashes**. Every pad repairs the hull for free,
-  - travel costs up to 4 times as much energy, fragile cargo loses up to 3% per second, boost is impossible, and zooming is slower.
-- **How much of this a player feels depends on the wings.** Of 24 flights by a bot through the middle of a storm of 500 m with the first wings, all crashed when flying
-  on without care, after about 4 s, and 18 when climbing at full power; none when turning away or zooming in one second after entering. With better wings none crash, but the hull suffers; the best ones do not touch the ground. A unit test keeps this.
-- **Ways to deal with one:** go around, or zoom in and pass below it for free, but slowly.
+| Level | Name | Force | Reaches up to | Flown over with | Felt at home scale | Share of storms |
+|---|---|---|---|---|---|---|
+| 1 | Shower | 0.35 | 90 m | First wings, at 23 m in the display | No | 28% |
+| 2 | Squall | 0.6 | 200 m | Better wings | No | 27% |
+| 3 | Storm | 0.8 | 350 m | Better wings, almost at the highest flight | Yes | 22% |
+| 4 | Severe storm | 1 | 700 m | Best wings | Yes | 15% |
+| 5 | Hurricane | 1.3 | 1100 m | Best wings, almost at the highest flight | Yes | 8% |
+
+- **Up to eight at a time**, for 7 minutes each, between settlements, with a radius of 310 m (level 1) to 820 m (level 5). Weak ones drift by 2 to 6 m/s, those from level 3
+  on by 9 to 13, so that waiting for one to pass takes about a minute.
+- **Calm start:** no storm begins in the first 3 minutes of a game, and only levels 1 and 2 until 8 minutes.
+- **Inside,** gusts push to all sides, and a **downdraft** presses the craft to the ground; both are gentle at the rim. Contact with the ground costs **hull**, more with the level, and
+  with no hull left the craft **crashes**. Every pad repairs the hull for free. Travel costs up to 5 times as much energy, fragile cargo suffers, boost is impossible, and zooming is slower.
+- **Ways to deal with one:** go around; climb above it, if the wings reach that high; below level 3, zoom in and pass under it for free, but slowly.
+- **From level 3 on a storm reaches the ground,** so zooming in does not help. Who stands on the ground is safe, anywhere, and so is everyone in the dome of a settlement. Of 24 bots
+  that landed after the warning, all stayed unharmed at any level; of those caught at home scale above dry land who then landed at once, about one in ten crashed.
 - **After a crash** the craft lies at home scale and nothing helps but the rescue, for 30 credits more than usual. All cargo is damaged, fragile cargo most.
+- **How much a player feels depends on the wings.** Crashes of 16 flights by a bot, zoomed out as far as possible through the middle of a storm of 500 m, and the hull left to the others:
+
+| Level | First wings, straight on | First, full climb | First, zooming in | First, turning back | Better, straight on | Best, straight on |
+|---|---|---|---|---|---|---|
+| 1 | 0, 62% | 0 | 0 | 0 | 0 | 0 |
+| 2 | 16 | 0 | 0 | 0 | 0, 90% | 0 |
+| 3 | 16 | 9 | 16 | 0, 94% | 0, 75% | 0 |
+| 4 | 16 | 16 | 16 | 0, 83% | 0, 50% | 0 |
+| 5 | 16 | 16 | 16 | 0, 60% | 8, 21% | 0, 99% |
+
 - **Winds:** up to four at a time, for 11 minutes each, 760 m wide, along a curve from one settlement to another. In the middle they carry a player with 13 units per
   second of their own scale, where calm flight has 21. So with the wind one is about 1.6 times as fast, against it less than half.
-- **Warnings:** storms can be seen from afar as dark clouds with lightning, winds as white streaks. Both maps show storms with a danger
-  triangle, the map of the world also where they will be in two minutes, and the winds. In flight, a yellow triangle appears 7 s before entering a storm and when one
-  hangs above at home scale, a red one with an alarm inside. The HUD names the wind and the energy per second.
+- **Warnings:** storms can be seen from afar as clouds, higher and darker with the level, from level 3 on with lightning; winds as white streaks. The sign of a storm is a triangle with
+  its level, from pale yellow over orange and red to violet. Both maps show it, the map of the world also where storms will be in two minutes, and the winds. In flight it appears with
+  advice 7 s before entering a storm, 20 s at home scale, and blinks with an alarm inside. On the ground it tells when the storm will have passed. The HUD names the wind and the energy per second.
 - On average, a strong storm lies on 10 to 45% of the ways below 6 km. A unit test keeps it there.
 
 ### Treasures and sonar
@@ -205,7 +223,7 @@ no energy, so there is always a way out of debt.
 |---|---|---|
 | Rules | `src/Mandel.Games/Courier.cs`, `CourierJobs.cs`, `Settlement.cs`, `SettlementFinder.cs`, `Weather.cs`; planned: `CourierTreasures.cs` | Zones, energy, jobs, treasures, upgrades, `Write` / `Read` |
 | Bot | `src/Mandel.Games/CourierBot.cs` | Plays through the normal controls, for tests |
-| Display | `game/Games/CourierView.cs`, `CourierMap.cs`, `WeatherView.cs`, `SettlementView.cs`, `SettlementShape.cs`, `PadPaint.cs` | Board, map, houses, parcel, treasure, texts, sounds |
+| Display | `game/Games/CourierView.cs`, `CourierMap.cs`, `WeatherView.cs`, `SettlementView.cs`, `DomeView.cs`, `SettlementShape.cs`, `PadPaint.cs` | Board, map, houses, parcel, treasure, texts, sounds |
 | Entry | `game/Main.cs` | `game=courier`, with its own file for sliders (`Tuning.Profile`) |
 
 **State**
@@ -312,10 +330,11 @@ Dangers come from the world itself, and the map warns of them. Monsters later, i
 - [x] Storms at travel scale: drift, seen from afar and on the map, drain the tank. Fly around, or zoom in and pass below slowly. They follow from seed
       and time, so they need no state of their own
 - [x] Winds that carry along or hold back, shown on the map, as a reason for other ways than the straight one
-- [x] A way to pass over a settlement without being taken in: holding the button for zooming out
+- [x] A way to pass over a settlement without being taken in: a visible dome to fly into or above
 - [x] Bot that flies around storms, and tests
 - [x] Storms that can bring a player down, depending on the wings; hull, crash, warnings; areas that open with better wings
-- [ ] **The owner plays:** are storms now a reason to go around? Is holding the button intuitive?
+- [x] Five levels of storms, from 3 on down to the ground; safe when landed; calm start
+- [ ] **The owner plays:** are the five levels fair and different enough? Are the domes intuitive?
 
 ### Step 5: daily contract
 

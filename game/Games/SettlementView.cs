@@ -24,6 +24,7 @@ internal sealed partial class SettlementView : Node3D
     private readonly Decal _pad;
     private readonly MeshInstance3D _wheel;
     private readonly Beacon _beam = new();
+    private readonly DomeView _dome = new();
     private readonly Color _color;
     private double _time;
 
@@ -42,6 +43,7 @@ internal sealed partial class SettlementView : Node3D
         var mast = Put(kit.Mast, 10, 0, 0, 0.6f);
         mast.AddChild(_wheel = new MeshInstance3D { Mesh = kit.Wheel, MaterialOverride = material, Position = new Vector3(0, SettlementShape.MastHeight - 1.2f, 0.3f) });
         AddChild(_beam);
+        AddChild(_dome);
 
         MeshInstance3D Put(Mesh mesh, float x, float z, float lift, float turn, bool small = false)
         {
@@ -88,6 +90,10 @@ internal sealed partial class SettlementView : Node3D
         _wheel.Rotation = new Vector3(0, 0, (float)(_time * 0.9 % Mathf.Tau));
 
         double way = _place.Distance(me.View);
+        bool home = Courier.ZoneOf(me) == Zone.Home;
+        float clear = !ground || dive || distance > Near ? 0 : (1 - Mathf.SmoothStep(Near * 0.6f, Near, distance)) * (home ? Mathf.Lerp(0.12f, 0.5f, Mathf.SmoothStep(30, 60, distance)) : 1);
+        _dome.Show(clear > 0 ? middle with { Y = host.Surface(middle.X, middle.Z) } : middle, Settlement.Radius, Courier.DomeHeight,
+            new Color(mark == Mark.Goal ? Gold : _color.Lightened(0.45f), clear));
         _beam.Visible = ground && !dive && way > 90;
         if (!_beam.Visible) return;
         // Beyond the grids, the height does not matter.

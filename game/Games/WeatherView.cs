@@ -21,6 +21,7 @@ internal sealed partial class WeatherView : Node3D
     private readonly Random _random = new(5);
     private readonly float[] _flash = new float[MostStorms];
     private readonly (float Now, float Goal)[] _ground = new (float, float)[(AirStream.Parts + 1) * MostStreams]; // height of the land below the winds
+    private readonly float[] _land = new float[MostStorms]; // height of the land below the storms
     private int _turn;
     private double _time, _nextFlash = 3;
     private float _thunderIn = -1, _thunderVolume;
@@ -50,29 +51,38 @@ internal sealed partial class WeatherView : Node3D
     public void Show(GameHost host, Courier game, in DroneState me, double delta)
     {
         _time += delta;
-        Visible = host.Terrain.HasGround && Courier.ZoneOf(me) != Zone.Dive;
+        Visible = host.Terrain.HasGround;
         if (!Visible) return;
         var weather = game.Weather;
         float ratio = (float)(me.View.Width / Courier.HomeWidth), felt = Courier.Exposure(me.View.Width);
         var here = Courier.PlaceOf(me.View.Point);
         Vector3 Scene(Complex place, float height) => new((float)(place.Real - here.Real) / ratio, height, (float)(place.Imaginary - here.Imaginary) / ratio);
-        ShowStorms(host, weather, ratio, felt, Scene, delta);
+        if (Courier.ZoneOf(me) == Zone.Dive) _clouds.Send(0);
+        else ShowStorms(host, weather, ratio, felt, Scene, delta);
         int count = ShowWinds(host, weather, ratio, felt, Scene, delta);
-        count = ShowRain(host, game.StormAt(me), me, count, delta);
+        count = ShowRain(host, game.StormOver(here), here, ratio, me, count, delta);
         _streaks.Send(count);
     }
 
     private void ShowStorms(GameHost host, Weather weather, float ratio, float felt, Func<Complex, float, Vector3> scene, double delta)
     {
         var eye = host.Camera.GlobalPosition;
-        // At home scale the clouds hang high above; zoomed out, the player is among them.
-        float foot = Mathf.Lerp(170, 5, Mathf.Sqrt(felt));
+        // At home scale the clouds hang above, strong ones lower; zoomed out, the player is among them, or above.
+        (float Foot, float Tall) Size(in Storm storm)
+        {
+            float foot = Mathf.Lerp(storm.ToTheGround ? 75 : 170, 4, Mathf.Sqrt(felt));
+            return (foot, Mathf.Clamp(storm.Top / ratio - foot, Mathf.Lerp(120, 8, Mathf.Sqrt(felt)), 260));
+        }
         int storms = Math.Min(MostStorms, weather.Storms.Count), count = 0;
         for (int s = 0; s < storms; s++)
         {
             var storm = weather.Storms[s];
-            var middle = scene(storm.Middle, foot);
-            float radius = storm.Radius / ratio, tall = Math.Min(radius * 1.1f, 260);
+            var (foot, tall) = Size(storm);
+            var middle = scene(storm.Middle, 0);
+            float land = middle.LengthSquared() < 1500 * 1500 ? host.Surface(middle.X, middle.Z) : 0;
+            _land[s] = Mathf.Lerp(_land[s], land, 1 - MathF.Exp(-3 * (float)delta));
+            middle.Y = _land[s] + foot;
+            float radius = storm.Radius / ratio;
             for (int i = 0; i < Puffs; i++)
                 _order[count++] = (-eye.DistanceSquaredTo(middle + _shape[i].At * new Vector3(radius, tall, radius)), s, i);
         }
@@ -82,9 +92,10 @@ internal sealed partial class WeatherView : Node3D
             var (_, s, i) = _order[k];
             var storm = weather.Storms[s];
             var (at, size, seed) = _shape[i];
-            float radius = storm.Radius / ratio, tall = Math.Min(radius * 1.1f, 260);
-            var place = scene(storm.Middle, foot) + at * new Vector3(radius, tall, radius);
-            _clouds.Put(k, Vector3.Right * (size * radius), Vector3.Up, place, new Color(seed, at.Y, storm.Strength, _flash[s] * Math.Max(0, 1 - 1.5f * Math.Abs(seed - 0.4f))));
+            var (foot, tall) = Size(storm);
+            float radius = storm.Radius / ratio;
+            var place = scene(storm.Middle, _land[s] + foot) + at * new Vector3(radius, tall, radius);
+            _clouds.Put(k, Vector3.Right * Math.Min(size * radius, 4 + 0.7f * tall), Vector3.Up, place, new Color(storm.Level + 0.98f * seed, at.Y, storm.Strength, _flash[s] * Math.Max(0, 1 - 1.5f * Math.Abs(seed - 0.4f))));
         }
         _clouds.Send(count);
 
@@ -94,7 +105,7 @@ internal sealed partial class WeatherView : Node3D
             int s = _random.Next(storms);
             var storm = weather.Storms[s];
             _nextFlash = _time + 1 + 4 * _random.NextDouble();
-            if (storm.Strength > 0.4f)
+            if (storm.Strength > 0.4f && storm.ToTheGround)
             {
                 _flash[s] = 1.6f;
                 float away = scene(storm.Middle, 0).Length() * ratio / storm.Radius; // in radii
@@ -144,20 +155,21 @@ internal sealed partial class WeatherView : Node3D
         return count;
     }
 
-    /// <summary>Rain around the viewer, while in a storm.</summary>
-    private int ShowRain(GameHost host, float storm, in DroneState me, int count, double delta)
+    /// <summary>Rain around the viewer, below the top of a storm. The stronger, the denser and the more slanted.</summary>
+    private int ShowRain(GameHost host, Storm? over, Complex here, float ratio, in DroneState me, int count, double delta)
     {
-        if (storm < 0.03f) return count;
+        if (over is not { } storm || me.Chosen * ratio > storm.Top * 0.9f) return count;
+        float share = storm.At(here) * (0.3f + 0.14f * storm.Level);
         var eye = host.Camera.GlobalPosition;
-        var wind = new Vector3(6, -42, 3);
+        var wind = new Vector3(6, -42, 3) * new Vector3(0.5f * storm.Level, 1, 0.5f * storm.Level);
         _fallen += (wind - new Vector3(me.Velocity.X, 0, me.Velocity.Z)) * (float)delta;
         _fallen = new Vector3(Mathf.PosMod(_fallen.X, RainBox), Mathf.PosMod(_fallen.Y, RainBox), Mathf.PosMod(_fallen.Z, RainBox));
         var line = wind.Normalized() * 2.2f;
-        foreach (var d in _drops)
+        foreach (var d in _drops.AsSpan(0, Drops * (1 + storm.Level) / 6))
         {
             var p = d + _fallen;
             var at = eye + new Vector3(p.X % RainBox, p.Y % RainBox, p.Z % RainBox) - Vector3.One * (RainBox / 2);
-            _streaks.Put(count++, Vector3.Right * 0.012f, line, at, new Color(0.75f, 0.8f, 0.9f, 0.5f * storm));
+            _streaks.Put(count++, Vector3.Right * 0.012f, line, at, new Color(0.75f, 0.8f, 0.9f, 0.5f * share));
         }
         return count;
     }

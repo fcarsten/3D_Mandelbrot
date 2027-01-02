@@ -78,7 +78,7 @@ public sealed class Courier(int seed = 1, int settlements = 16) : GameMode
     public const float Tank = 100;
     public const float PadRadius = 15;        // within which a landing counts
     public const float NoDiving = 150;        // around settlements
-    public const float NoTravel = 50;         // around settlements, a little more than where home scale is enforced
+    public const float DomeHeight = 18;       // in units of the player's own scale, as is its radius when zoomed out, Settlement.Radius
     public const float HighestFlight = 30;    // above the land. Speed grows with height, which would be free fast travel
     public const float LeastEnergy = 5;       // to start zooming
     private const double Deepest = HomeWidth / 50;
@@ -87,7 +87,7 @@ public sealed class Courier(int seed = 1, int settlements = 16) : GameMode
 
     /// <summary>For each kind of wings: how many times a player can zoom out, size of the area in which they get jobs, in units around the first settlement,
     /// price, and how much of a storm they feel.</summary>
-    public static readonly (double Zoom, double Area, int Price, float Storm)[] Reach = [(4, 6500, 0, 1), (12, 17000, 600, 0.5f), (40, 1e9, 2000, 0.25f)];
+    public static readonly (double Zoom, double Area, int Price, float Storm)[] Reach = [(4, 6500, 0, 1), (12, 17000, 600, 0.6f), (40, 1e9, 2000, 0.45f)];
     private const float BoostCost = 1, Filling = 25;     // per second
 
     public const float FirstCredits = 20, EnergyPrice = 0.2f, RescuePrice = 40, RepairPrice = 30, MostDebt = 100;
@@ -99,7 +99,7 @@ public sealed class Courier(int seed = 1, int settlements = 16) : GameMode
     private const float StormCost = 3;        // share on top of the usual cost, with the first wings
     private const float GustSpeed = 30, DownSpeed = 70; // in a storm, with the first wings
     private const float ContactHeight = 0.4f; // above the least height of the craft
-    private const float HullLoss = 0.55f;     // per second of contact in the middle of a storm, with the first wings
+    private const float HullLoss = 0.6f;      // per second of contact in the middle of a storm of level 4, with the first wings
     private const float StormHarm = 0.03f;    // to fragile cargo, per second
     private const float TimeToConfirm = 5;
     private const int MostSettlements = 250;
@@ -110,11 +110,12 @@ public sealed class Courier(int seed = 1, int settlements = 16) : GameMode
     private readonly Random _random = new(seed);
     private int _seed = seed;
     private Weather? _weather;
+    private Rules _rules = Rules.Default; // of the world, as of the latest tick
     private int _now; // tick
 
     public IReadOnlyList<Settlement> Settlements => _settlements;
 
-    /// <summary>Storms and winds, as of the latest tick. They matter at travel scale only.</summary>
+    /// <summary>Storms and winds, as of the latest tick.</summary>
     public Weather Weather => _weather ??= new Weather(_seed, _settlements);
 
     /// <summary>A place in units at home scale, as used by <see cref="Weather"/>.</summary>
@@ -123,35 +124,89 @@ public sealed class Courier(int seed = 1, int settlements = 16) : GameMode
     /// <summary>How much the weather is felt at a scale: not at home, fully from 5 times out.</summary>
     public static float Exposure(double width) => Math.Clamp((float)Math.Log(width / HomeWidth, 5), 0, 1);
 
-    /// <summary>Strength of the storm a player is in, 0 to 1.</summary>
-    public float StormAt(in DroneState s) => ZoneOf(s) == Zone.Travel ? Weather.StormAt(PlaceOf(s.View.Point)) * Exposure(s.View.Width) : 0;
+    /// <summary>How hard a storm shakes someone who flies with the scale and height of a player at a place: 0 to <see cref="Storm.Force"/>. Weak storms
+    /// hang above those at home scale, and every storm ends at some height.</summary>
+    private static float Felt(in Storm storm, Complex place, in DroneState s)
+    {
+        float height = s.Chosen * (float)(s.View.Width / HomeWidth);
+        float depth = Storm.Smooth(4 * (1 - height / storm.Top)) * (storm.ToTheGround ? 1 : Exposure(s.View.Width));
+        return depth > 0 ? storm.At(place) * storm.Force * depth : 0;
+    }
+
+    /// <summary>The storm that shakes a player most, and how hard. Nobody feels one who stands on the ground, or is in the dome of a settlement.</summary>
+    public (Storm Storm, float Force)? StormOf(in DroneState s)
+    {
+        if (s.Phase != FlightPhase.Flying) return null;
+        var here = PlaceOf(s.View.Point);
+        (Storm, float)? worst = null;
+        float most = 0;
+        foreach (var storm in Weather.Storms) if (Felt(storm, here, s) is var f && f > most) (most, worst) = (f, (storm, f));
+        return worst != null && InDome(s) ? null : worst;
+    }
+
+    /// <summary>Whether a player is at home scale in the dome of a settlement, which keeps storms out.</summary>
+    public bool InDome(in DroneState s) => ZoneOf(s) == Zone.Home && s.Chosen < DomeHeight && Nearest(s).Distance < DomeRadius(s.Chosen);
+
+    public float StormAt(in DroneState s) => StormOf(s)?.Force ?? 0;
+
+    /// <summary>The strongest storm over a place, whether it is felt there or not.</summary>
+    public Storm? StormOver(Complex place)
+    {
+        Storm? worst = null;
+        foreach (var s in Weather.Storms) if (s.At(place) > 0.1f && s.Level > (worst?.Level ?? 0)) worst = s;
+        return worst;
+    }
+
+    /// <summary>Whether these wings carry a player over the top of a storm.</summary>
+    public static bool ClearsTop(in Storm storm, int wings) => HighestFlight * Reach[wings].Zoom >= storm.Top;
+
+    /// <summary>Radius at a height of the dome around each settlement, in units of the player's own scale; 0 above it.</summary>
+    public static float DomeRadius(float height) => Settlement.Radius * MathF.Sqrt(Math.Max(0, 1 - height * height / (DomeHeight * DomeHeight)));
+
+    /// <summary>Height above the pad of a settlement, or above the land below the player if that is less.</summary>
+    private float HeightOver(Player p, int settlement)
+    {
+        var s = p.State;
+        var o = s.View.OffsetTo(_settlements[settlement].Pad);
+        if (p.Ground is not { } ground || o.Magnitude > 2 * Settlement.Radius || !ground.Covers(s.View) || float.IsNaN(s.Y)) return s.Chosen;
+        return Math.Clamp(s.Y - _rules.Surface(ground.Height(s.View, (float)o.Real, (float)o.Imaginary)), 0, s.Chosen);
+    }
 
     /// <summary>How much of a storm a player feels, 0 to 1. Better wings take away a part.</summary>
     public float Shaken(in DroneState s, Carrier c) => StormAt(s) * Reach[c.Wings].Storm;
 
-    /// <summary>Seconds until a player who flies on like this is in a storm: 0 inside, null if there is none within this time.</summary>
-    public float? StormAhead(in DroneState s, float within)
+    /// <summary>The storm that a player who flies on like this, or stays, will be in first, and in how many seconds. Null if there is none within this time.</summary>
+    public (Storm Storm, float Time)? StormAhead(in DroneState s, float within)
     {
-        if (ZoneOf(s) != Zone.Travel) return null;
         Complex here = PlaceOf(s.View.Point), way = new Complex(s.Velocity.X, s.Velocity.Z) * (s.View.Width / HomeWidth);
-        for (float t = 0; t <= within; t += 0.25f) if (Weather.StormAt(here + way * t) > 0.1f) return t;
+        for (float t = 0; t <= within; t += 0.25f)
+            foreach (var storm in Weather.Storms)
+                if (Felt(storm, here + (way - storm.Drift) * t, s) > 0.1f * storm.Force) return (storm, t);
         return null;
     }
 
     /// <summary>Steady wind in units per second of the player's own scale: x, and z.</summary>
     public Vector2 WindAt(in DroneState s)
     {
-        if (ZoneOf(s) != Zone.Travel) return Vector2.Zero;
-        var w = Weather.WindAt(PlaceOf(s.View.Point)) * WindSpeed * Exposure(s.View.Width);
+        if (s.Phase != FlightPhase.Flying) return Vector2.Zero;
+        var here = PlaceOf(s.View.Point);
+        var w = ZoneOf(s) == Zone.Travel ? Weather.WindAt(here) * WindSpeed * Exposure(s.View.Width) : 0;
+        // Storms turn around their middle.
+        if (StormOf(s) is { } felt && here - felt.Storm.Middle is { Magnitude: > 1 } o) w += o / o.Magnitude * Complex.ImaginaryOne * (0.6 * WindSpeed * felt.Force);
         return new Vector2((float)w.Real, (float)w.Imaginary);
     }
 
     public override Vector3 Wind(World world, Player player)
     {
         Weather.Update(world.Tick);
+        _rules = world.Rules;
+        if (Find(player.Id) is not { Broken: false } c) return Vector3.Zero;
         var wind = WindAt(player.State);
-        float shaken = Find(player.Id) is { Broken: false } c ? Shaken(player.State, c) : 0;
-        return new Vector3(wind.X, 0, wind.Y) + Weather.Gust * new Vector3(GustSpeed * shaken, DownSpeed * shaken * shaken, GustSpeed * shaken); // gentle at the rim
+        float shaken = Shaken(player.State, c);
+        var gust = Weather.Gust * new Vector3(GustSpeed * shaken, DownSpeed * shaken * shaken, GustSpeed * shaken); // gentle at the rim
+        // Near the ground the air is slower, so that landing is possible in weak storms, and with luck in others.
+        float low = shaken > 0 ? Math.Clamp((player.State.Chosen - player.State.Craft.Clearance) / 6, 0.2f, 1) : 1;
+        return new Vector3(wind.X, 0, wind.Y) * low + gust * new Vector3(low, 1, low);
     }
 
     /// <summary>The least wings with which a player gets jobs to or from a settlement.</summary>
@@ -224,7 +279,7 @@ public sealed class Courier(int seed = 1, int settlements = 16) : GameMode
         return !c.Ready ? Hold.Release
             : player.State.Phase != FlightPhase.Flying ? Hold.Standing
             : c.Energy < LeastEnergy ? Hold.NoEnergy
-            : Nearest(player.State).Distance < (inwards ? NoDiving : NoTravel) ? Hold.Settlement : Hold.None;
+            : Nearest(player.State) is var (index, distance) && distance < (inwards ? NoDiving : DomeRadius(HeightOver(player, index)) * 1.1f) ? Hold.Settlement : Hold.None;
     }
 
     public override ZoomRange ZoomRange(World world, Player player)
@@ -245,25 +300,27 @@ public sealed class Courier(int seed = 1, int settlements = 16) : GameMode
             input = input with { Buttons = input.Buttons & ~Buttons.Boost, Zoom = input.Zoom * (1 - 0.6f * shaken) };
         if (c.Energy <= 0) // back to home scale
             input = input with { Buttons = input.Buttons & ~Buttons.Boost, Zoom = ZoneOf(s) switch { Zone.Travel => 1, Zone.Dive => -1, _ => input.Zoom } };
-        input = NearSettlement(s, input);
+        input = NearSettlement(player, input);
         return input with { Climb = Math.Min(input.Climb, Math.Max(-1, (HighestFlight - s.Chosen) / 3)) };
     }
 
     /// <summary>
     /// Brings everyone who approaches a settlement to home scale, gradually. Zoomed out, a player never sees it closer than its own radius:
     /// the scale shrinks with the distance, and may grow with it again when leaving. Who is too fast for that is slowed down.
-    /// Holding the button for zooming out means passing over the settlement, which is possible at any scale, but not landing.
+    /// This happens inside a dome, which has the same size for a player at any scale from home outwards. Who flies above it passes over the settlement.
     /// </summary>
-    private PilotInput NearSettlement(in DroneState s, PilotInput input)
+    private PilotInput NearSettlement(Player player, PilotInput input)
     {
+        var s = player.State;
         const float firm = 8, leaveDive = -0.6f;
         const float pace = 0.65f, drag = 0.9f; // share of the distance per second that zooming can keep up with; how quickly any craft slows down
         var (index, distance) = Nearest(s);
         switch (ZoneOf(s))
         {
             case Zone.Travel:
-                if (input.Zoom < -0.5f) return distance < s.View.Width / HomeWidth * Settlement.Radius ? input with { Climb = Math.Max(0, input.Climb) } : input;
-                float excess = (float)(s.View.Width / HomeWidth * Settlement.Radius / Math.Max(distance, 1)); // 1 at the largest scale allowed here
+                float radius = DomeRadius(HeightOver(player, index));
+                if (radius <= 0) return input;
+                float excess = (float)(s.View.Width / HomeWidth * radius / Math.Max(distance, 1)); // 1 at the largest scale allowed here
                 float speed = MathF.Sqrt(s.Velocity.X * s.Velocity.X + s.Velocity.Z * s.Velocity.Z), slow = 1;
                 var way = s.View.OffsetTo(_settlements[index].Pad);
                 float fastest = pace * Math.Min((float)way.Magnitude, Settlement.Radius);
@@ -272,7 +329,9 @@ public sealed class Courier(int seed = 1, int settlements = 16) : GameMode
                     float room = (float)way.Magnitude - Settlement.Radius, needed = (speed - fastest) / drag;
                     slow = Math.Clamp(fastest / speed + (room - needed) / 10, 0, 1);
                 }
-                return input with { Zoom = Math.Clamp(Math.Max(input.Zoom, firm * MathF.Log(excess)), -1, 1), Forward = input.Forward * slow, Right = input.Right * slow };
+                // Who comes from above waits at that height until the scale has followed.
+                return input with { Zoom = Math.Clamp(Math.Max(input.Zoom, firm * MathF.Log(excess)), -1, 1), Forward = input.Forward * slow, Right = input.Right * slow,
+                    Climb = Math.Max(input.Climb, Math.Clamp(5 * (excess - 1) - 1, -1, 0)) };
             case Zone.Dive when distance < NoDiving:
                 return input with { Zoom = Math.Min(input.Zoom, leaveDive) };
             default:
@@ -284,6 +343,7 @@ public sealed class Courier(int seed = 1, int settlements = 16) : GameMode
     {
         _now = world.Tick;
         Weather.Update(_now);
+        _rules = world.Rules;
         RenewOffers();
         foreach (var p in world.Players)
         {
@@ -315,9 +375,9 @@ public sealed class Courier(int seed = 1, int settlements = 16) : GameMode
     /// <summary>Whoever is pressed to the ground by a storm for too long crashes.</summary>
     private void Crash(World world, Player p, Carrier c)
     {
-        if (Shaken(p.State, c) is var shaken && shaken < 0.05f || p.State.Chosen > p.State.Craft.Clearance + ContactHeight) return;
+        if (p.State.Phase != FlightPhase.Flying || Shaken(p.State, c) is var shaken && shaken < 0.05f || p.State.Chosen > p.State.Craft.Clearance + ContactHeight) return;
         float before = c.Hull;
-        c.Hull = Math.Max(0, c.Hull - HullLoss * shaken * World.TickSeconds);
+        c.Hull = Math.Max(0, c.Hull - HullLoss * shaken * shaken * World.TickSeconds);
         if (before == 1 || (int)(before * 5) != (int)(c.Hull * 5)) world.Raise(new Bumped(p.Id, 12)); // felt as a series of hits
         if (c.Hull > 0) return;
         (c.Broken, c.Asking, c.OnPad) = (true, 0, false);

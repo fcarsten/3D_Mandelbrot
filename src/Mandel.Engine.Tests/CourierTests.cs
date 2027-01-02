@@ -172,15 +172,16 @@ public class CourierTests
     }
 
     [Fact]
-    public void HoldingTheButtonPassesOverASettlement()
+    public void AboveTheDomeOnePassesOverASettlement()
     {
         var s = new Session();
         s.Jump(0, 900);
-        s.Run(3.5, zoom: -1);
+        s.Run(3.5, zoom: -1, climb: 1);
+        Assert.True(s.Me.State.Chosen > Courier.DomeHeight + 2);
         double nearest = 1e9, least = 1e9;
         for (int i = 0; i < 10 * World.TicksPerSecond; i++)
         {
-            s.Step(new PilotInput(1, 0, -1, -1, 0, 0)); // also tries to go down
+            s.Step(new PilotInput(1, 0, 0, 0, 0, 0));
             double way = Settlement.First[0].Distance(s.Me.State.View);
             nearest = Math.Min(nearest, way);
             least = Math.Min(least, s.Me.State.View.Width / Courier.HomeWidth);
@@ -189,6 +190,27 @@ public class CourierTests
         Assert.InRange(least, 4, 12);
         Assert.Equal(FlightPhase.Flying, s.Me.State.Phase);
         Assert.InRange(Settlement.First[0].Distance(s.Me.State.View), 500, 5000);
+    }
+
+    /// <summary>Above the dome a player can zoom out at once; going down into it leads to home scale before the ground.</summary>
+    [Fact]
+    public void TheDomeIsLeftAndEnteredFromAbove()
+    {
+        var s = new Session();
+        s.Jump(20, 0);
+        s.Run(1, zoom: -1);
+        Assert.Equal(Zone.Home, s.Zone);
+        for (int i = 0; i < 300 && s.Me.State.Chosen < Courier.DomeHeight + 4; i++) s.Step(climb: 1);
+        s.Run(3, zoom: -1);
+        Assert.InRange(s.Me.State.View.Width / Courier.HomeWidth, 4, 12);
+        float lowest = 99;
+        for (int i = 0; i < 20 * World.TicksPerSecond && s.Me.State.Phase == FlightPhase.Flying; i++)
+        {
+            s.Step(climb: -1);
+            if (s.Zone == Zone.Travel) lowest = Math.Min(lowest, s.Me.State.Chosen);
+        }
+        Assert.Equal((Zone.Home, FlightPhase.Landing), (s.Zone, s.Me.State.Phase));
+        Assert.InRange(lowest, 5, Courier.DomeHeight);
     }
 
     [Fact]
@@ -202,7 +224,7 @@ public class CourierTests
         {
             s.Step(zoom: -0.45f, forward: 1);
             double ratio = s.Me.State.View.Width / Courier.HomeWidth;
-            Assert.True(ratio <= Math.Max(1, Settlement.First[0].Distance(s.Me.State.View) / Settlement.Radius) * 1.02);
+            Assert.True(ratio <= Math.Max(1, Settlement.First[0].Distance(s.Me.State.View) / Courier.DomeRadius(s.Me.State.Chosen)) * 1.02);
         }
         Assert.InRange(s.Me.State.View.Width / Courier.HomeWidth, 4, 12);
     }
@@ -439,20 +461,20 @@ public class CourierTests
         float Used(bool storm, float zoom)
         {
             var s = new Session();
-            if (storm) s.Game.Weather.Given = ([new Storm(Home + new Complex(0, 900), 0, 3000, 1)], []);
+            if (storm) s.Game.Weather.Given = ([new Storm(Home + new Complex(0, 900), 0, 3000, 1, 2)], []);
             s.Jump(0, 900);
             s.Run(6, zoom);
             return Courier.Tank - s.Carrier.Energy;
         }
         float calm = Used(false, -1);
         Assert.InRange(calm, 8, 20);
-        Assert.InRange(Used(true, -1) / calm, 1.9, 2.4);
+        Assert.InRange(Used(true, -1) / calm, 1.4, 2.4);
         Assert.Equal(0, Used(true, 0));
     }
 
     /// <summary>Flies towards the middle of a storm, and through it if possible.</summary>
     /// <param name="react">What to do from the first warning inside the storm on, given the input for flying on.</param>
-    private static (int Crashes, double Hull) Through(byte wings, Func<PilotInput, PilotInput> react)
+    private static (int Crashes, double Hull) Through(byte wings, int level, Func<PilotInput, PilotInput> react)
     {
         const int flights = 12;
         var results = new (bool Crashed, float Hull)[flights];
@@ -463,7 +485,7 @@ public class CourierTests
             s.Jump(-4000, (n - 6) * 100);
             s.Run(5, zoom: -1);
             s.Carrier.Energy = Courier.Tank;
-            s.Game.Weather.Given = ([new Storm(Courier.PlaceOf(s.Me.State.View.Point) + new Complex(0, -700), 0, 500, 1)], []);
+            s.Game.Weather.Given = ([new Storm(Courier.PlaceOf(s.Me.State.View.Point) + new Complex(0, -700), 0, 500, 1, level)], []);
             double inside = 0;
             for (int i = 0; i < 40 * World.TicksPerSecond && !s.Carrier.Broken; i++)
             {
@@ -479,19 +501,78 @@ public class CourierTests
     }
 
     [Fact]
-    public void StormsAreDeadlyForTheFirstWingsAndHarmlessForTheBest()
+    public void DangerGrowsWithTheLevelAndFallsWithBetterWings()
     {
         PilotInput On(PilotInput i) => i;
         PilotInput Climb(PilotInput i) => i with { Climb = 1 };
-        Assert.Equal(12, Through(0, On).Crashes);
-        Assert.InRange(Through(0, Climb).Crashes, 6, 12); // even at full power
-        Assert.InRange(Through(0, i => i with { Zoom = 1 }).Crashes, 0, 1); // who reacts at once, gets away
-        Assert.InRange(Through(0, i => i with { Heading = MathF.PI, Climb = 1 }).Crashes, 0, 1);
-        var better = Through(1, On);
-        Assert.InRange(better.Crashes, 0, 2);
-        Assert.InRange(better.Hull, 0.2, 0.9);
-        Assert.Equal(0, Through(1, Climb).Crashes);
-        Assert.True(Through(2, On) is { Crashes: 0, Hull: > 0.95 });
+        PilotInput In(PilotInput i) => i with { Zoom = 1 };
+        Assert.True(Through(0, 1, On) is { Crashes: 0, Hull: > 0.3 and < 0.9 });
+        Assert.Equal(12, Through(0, 2, On).Crashes);
+        Assert.Equal(0, Through(0, 2, Climb).Crashes);
+        Assert.Equal(0, Through(0, 2, In).Crashes); // passes below
+        Assert.InRange(Through(0, 3, In).Crashes, 10, 12); // no longer possible
+        Assert.Equal(12, Through(0, 4, Climb).Crashes); // even at full power
+        Assert.Equal(0, Through(0, 4, i => i with { Heading = MathF.PI, Climb = 1 }).Crashes); // who turns back at once, gets away
+        Assert.True(Through(1, 4, On) is { Crashes: <= 2, Hull: > 0.2 and < 0.9 });
+        Assert.InRange(Through(1, 5, On).Crashes, 3, 9);
+        Assert.True(Through(2, 5, On) is { Crashes: 0, Hull: > 0.9 });
+    }
+
+    /// <summary>Every storm ends at some height, which the better wings reach.</summary>
+    [Theory]
+    [InlineData(0, 1, 1)]
+    [InlineData(1, 3, 1)]
+    [InlineData(2, 5, 1)]
+    [InlineData(0, 2, 0)]
+    [InlineData(1, 4, 0)]
+    public void StormsCanBeFlownOver(byte wings, int level, int above)
+    {
+        var s = new Session();
+        s.Carrier.Wings = wings;
+        s.Jump(-4000, 0);
+        s.Run(8, zoom: -1, climb: 1);
+        var storm = new Storm(Courier.PlaceOf(s.Me.State.View.Point), 0, 3000, 1, level);
+        s.Game.Weather.Given = ([storm], []);
+        Assert.Equal(above == 1, s.Game.StormAt(s.Me.State) == 0);
+        Assert.Equal(above == 1, Courier.ClearsTop(storm, wings));
+    }
+
+    /// <summary>A strong storm passes over. Who landed after the warning is safe, who hovers is not, and weak ones do nothing at home scale.</summary>
+    [Theory]
+    [InlineData(5, true)]
+    [InlineData(4, false)]
+    [InlineData(2, false)]
+    public void StandingOnTheGroundProtects(int level, bool lands)
+    {
+        var s = new Session();
+        s.Carrier.Wings = 0;
+        s.World.Place(s.Me, Settlement.First[0].OnPad(Settlement.First[1]) with { View = Settlement.First[0].View.Move(6, 90) });
+        s.Run(0.5);
+        Assert.Equal(FlightPhase.Landed, s.Me.State.Phase); // the place is fit for landing
+        for (int i = 0; i < 120 && s.Me.State.Chosen < 8; i++) s.Step(climb: 1);
+        var start = Courier.PlaceOf(s.Me.State.View.Point) - 560;
+        bool warned = false;
+        for (int i = 0; i < 110 * World.TicksPerSecond; i++)
+        {
+            var storm = new Storm(start + 10.0 * i / World.TicksPerSecond, 10, 400, 1, level);
+            s.Game.Weather.Given = ([storm], []);
+            warned |= s.Game.StormAhead(s.Me.State, 15) != null;
+            s.Step(climb: warned && lands ? -1 : 0);
+        }
+        Assert.Equal(level >= Storm.FirstToTheGround, warned);
+        Assert.Equal(level >= Storm.FirstToTheGround && !lands, s.Carrier.Broken);
+        if (!s.Carrier.Broken) Assert.Equal(1, s.Carrier.Hull);
+    }
+
+    [Fact]
+    public void DomesKeepStormsOut()
+    {
+        var s = new Session();
+        s.Jump(10, 0);
+        s.Game.Weather.Given = ([new Storm(Home, 0, 500, 1, 5)], []);
+        Assert.Equal(0, s.Game.StormAt(s.Me.State));
+        s.Jump(100, 0);
+        Assert.True(s.Game.StormAt(s.Me.State) > 1);
     }
 
     [Fact]
@@ -503,8 +584,8 @@ public class CourierTests
         s.Carrier.Parcels.Add(new Parcel(Job.Between(s.Game.Settlements, Cargo.Fragile, 0, 0, 1)));
         s.Jump(-4000, 0);
         s.Run(5, zoom: -1);
-        s.Game.Weather.Given = ([new Storm(Courier.PlaceOf(s.Me.State.View.Point), 0, 3000, 1)], []);
-        for (int i = 0; i < 20 * World.TicksPerSecond && !s.Carrier.Broken; i++) s.Step(climb: -1);
+        s.Game.Weather.Given = ([new Storm(Courier.PlaceOf(s.Me.State.View.Point), 0, 3000, 1, 4)], []);
+        for (int i = 0; i < 20 * World.TicksPerSecond && !s.Carrier.Broken; i++) s.Step();
         Assert.Single(s.Events.OfType<Crashed>());
         Assert.InRange(s.Carrier.Parcels[0].Condition, Courier.WorstCondition, 0.4f);
         s.Run(6);
@@ -539,10 +620,10 @@ public class CourierTests
     }
 
     [Fact]
-    public void WindIsNotFeltAtHomeScale()
+    public void WindsAndWeakStormsAreNotFeltAtHomeScale()
     {
         var s = new Session();
-        s.Game.Weather.Given = ([new Storm(Home, 0, 3000, 1)], [new AirStream(Home - 5000, Home, Home + 5000, 1)]);
+        s.Game.Weather.Given = ([new Storm(Home, 0, 3000, 1, 2)], [new AirStream(Home - 5000, Home, Home + 5000, 1)]);
         s.Jump(0, 300);
         var before = s.Me.State.View;
         s.Run(3);
@@ -557,7 +638,7 @@ public class CourierTests
             var s = new Session();
             s.World.Place(s.Me, Settlement.First[1].Approach(Rules));
             var middle = (Courier.PlaceOf(Settlement.First[1].Pad) + Courier.PlaceOf(Settlement.First[2].Pad)) / 2;
-            Storm[] storm = [new Storm(middle + 200, 0, 900, 1)];
+            Storm[] storm = [new Storm(middle + 200, 0, 900, 1, 4)];
             float least = 100;
             for (int i = 0; i < 120 * World.TicksPerSecond && !s.Events.OfType<Visited>().Any(v => v.Settlement == 2); i++)
             {
@@ -581,27 +662,37 @@ public class CourierTests
         var (one, other) = (new Weather(1, all), new Weather(1, all));
         other.Update(99999);
         int ways = 0, blocked = 0;
-        for (int minute = 0; minute < 60; minute++)
+        for (int second = 0; second < Weather.Mild; second += 5)
+        {
+            one.Update(second * World.TicksPerSecond);
+            if (second < Weather.Calm) Assert.Empty(one.Storms);
+            Assert.All(one.Storms, s => Assert.False(s.ToTheGround));
+        }
+        float[] most = new float[Storm.Levels];
+        for (int minute = 16; minute < 76; minute++)
         {
             one.Update(minute * 3600);
             other.Update(minute * 3600);
             Assert.Equal(one.Storms, other.Storms);
-            Assert.InRange(one.Storms.Count, 3, 7);
+            Assert.InRange(one.Storms.Count, 3, 8);
+            foreach (var x in one.Storms) most[x.Level - 1] = Math.Max(most[x.Level - 1], x.Strength);
             Assert.Equal(one.Streams.Select(s => s.Path[7]), other.Streams.Select(s => s.Path[7]));
             var here = Courier.PlaceOf(all[minute % 16].Pad);
             var before = one.Storms.ToArray();
-            float strength = one.StormAt(here);
+            float At(Complex place) => one.Storms.Select(s => s.At(place)).DefaultIfEmpty().Max();
+            float strength = At(here);
             one.Update(minute * 3600 + 1);
-            Assert.InRange(Math.Abs(one.StormAt(here) - strength), 0, 0.02);
+            Assert.InRange(Math.Abs(At(here) - strength), 0, 0.02);
             foreach (var a in all)
                 foreach (var b in all.Where(b => b != a && a.Distance(b.View) < 6000))
                 {
                     ways++;
                     Complex from = Courier.PlaceOf(a.Pad), to = Courier.PlaceOf(b.Pad);
-                    if (Enumerable.Range(0, 21).Any(i => one.StormAt(from + (to - from) * i / 20) > 0.5f)) blocked++;
+                    if (Enumerable.Range(0, 21).Any(i => At(from + (to - from) * i / 20) > 0.5f)) blocked++;
                 }
         }
         Assert.InRange((double)blocked / ways, 0.1, 0.45);
+        Assert.All(most, m => Assert.Equal(1, m)); // all levels occur
     }
 
     [Fact]
