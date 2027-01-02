@@ -47,6 +47,8 @@ where 1 unit of the plane is 10 km. Flights were simulated by a bot that flies s
 | 38 of 1500 random places within 3 km suit a settlement: dry, gentle, 32 m around. Nine of them at least 600 m apart | Enough to choose by looks |
 | **Zooming in is blocked at 54 to 77% of random places** when 1.2× to 4× out, as no coast is near | The engine must always allow the return to the home scale |
 | Treasures exist only near coasts: at 8 of 40 random places, but there by the dozen. Along straight lines between sites, 29 to 100% of stretches of 150 m have one | The way along the coast is longer but richer, a second decision. Only some are used, or the sonar would never be silent |
+| The whole set is 25 by 22 km at home scale. Crossing it takes about 20 minutes at home speed, or 2 minutes at 10× with four tanks (calculated) | Large enough for many settlements; the tank limits the range |
+| At least 94 cells of 1 km hold a site that suits a settlement, all along the coast; 7 within 3 km of Seahorse Landing, 16 within 5, 43 within 8. Searching takes 4 ms per cell, 39 at worst | A program can choose sites, also during a game |
 | A dive of 20 to 300× takes the bot 5 to 9 s | With searching, 30 to 60 s for a player (estimate) |
 | Finding the treasures beside one route takes 9 to 150 ms | Can be done in the background while flying |
 
@@ -259,7 +261,33 @@ Each step ends with something to play. Size is relative.
 - [ ] Rows for Courier in the test table of `AGENTS.md`, commands in `README.md`, section in `DESIGN.md`
 - [ ] Full checks, and the decision about `main`
 
-## 7. After the prototype
+## 7. Proposal after playing step 2
+
+Not decided yet. The owner's verdict: the loop works, but there are few choices, and they make little difference. Deliveries do not
+influence each other, and a tank lasts for more than any of them.
+
+**1. Several parcels, more settlements** (before the treasures, as these need something to compete with)
+
+- Hold with 4 places; a parcel takes 1 to 3. Later upgrades and the large dragonfly have more.
+- The kinds of cargo then get in each other's way: an urgent parcel wants fast travel, a living one on the same flight cannot stand it.
+- About 10 settlements, 1 to 12 km apart. Far ones need a stop to fill the tank, or a part of the way at home scale.
+- A map of the world with settlements, parcels on board and offers, as routes cannot be planned without one.
+
+**2. Treasures**, as planned in step 3.
+
+**3. Dangers**, from the world itself first. Storms at travel scale: seen from afar and on the map, drifting, they drain the tank. Fly around, or
+zoom in and pass below slowly. Strong winds that carry along or hold back would also make good ways. Monsters later, if still needed.
+
+**Settlements: chosen by rules from a seed, kept as state**
+
+- The plane is divided into cells of 1 km. The search finds the best site of a cell, the seed decides which cells are used, and about the name and size.
+- The first ones, where players start, stay chosen by hand.
+- The host chooses, and sends the result: place, name, size, state. Other computers do not repeat the search, as their arithmetic might differ in the last digit.
+  So a settlement founded during the game is nothing special: the host adds one to the list.
+- A usual seed for everybody, so that players can talk about places; another one for a new world on request.
+- To change: `Settlement.All` becomes state of `Courier`; `Scatter.Clearings` takes the four nearest; only near settlements get houses.
+
+## 8. After the prototype
 
 The large dragonfly with a cargo hold as an upgrade (the craft is fixed per game today and must become a choice per player), more
 settlements, communities that grow and turn the desert around them green, characters on the radio, museum, special missions.
