@@ -8,18 +8,18 @@ namespace MandelbrotFlyer.Games;
 
 /// <summary>
 /// The whole world from above, with north (towards smaller imaginary parts) at the top: settlements, parcels on board, the way to the offer
-/// that is being read, what waits there, and how far the energy lasts for fast travel. Shows the part with all settlements and the player.
+/// that is being read, what waits there, and how far the energy lasts for fast travel. Shows the areas that the wings of the player can reach.
 /// </summary>
 internal sealed partial class CourierMap : Control
 {
-    // Part of the plane that is drawn, in km at home scale; 1 in the plane is 10 km.
-    private const float Left = -25, Top = -17, WorldWidth = 34, WorldHeight = 34;
-    private const int Pixels = 56; // per km
+    private const double Km1 = Settlement.Unit * 1000; // size of a km in the plane
+    private const int Pixels = 1500; // width and height of the painted land
 
     public static readonly Color Gold = new("ffd36b"), Pink = new("ff2ea6");
     private static readonly Color[] Kinds = CourierView.Kinds;
 
     private Task<byte[]>? _painting;
+    private Rect2 _painted, _wanted; // in km; the second one is being painted
     private ImageTexture? _land;
     private Courier _game = null!;
     private Carrier _me = null!;
@@ -33,7 +33,6 @@ internal sealed partial class CourierMap : Control
         MouseFilter = MouseFilterEnum.Ignore;
         Visible = false;
         ClipContents = true;
-        _painting = Task.Run(Paint);
     }
 
     /// <param name="read">The offer that is being read on the board.</param>
@@ -42,18 +41,28 @@ internal sealed partial class CourierMap : Control
         Visible = true;
         (Position, Size) = (area.Position, area.Size);
         (_game, _me, _here, _heading, _read) = (game, me, Km(s.View.Point), heading, read);
-        if (_land == null && _painting is { IsCompleted: true })
+        if (_painting is { IsCompleted: true })
         {
             if (_painting.IsCompletedSuccessfully)
             {
-                var image = Image.CreateFromData((int)WorldWidth * Pixels, (int)WorldHeight * Pixels, false, Image.Format.Rgb8, _painting.Result);
+                var image = Image.CreateFromData(Pixels, Pixels, false, Image.Format.Rgb8, _painting.Result);
                 image.GenerateMipmaps();
                 _land = ImageTexture.CreateFromImage(image);
+                _painted = _wanted;
             }
             _painting = null;
         }
-        var box = new Rect2(_here, Vector2.Zero);
-        foreach (var place in game.Settlements) box = box.Expand(Km(place.Pad));
+        var box = new Rect2(Km(game.Settlements[0].Pad), Vector2.Zero);
+        for (int i = 0; i < game.Settlements.Count; i++) if (Known(i)) box = box.Expand(Km(game.Settlements[i].Pad));
+        // With so much around it that a player who strays a little still has land below them
+        float half = Math.Max(box.Size.X, box.Size.Y) * 1.1f;
+        var land = new Rect2(box.GetCenter() - Vector2.One * half, Vector2.One * half * 2);
+        if (_painting == null && _wanted != land)
+        {
+            _wanted = land;
+            _painting = Task.Run(() => Paint(land));
+        }
+        box = box.Expand(_here);
         float side = Math.Max(box.Size.X / Size.X, box.Size.Y / Size.Y) * 1.24f; // km per pixel; room for names
         _unit = 1 / side;
         _from = box.GetCenter() - Size / 2 * side;
@@ -62,9 +71,11 @@ internal sealed partial class CourierMap : Control
 
     private static Vector2 Km(BigComplex point)
     {
-        var p = point.ToComplex() * 10;
+        var p = point.ToComplex() / Km1;
         return new Vector2((float)p.Real, (float)p.Imaginary);
     }
+
+    private bool Known(int settlement) => _game.AreaOf(settlement) <= _me.Wings || _me.OnPad && _me.Base == settlement;
 
     private Vector2 At(Vector2 km) => (km - _from) * _unit;
     private Vector2 At(int settlement) => At(Km(_game.Settlements[settlement].Pad));
@@ -73,12 +84,12 @@ internal sealed partial class CourierMap : Control
     {
         DrawRect(new Rect2(Vector2.Zero, Size), new Color("978d79"));
         if (_land != null)
-            DrawTextureRect(_land, new Rect2(At(new Vector2(Left, Top)), new Vector2(WorldWidth, WorldHeight) * _unit), false);
+            DrawTextureRect(_land, new Rect2(At(_painted.Position), _painted.Size * _unit), false);
         float k = Math.Clamp(Size.Y / 560, 0.8f, 2);
         var here = At(_here);
 
         ShowWeather(k);
-        float range = Courier.Range(_me.Energy) / 1000 * _unit;
+        float range = Courier.Range(_me.Energy, _me.Wings) / 1000 * _unit;
         DrawArc(here, range, 0, Mathf.Tau, 96, new Color(1, 1, 1, 0.55f), 1.5f * k, true);
 
         foreach (var p in _me.Parcels) DrawLine(here, At(p.Job.To), new Color(Gold, 0.8f), 2 * k, true);
@@ -87,7 +98,7 @@ internal sealed partial class CourierMap : Control
             var goal = At(read.To);
             for (int i = 0; i < Courier.Offers; i++)
             {
-                if (_game.Offer(read.To, i) is not { } next) continue;
+                if (!Known(read.To) || _game.Offer(read.To, i) is not { } next || !Known(next.To)) continue;
                 var end = At(next.To);
                 DrawLine(goal, end, new Color(Kinds[(int)next.Kind], 0.55f), 1.5f * k, true);
                 Write($"{next.Pay}", goal.Lerp(end, 0.55f), 12 * k, Kinds[(int)next.Kind]);
@@ -99,6 +110,7 @@ internal sealed partial class CourierMap : Control
         for (int i = 0; i < _game.Settlements.Count; i++) taken.Add(new Rect2(At(i) - Vector2.One * 6 * k, Vector2.One * 12 * k));
         for (int i = 0; i < _game.Settlements.Count; i++)
         {
+            if (!Known(i)) continue;
             bool goal = _me.Parcels.Any(p => p.Job.To == i);
             var at = At(i);
             var color = goal ? Gold : Colors.White;
@@ -116,10 +128,10 @@ internal sealed partial class CourierMap : Control
         DrawColoredPolygon(arrow, Pink);
         DrawPolyline([.. arrow, arrow[0]], Colors.White, 1.5f * k, true);
 
-        float bar = 2 * _unit;
+        float km = new[] { 1f, 2, 5, 10, 20, 50 }.Last(x => x == 1 || x * _unit < Size.X * 0.16f), bar = km * _unit;
         var foot = new Vector2(12 * k, Size.Y - 12 * k);
         DrawLine(foot, foot + new Vector2(bar, 0), Colors.White, 2 * k);
-        Write("2 km", foot + new Vector2(0, -6 * k), 12 * k, Colors.White);
+        Write($"{km:0} km", foot + new Vector2(0, -6 * k), 12 * k, Colors.White);
         Write("Circle: range of fast travel", foot + new Vector2(bar + 14 * k, 4 * k), 12 * k, Colors.White);
         DrawRect(new Rect2(Vector2.Zero, Size), new Color(0, 0, 0, 0.8f), false, 3);
     }
@@ -177,17 +189,17 @@ internal sealed partial class CourierMap : Control
     }
 
     /// <summary>Colours the set as a sea and the land by its distance from the shore. Takes a moment, so it runs in the background.</summary>
-    private static byte[] Paint()
+    private static byte[] Paint(Rect2 land)
     {
-        const int width = (int)WorldWidth * Pixels, height = (int)WorldHeight * Pixels, most = 400;
-        const double step = 0.1 / Pixels;
+        const int width = Pixels, height = Pixels, most = 1200;
+        double step = land.Size.X * Km1 / Pixels, left = land.Position.X * Km1, top = land.Position.Y * Km1;
         Color sea = new("2f6f93"), sand = new("d8c48c"), grass = new("6f9150"), rock = new("8d8068"), far = new("a39a86");
         var picture = new byte[width * height * 3];
         Parallel.For(0, height, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, System.Environment.ProcessorCount / 2) }, y =>
         {
             for (int x = 0; x < width; x++)
             {
-                double re = Left / 10.0 + x * step, im = Top / 10.0 + y * step, a = 0, b = 0, da = 0, db = 0;
+                double re = left + x * step, im = top + y * step, a = 0, b = 0, da = 0, db = 0;
                 double q = (re - 0.25) * (re - 0.25) + im * im;
                 int n = q * (q + re - 0.25) < 0.25 * im * im || (re + 1) * (re + 1) + im * im < 0.0625 ? most : 0;
                 while (n < most && a * a + b * b < 1e4)

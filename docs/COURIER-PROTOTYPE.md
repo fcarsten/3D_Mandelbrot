@@ -57,6 +57,29 @@ where 1 unit of the plane is 10 km. Flights were simulated by a bot that flies s
 
 ## 4. Solution design
 
+### A deeper world with areas (trial on `feature/courier-deeper`)
+
+The owner found that zooming out covers the whole game area in moments, and would like to start locally and earn further travel. On this branch the home
+scale is 10 times deeper (width 0.001, zoom 3000), which makes the whole set 250 km across, and the first limit for zooming out is smaller. **Both are
+needed:** a deeper world alone changes nothing nearby, as 10 km take 48 s at 10× out, whatever the depth. Where this section differs from those below, it
+holds for the branch.
+
+| Wings | Zoom out | Area around the first settlement | Settlements with seed 1 | Range of a tank | Price |
+|---|---|---|---|---|---|
+| First | 4× | 6.5 km | 6 | 4.2 km | |
+| Better | 12× | 17 km | 5 more | 12.6 km | 600 |
+| Best | 40× | No limit, up to 45 km used | 5 more | 42 km | 2000 |
+
+- The energy for travel is 2 per second at the largest scale of the wings, and less below it. So a tank always lasts for 50 s, and better wings also make short
+  ways cheaper.
+- Wings are the last line on the board of every settlement. They replace the upgrade "Travel" below.
+- Jobs lead to areas that the wings can reach. Only the fourth line of a board may offer more, marked "needs better wings", as something to look forward to.
+- The map shows the settlements of the areas that are open. So it grows from a peninsula in the Seahorse valley to the whole bay. Nobody is stopped from flying
+  further on their own.
+- Living cargo goes 6 km at most, as it has to travel at home scale. Beyond 12 km, pay grows more slowly.
+- Storms are smaller, 300 to 700 m, and there are up to seven.
+
+
 ### Scales
 
 | Zone | Scale | Rules |

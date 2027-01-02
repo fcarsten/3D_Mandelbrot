@@ -17,7 +17,7 @@ public readonly record struct Job(Cargo Kind, byte Name, byte From, byte To, sho
         [("Eggs", 1), ("Glassware", 2), ("A grandfather clock", 3)],
     ];
     private const int SmallOrdinary = 4; // so many of the ordinary goods have a size of 2 or less
-    private const double Farthest = 12000;
+    private const double Farthest = 12000, LongHaul = 40000, Suffering = 6000; // the last one for living cargo, which has to go at home scale
     private const float HomeSpeed = 21; // of calm flight 10 m above the land, in units per second
 
     public string What => Goods[(int)Kind][Name].What;
@@ -30,20 +30,23 @@ public readonly record struct Job(Cargo Kind, byte Name, byte From, byte To, sho
     {
         double distance = all[from].Distance(all[to].View), way = distance / HomeSpeed;
         double worth = kind switch { Cargo.Urgent => 2, Cargo.Living => 1.5, Cargo.Fragile => 1.3, _ => 1 } * (0.65 + 0.35 * Goods[(int)kind][name].Size);
-        return new Job(kind, (byte)name, (byte)from, (byte)to, (short)Math.Round((20 + 0.025 * distance) * worth),
-            (float)Math.Round(kind == Cargo.Urgent ? 30 + 0.35 * way : 60 + 2 * way));
+        return new Job(kind, (byte)name, (byte)from, (byte)to, (short)Math.Round((20 + 0.025 * Math.Min(distance, Farthest) + 0.01 * Math.Max(0, distance - Farthest)) * worth),
+            (float)Math.Round(kind == Cargo.Urgent ? Math.Min(300, 30 + 0.35 * way) : Math.Min(1500, 60 + 2 * way)));
     }
 
     /// <summary>
     /// An offer at a settlement. In slot 0 it is always an ordinary, small one to a near settlement, which needs no energy, so that nobody is
-    /// ever without work. Others go anywhere, more often to nearer places.
+    /// ever without work. Others go anywhere, more often to nearer places; only the one in the last slot may go really far, or need better
+    /// wings than the way here.
     /// </summary>
     public static Job Random(IReadOnlyList<Settlement> all, int from, int slot, Random random)
     {
         var others = Enumerable.Range(0, all.Count).Where(i => i != from).OrderBy(i => all[from].Distance(all[i].View))
-            .Where((i, k) => k < 3 || all[from].Distance(all[i].View) < Farthest).ToArray();
+            .Where((i, k) => k < 3 || all[from].Distance(all[i].View) < (slot == Courier.Offers - 1 ? LongHaul : Farthest)).ToArray();
+        if (slot != Courier.Offers - 1 && others.Where(i => Courier.AreaOf(all, i) <= Courier.AreaOf(all, from)).ToArray() is { Length: > 1 } within) others = within;
         int to = slot == 0 ? random.Next(Math.Min(3, others.Length)) : (int)(others.Length * Math.Pow(random.NextDouble(), 1.4));
         var kind = slot == 0 ? Cargo.Ordinary : (Cargo)random.Next(slot < 3 ? 1 : 0, 4);
+        if (kind == Cargo.Living && all[from].Distance(all[others[to]].View) > Suffering) kind = Cargo.Fragile;
         return Between(all, kind, random.Next(slot == 0 ? SmallOrdinary : Goods[(int)kind].Length), from, others[to]);
     }
 

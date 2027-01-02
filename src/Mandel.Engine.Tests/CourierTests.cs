@@ -23,6 +23,7 @@ public class CourierTests
             Game.Weather.Given = ([], []); // calm, unless a test wants something else
             _ground = new ComputedGround(Settlement.First[0].View, () => World.Rules);
             Me = World.Add(1, "Player", _ground);
+            Carrier.Wings = 1;
             Step();
         }
 
@@ -103,7 +104,7 @@ public class CourierTests
         }
         Assert.Contains(s.Events, e => e is Visited v && v.Settlement == to);
         Assert.Equal(to, s.Carrier.Base);
-        Assert.InRange(least, travel ? 15 : 90, travel ? 75 : 90); // flying at home scale is free
+        Assert.InRange(least, travel ? 15 : 90, travel ? 80 : 90); // flying at home scale is free
         s.Carrier.Credits = 50;
         s.Run(5);
         Assert.Equal(Courier.Tank, s.Carrier.Energy);
@@ -155,7 +156,7 @@ public class CourierTests
         var to = Settlement.First[1];
         s.Jump(0, 900);
         s.Run(3.5, zoom: -1);
-        Assert.InRange(s.Me.State.View.Width / Courier.HomeWidth, 4, 10);
+        Assert.InRange(s.Me.State.View.Width / Courier.HomeWidth, 4, 12);
         double fastest = 0;
         for (int i = 0; i < 40 * World.TicksPerSecond && to.Distance(s.Me.State.View) > 8; i++)
         {
@@ -184,7 +185,7 @@ public class CourierTests
             least = Math.Min(least, s.Me.State.View.Width / Courier.HomeWidth);
         }
         Assert.InRange(nearest, 0, 60);
-        Assert.InRange(least, 4, 10);
+        Assert.InRange(least, 4, 12);
         Assert.Equal(FlightPhase.Flying, s.Me.State.Phase);
         Assert.InRange(Settlement.First[0].Distance(s.Me.State.View), 500, 5000);
     }
@@ -202,7 +203,7 @@ public class CourierTests
             double ratio = s.Me.State.View.Width / Courier.HomeWidth;
             Assert.True(ratio <= Math.Max(1, Settlement.First[0].Distance(s.Me.State.View) / Settlement.Radius) * 1.02);
         }
-        Assert.InRange(s.Me.State.View.Width / Courier.HomeWidth, 4, 10);
+        Assert.InRange(s.Me.State.View.Width / Courier.HomeWidth, 4, 12);
     }
 
     [Fact]
@@ -278,8 +279,8 @@ public class CourierTests
         Assert.Equal(Hold.Settlement, ((Courier)s.World.Game).HoldOf(s.Me, true));
         s.Jump(0, 900);
         s.Run(6, zoom: -1);
-        Assert.Equal(Courier.HomeWidth * 10, s.Me.State.View.Width, 1e-9);
-        Assert.InRange(s.Carrier.Energy, 80, 90);
+        Assert.Equal(Courier.HomeWidth * 12, s.Me.State.View.Width, 1e-9);
+        Assert.InRange(s.Carrier.Energy, 88, 95);
         s.Run(5, climb: 1);
         Assert.InRange(s.Me.State.Chosen, 20, Courier.HighestFlight + 1);
     }
@@ -330,7 +331,7 @@ public class CourierTests
         {
             var jobs = Enumerable.Range(0, 200).Select(i => (Slot: i % Courier.Offers, Job: Job.Random(all, at, i % Courier.Offers, random))).ToArray();
             Assert.All(jobs, j => Assert.NotEqual(at, j.Job.To));
-            Assert.All(jobs, j => Assert.InRange(j.Job.Pay, 40, 1200));
+            Assert.All(jobs, j => Assert.InRange(j.Job.Pay, 40, 2000));
             Assert.All(jobs, j => Assert.InRange(j.Job.Size, 1, 3));
             Assert.All(jobs.Where(j => j.Slot == 0), j => Assert.True(j.Job is { Kind: Cargo.Ordinary, Size: <= 2 }));
             Assert.Equal(4, jobs.Select(j => j.Job.Kind).Distinct().Count());
@@ -374,6 +375,61 @@ public class CourierTests
         Assert.Empty(s.Carrier.Parcels);
     }
 
+    [Fact]
+    public void EachKindOfWingsReachesFurtherAndATankLastsEquallyLong()
+    {
+        for (byte wings = 0; wings < Courier.Reach.Length; wings++)
+        {
+            var s = new Session();
+            s.Carrier.Wings = wings;
+            s.Jump(-4000, 0);
+            s.Run(7, zoom: -1);
+            Assert.Equal(Courier.Reach[wings].Zoom, s.Me.State.View.Width / Courier.HomeWidth, 0.001);
+            float before = s.Carrier.Energy;
+            s.Run(5);
+            Assert.Equal(10, before - s.Carrier.Energy, 0.1f);
+        }
+    }
+
+    [Fact]
+    public void WingsAreBoughtOnTheBoard()
+    {
+        var s = new Session();
+        s.Carrier.Wings = 0;
+        s.Run(0.5);
+        for (int i = 0; i < 20 && s.Carrier.Choice != Courier.Offers; i++) s.Step(buttons: i % 2 == 0 ? Buttons.Next : Buttons.None);
+        Assert.Equal(Courier.Offers, s.Carrier.Choice);
+        s.Step(buttons: Buttons.Action);
+        Assert.Equal(0, s.Carrier.Wings);
+        Assert.Single(s.Events.OfType<NoMoney>());
+        s.Step();
+        s.Carrier.Credits = Courier.Reach[1].Price + 5;
+        s.Step(buttons: Buttons.Action);
+        Assert.Equal(1, s.Carrier.Wings);
+        Assert.InRange(s.Carrier.Credits, 0, 5);
+        Assert.Single(s.Events.OfType<NewWings>());
+    }
+
+    /// <summary>Every area has work, and the first one enough to buy the next wings.</summary>
+    [Fact]
+    public void AreasOpenWithBetterWings()
+    {
+        var world = new World(new Courier()) { Rules = Rules };
+        var me = world.Add(1, "Player", new ComputedGround(Settlement.First[0].View, () => Rules));
+        var game = (Courier)world.Game;
+        int[] areas = [.. Enumerable.Range(0, game.Settlements.Count).Select(game.AreaOf)];
+        Assert.Equal(16, areas.Length);
+        for (int a = 0; a < 3; a++) Assert.InRange(areas.Count(x => x == a), 4, 8);
+        var random = new Random(1);
+        for (int at = 0; at < areas.Length; at++)
+        {
+            var jobs = Enumerable.Range(0, 400).Select(i => Job.Random(game.Settlements, at, i % Courier.Offers, random)).ToArray();
+            Assert.InRange(jobs.Count(j => game.AreaOf(j.To) <= areas[at]), 300, 400);
+            Assert.All(jobs.Where(j => j.Kind == Cargo.Living), j => Assert.InRange(game.Settlements[at].Distance(game.Settlements[j.To].View), 0, 6000));
+        }
+        Assert.Contains(Enumerable.Range(0, 400), i => game.AreaOf(Job.Random(game.Settlements, 0, 3, random).To) > 0); // something to look forward to
+    }
+
     private static Complex Home => Courier.PlaceOf(Settlement.First[0].Pad);
 
     [Fact]
@@ -401,9 +457,9 @@ public class CourierTests
         double Way(bool wind)
         {
             var s = new Session();
-            s.Jump(0, -1000);
-            var away = new Complex(0, -5000 * direction); // heading 0 is towards smaller z
-            if (wind) s.Game.Weather.Given = ([], [new AirStream(Home - away, Home, Home + away, 1)]);
+            s.Jump(-4000, 0); // away from all settlements
+            var (at, away) = (Home - 4000, new Complex(0, -5000 * direction)); // heading 0 is towards smaller z
+            if (wind) s.Game.Weather.Given = ([], [new AirStream(at - away, at, at + away, 1)]);
             s.Run(4, zoom: -1);
             s.Run(1.5f, forward: 1);
             var before = s.Me.State.View;
@@ -445,14 +501,14 @@ public class CourierTests
             Assert.Contains(s.Events, e => e is Visited { Settlement: 2 });
             return least;
         }
-        Assert.InRange(Least(true) - Least(false), 6, 60);
+        Assert.InRange(Least(true) - Least(false), 4, 60);
     }
 
     /// <summary>Same everywhere, without leaps, and often enough in the way to matter.</summary>
     [Fact]
     public void WeatherFollowsFromSeedAndTime()
     {
-        var all = new SettlementFinder(Rules, 1).World(10);
+        var all = new SettlementFinder(Rules, 1).World(16);
         var (one, other) = (new Weather(1, all), new Weather(1, all));
         other.Update(99999);
         int ways = 0, blocked = 0;
@@ -461,9 +517,9 @@ public class CourierTests
             one.Update(minute * 3600);
             other.Update(minute * 3600);
             Assert.Equal(one.Storms, other.Storms);
-            Assert.InRange(one.Storms.Count, 2, 5);
+            Assert.InRange(one.Storms.Count, 3, 7);
             Assert.Equal(one.Streams.Select(s => s.Path[7]), other.Streams.Select(s => s.Path[7]));
-            var here = Courier.PlaceOf(all[minute % 10].Pad);
+            var here = Courier.PlaceOf(all[minute % 16].Pad);
             var before = one.Storms.ToArray();
             float strength = one.StormAt(here);
             one.Update(minute * 3600 + 1);

@@ -29,9 +29,10 @@ public static class CourierBot
         var s = p.State;
         var o = s.View.OffsetTo(((Courier)world.Game).Settlements[to].Pad);
         double ratio = s.View.Width / Courier.HomeWidth;
-        bool ready = ((Courier)world.Game).Find(p.Id)!.Ready;
+        var c = ((Courier)world.Game).Find(p.Id)!;
+        bool ready = c.Ready;
         // Zooming back takes some seconds, in which the drone goes on.
-        float zoom = o.Magnitude < 25 && ratio > 1 ? 1 : travel && ready | ratio > 1 && o.Magnitude > 60 && ratio < 10 ? -1 : 0;
+        float zoom = o.Magnitude < 25 && ratio > 1 ? 1 : travel && ready | ratio > 1 && o.Magnitude > 60 && ratio < Courier.Reach[c.Wings].Zoom ? -1 : 0;
         bool there = o.Magnitude < 1 && ratio == 1;
         if (travel) o = AroundStorms((Courier)world.Game, s, o);
         float heading = o.Magnitude < 1 ? s.Heading : MathF.Atan2(-(float)o.Real, -(float)o.Imaginary);

@@ -50,7 +50,7 @@ public sealed class AirStream(Complex from, Complex bend, Complex to, float stre
 /// </summary>
 public sealed class Weather(int seed, IReadOnlyList<Settlement> settlements)
 {
-    private const int StormSlots = 5, StreamSlots = 4;
+    private const int StormSlots = 7, StreamSlots = 4;
     private const double StormLife = 420, StreamLife = 660, Change = 45; // seconds; the last one for growing and fading
 
     private int _tick = -1;
@@ -110,9 +110,9 @@ public sealed class Weather(int seed, IReadOnlyList<Settlement> settlements)
         var (a, b) = Pair(random, 1500, 9000);
         double t = 0.25 + 0.5 * random.NextDouble(), turn = random.NextDouble() * Math.Tau;
         var way = Place(b) - Place(a);
-        var start = Place(a) + way * t + Complex.FromPolarCoordinates(900 * random.NextDouble(), random.NextDouble() * Math.Tau);
+        var start = Place(a) + way * t + Complex.FromPolarCoordinates(600 * random.NextDouble(), random.NextDouble() * Math.Tau);
         var drift = Complex.FromPolarCoordinates(2 + 4 * random.NextDouble(), turn);
-        return new Storm(start + drift * (age - StormLife / 2), drift, 450 + 500 * random.NextSingle(), Strength(age, StormLife));
+        return new Storm(start + drift * (age - StormLife / 2), drift, 300 + 400 * random.NextSingle(), Strength(age, StormLife));
     }
 
     private AirStream StreamIn(int i, double time)

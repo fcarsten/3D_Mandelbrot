@@ -14,6 +14,10 @@ public sealed record Delivered(int Player, Job Job, int Pay, bool Late) : WorldE
 /// <summary>The chosen parcel does not fit into the hold.</summary>
 public sealed record NoRoom(int Player) : WorldEvent(Player);
 public sealed record Rescued(int Player) : WorldEvent(Player);
+/// <summary>The chosen job leads to an area that the wings cannot reach yet.</summary>
+public sealed record TooFar(int Player) : WorldEvent(Player);
+public sealed record NoMoney(int Player) : WorldEvent(Player);
+public sealed record NewWings(int Player, int Level) : WorldEvent(Player);
 
 /// <summary>Where a player is, by scale.</summary>
 public enum Zone { Home, Travel, Dive }
@@ -37,6 +41,9 @@ public sealed class Carrier
 
     public float Credits = Courier.FirstCredits, Debt;
 
+    /// <summary>Decides how far the player can zoom out, and which areas they can work in. See <see cref="Courier.Reach"/>.</summary>
+    public byte Wings;
+
     public readonly List<Parcel> Parcels = [];
 
     /// <summary>Places taken in the hold, of <see cref="Courier.HoldSize"/>.</summary>
@@ -57,17 +64,22 @@ public sealed class Carrier
 /// </summary>
 /// <param name="seed">Decides where settlements are, and which jobs they offer.</param>
 /// <param name="settlements">How many there are at the start.</param>
-public sealed class Courier(int seed = 1, int settlements = 10) : GameMode
+public sealed class Courier(int seed = 1, int settlements = 16) : GameMode
 {
-    public const double HomeWidth = 1e-2;
+    public const double HomeWidth = 1e-3;
     public const float Tank = 100;
     public const float PadRadius = 15;        // within which a landing counts
     public const float NoDiving = 150;        // around settlements
     public const float NoTravel = 50;         // around settlements, a little more than where home scale is enforced
     public const float HighestFlight = 30;    // above the land. Speed grows with height, which would be free fast travel
     public const float LeastEnergy = 5;       // to start zooming
-    private const double Farthest = HomeWidth * 10, Deepest = HomeWidth / 50;
-    private const float TravelCost = 1, DiveCost = 0.3f; // per second and doubling of the scale
+    private const double Deepest = HomeWidth / 50;
+    private const float TravelCost = 2;       // per second at the largest scale that the wings allow, so a full tank lasts for 50 s with any
+    private const float DiveCost = 0.3f;      // per second and doubling of the scale
+
+    /// <summary>For each kind of wings: how many times a player can zoom out, size of the area in which they get jobs, in units around the first settlement,
+    /// and price.</summary>
+    public static readonly (double Zoom, double Area, int Price)[] Reach = [(4, 6500, 0), (12, 17000, 600), (40, 1e9, 2000)];
     private const float BoostCost = 1, Filling = 25;     // per second
 
     public const float FirstCredits = 20, EnergyPrice = 0.2f, RescuePrice = 40, MostDebt = 100;
@@ -76,7 +88,7 @@ public sealed class Courier(int seed = 1, int settlements = 10) : GameMode
     public const int HoldSize = 4;               // places for parcels
     public const int Offers = 4;              // at each settlement
     public const float WindSpeed = 13;       // of a full stream, in units per second of the player's scale. Calm flight is about 21
-    private const float StormCost = 1.4f;     // per second and doubling, on top of the usual cost
+    private const float StormCost = 1.4f;     // share on top of the usual cost
     private const float StormHarm = 0.03f;    // to fragile cargo, per second
     private const float TimeToConfirm = 5;
     private const int MostSettlements = 250;
@@ -117,6 +129,15 @@ public sealed class Courier(int seed = 1, int settlements = 10) : GameMode
         return WindAt(player.State);
     }
 
+    /// <summary>The least wings with which a player gets jobs to or from a settlement.</summary>
+    public int AreaOf(int settlement) => AreaOf(_settlements, settlement);
+
+    public static int AreaOf(IReadOnlyList<Settlement> all, int settlement)
+    {
+        double way = all[settlement].Distance(all[0].View);
+        return Array.FindIndex(Reach, r => way < r.Area);
+    }
+
     /// <summary>A job waiting at a settlement, or null if that line of the board is empty now.</summary>
     public Job? Offer(int settlement, int slot) => _offers[settlement][slot] is var o && o.From <= _now ? o.Job : null;
 
@@ -127,10 +148,10 @@ public sealed class Courier(int seed = 1, int settlements = 10) : GameMode
     public static Zone ZoneOf(in DroneState s) => s.View.Width > HomeWidth ? Zone.Travel : s.View.Width < HomeWidth ? Zone.Dive : Zone.Home;
 
     /// <summary>Energy per second at a scale.</summary>
-    public static float Cost(double width)
+    public static float Cost(double width, int wings)
     {
         float doublings = (float)Math.Log2(width / HomeWidth);
-        return doublings > 0 ? TravelCost * doublings : -DiveCost * doublings;
+        return doublings > 0 ? TravelCost * doublings / (float)Math.Log2(Reach[wings].Zoom) : -DiveCost * doublings;
     }
 
     /// <summary>The nearest settlement and its distance in units at home scale.</summary>
@@ -186,7 +207,7 @@ public sealed class Courier(int seed = 1, int settlements = 10) : GameMode
         bool home = zone == Zone.Home;
         return new ZoomRange(
             zone == Zone.Dive || home && HoldOf(player, true) == Hold.None ? Deepest : HomeWidth,
-            zone == Zone.Travel || home && HoldOf(player, false) == Hold.None ? Farthest : HomeWidth, Open: HomeWidth);
+            zone == Zone.Travel || home && HoldOf(player, false) == Hold.None ? HomeWidth * Reach[Find(player.Id)?.Wings ?? 0].Zoom : HomeWidth, Open: HomeWidth);
     }
 
     public override PilotInput Steer(World world, Player player, PilotInput input)
@@ -259,14 +280,14 @@ public sealed class Courier(int seed = 1, int settlements = 10) : GameMode
     private void Burn(World world, Player p, Carrier c, Zone zone)
     {
         if (c.Energy <= 0) return;
-        float cost = CostOf(p.State);
+        float cost = CostOf(p.State, c);
         if (p.Pressed(Buttons.Boost) && Math.Abs(p.Input.Forward) + Math.Abs(p.Input.Right) > 0.1f) cost += BoostCost;
         c.Energy = Math.Max(0, c.Energy - cost * World.TickSeconds);
         if (c.Energy == 0) world.Raise(new TankEmpty(p.Id));
     }
 
     /// <summary>Energy per second at the scale of a player, with the storm they are in.</summary>
-    public float CostOf(in DroneState s) => ZoneOf(s) == Zone.Home ? 0 : Cost(s.View.Width) * (1 + StormCost / TravelCost * StormAt(s));
+    public float CostOf(in DroneState s, Carrier c) => Cost(s.View.Width, c.Wings) * (1 + StormCost * StormAt(s));
 
     /// <summary>How fast the cargo of a player loses its condition, per second. Each kind asks for another way of flying.</summary>
     public float Harm(Cargo kind, in DroneState s) => kind switch
@@ -276,8 +297,8 @@ public sealed class Courier(int seed = 1, int settlements = 10) : GameMode
         _ => 0,
     };
 
-    /// <summary>How far a player can travel with this much energy at the largest scale, in units at home scale.</summary>
-    public static float Range(float energy) => energy / Cost(Farthest) * 21 * (float)(Farthest / HomeWidth);
+    /// <summary>How far a player can travel with this much energy at their largest scale, in units at home scale.</summary>
+    public static float Range(float energy, int wings) => energy / TravelCost * 21 * (float)Reach[wings].Zoom;
 
     private void Carry(Player p, Carrier c)
     {
@@ -308,8 +329,19 @@ public sealed class Courier(int seed = 1, int settlements = 10) : GameMode
     private void Choose(World world, Player p, Carrier c)
     {
         int step = (p.Pressed(Buttons.Next) ? 1 : 0) - (p.Pressed(Buttons.Previous) ? 1 : 0);
-        c.Choice = Waiting(c.Base, c.Choice + step, step < 0 ? -1 : 1);
-        if (!p.Pressed(Buttons.Action) || Offer(c.Base, c.Choice) is not { } job) return;
+        c.Choice = Waiting(c, c.Choice + step, step < 0 ? -1 : 1);
+        if (!p.Pressed(Buttons.Action)) return;
+        if (c.Choice == Offers)
+        {
+            BuyWings(world, p, c);
+            return;
+        }
+        if (Offer(c.Base, c.Choice) is not { } job) return;
+        if (AreaOf(job.To) > c.Wings)
+        {
+            world.Raise(new TooFar(p.Id));
+            return;
+        }
         if (c.Load + job.Size > HoldSize)
         {
             world.Raise(new NoRoom(p.Id));
@@ -317,15 +349,30 @@ public sealed class Courier(int seed = 1, int settlements = 10) : GameMode
         }
         c.Parcels.Add(new Parcel(job));
         _offers[c.Base][c.Choice] = NewOffer(c.Base, c.Choice, _now + _random.Next(60, 150) * World.TicksPerSecond);
-        c.Choice = Waiting(c.Base, c.Choice, 1);
+        c.Choice = Waiting(c, c.Choice, 1);
         world.Raise(new Accepted(p.Id, job));
     }
 
-    /// <summary>The next line with a job, starting with this one.</summary>
-    private byte Waiting(int settlement, int slot, int step)
+    private static void BuyWings(World world, Player p, Carrier c)
     {
-        for (int i = 0; i < Offers; i++)
-            if ((slot + i * step + 2 * Offers) % Offers is var k && Offer(settlement, k) != null) return (byte)k;
+        int price = Reach[c.Wings + 1].Price;
+        if (c.Credits < price)
+        {
+            world.Raise(new NoMoney(p.Id));
+            return;
+        }
+        c.Credits -= price;
+        c.Wings++;
+        c.Choice = 0;
+        world.Raise(new NewWings(p.Id, c.Wings));
+    }
+
+    /// <summary>The next line with a job or, as the last one, better wings; starting with this one.</summary>
+    private byte Waiting(Carrier c, int line, int step)
+    {
+        const int lines = Offers + 1;
+        for (int i = 0; i < lines; i++)
+            if ((line + i * step + 2 * lines) % lines is var k && (k == Offers ? c.Wings + 1 < Reach.Length : Offer(c.Base, k) != null)) return (byte)k;
         return 0;
     }
 
@@ -382,6 +429,7 @@ public sealed class Courier(int seed = 1, int settlements = 10) : GameMode
             w.Write(c.OnPad);
             w.Write(c.Choice);
             foreach (float v in (ReadOnlySpan<float>)[c.Credits, c.Debt, c.Asking]) w.Write(v);
+            w.Write(c.Wings);
             w.Write((byte)c.Parcels.Count);
             foreach (var parcel in c.Parcels)
             {
@@ -412,9 +460,9 @@ public sealed class Courier(int seed = 1, int settlements = 10) : GameMode
             var c = new Carrier
             {
                 Energy = Number(0, Tank), Base = r.ReadByte(), Ready = r.ReadBoolean(), OnPad = r.ReadBoolean(), Choice = r.ReadByte(),
-                Credits = Number(0, 1e9f), Debt = Number(0, MostDebt), Asking = Number(0, TimeToConfirm),
+                Credits = Number(0, 1e9f), Debt = Number(0, MostDebt), Asking = Number(0, TimeToConfirm), Wings = r.ReadByte(),
             };
-            if (c.Base >= places || c.Choice >= Offers) throw new InvalidDataException("Bad settlement or choice");
+            if (c.Base >= places || c.Choice > Offers || c.Wings >= Reach.Length) throw new InvalidDataException("Bad settlement or choice");
             for (int k = r.ReadByte(); k > 0; k--)
                 c.Parcels.Add(new Parcel(Job.Read(r, places)) { Condition = Number(WorstCondition, 1), Left = Number(-1e5f, 1e5f) });
             carriers[id] = c;

@@ -14,8 +14,10 @@ public sealed class SettlementFinder(Rules rules, int seed)
     private const int Cell = 1000, Tries = 300;
     private const double Apart = 1300;
 
-    /// <summary>Distances from the first settlement for the others, in km, so that there are short and long ways.</summary>
-    private static readonly (double From, double To)[] Rings = [(2, 4), (3.5, 5), (4.5, 6.5), (5.5, 7.5), (6.5, 9), (8, 11), (10, 14)];
+    /// <summary>Distances from the first settlement for the others, in km, in the order in which they are
+    /// founded: near ones, and two areas further out for better wings, see <see cref="Courier.Reach"/>.</summary>
+    private static readonly (double From, double To)[] Rings =
+        [(1.5, 3.5), (2.5, 5), (3.5, 6), (7, 10), (8, 12), (10, 14), (11, 16), (13, 16.5), (18, 24), (20, 28), (24, 34), (28, 40), (32, 45)];
 
     private static readonly string[] Starts = ["Moss", "Amber", "Heron", "Tide", "Copper", "Willow", "Lantern", "Salt", "Ember", "Drift", "Star", "Cusp", "Mirror", "Otter", "Thistle", "Cloud"];
     private static readonly string[] Ends = ["haven", "point", "hollow", "wick", "ford", "mere", "rest", "gate", "holm", "cove"];

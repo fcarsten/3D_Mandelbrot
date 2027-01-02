@@ -43,6 +43,8 @@ public partial class CourierView : GameView
         {
             var s = _settlements[i];
             bool close = s == near[0] || s == near[1];
+            s.Visible = Game.AreaOf(i) <= carrier.Wings || s.Place.Distance(Host.Me.State.View) < 3000; // others are still to be discovered
+            if (!s.Visible) continue;
             s.Show(Host, me, carrier.Parcels.Any(p => p.Job.To == i) ? Mark.Goal : !close ? Mark.BeamOnly : carrier.Parcels.Count > 0 ? Mark.Minor : Mark.Normal, delta);
         }
         _weather.Show(Host, Game, me, delta);
@@ -94,7 +96,7 @@ public partial class CourierView : GameView
             Zone.Dive => $"Dive, {1 / scale:0.0} times in",
             _ => distance < Courier.NoDiving ? Game.Settlements[near].Name : "Home scale",
         };
-        string advice = zone != Zone.Home ? carrier.Energy <= 0 ? "The tank is empty. Back to home scale." : $"{Game.CostOf(me):0.0} energy per second{Air(me)}"
+        string advice = zone != Zone.Home ? carrier.Energy <= 0 ? "The tank is empty. Back to home scale." : $"{Game.CostOf(me, carrier):0.0} energy per second{Air(me)}"
             : pad && me.Phase == FlightPhase.Landed ? carrier.Energy >= Courier.Tank ? "The tank is full" : carrier.Credits > 0 ? "Filling the tank" : "No money to fill the tank"
             : pad ? "Keep going down to land" : low ? "Land at a settlement to fill the tank" : "";
         Host.Hud.SetGameText($"{where}      {Money(carrier)}\n{advice}");
@@ -184,12 +186,20 @@ public partial class CourierView : GameView
                 Cargo.Fragile => $"Fragile: no bumps, below {Courier.FragileSpeed:0} m/s",
                 _ => "Ordinary",
             };
-            bool fits = carrier.Load + job.Size <= Courier.HoldSize;
-            _offers.Add(new Choice($"{job.What} to {Game.Settlements[job.To].Name}", fits ? $"{job.Pay} credits" : "no room",
+            bool far = Game.AreaOf(job.To) > carrier.Wings, fits = !far && carrier.Load + job.Size <= Courier.HoldSize;
+            _offers.Add(new Choice($"{job.What} to {Game.Settlements[job.To].Name}", fits ? $"{job.Pay} credits" : far ? "needs better wings" : "no room",
                 $"{need}   {Game.Settlements[job.From].Distance(Game.Settlements[job.To].View) / 1000:0.0} km   {Clock(job.Time)} min   {job.Size} place{(job.Size > 1 ? "s" : "")}",
                 fits ? Kinds[(int)job.Kind] : new Color("7f8a93")));
         }
-        if (open && _offers.Count == 0) _offers.Add(new Choice("No jobs at the moment", "", "Come back in some minutes", Colors.White));
+        if (open && _offers.Count == 0 && Enumerable.Range(0, Courier.Offers).All(i => Game.Offer(carrier.Base, i) == null)) _offers.Add(new Choice("No jobs at the moment", "", "Come back in some minutes", Colors.White));
+        if (open && carrier.Wings + 1 < Courier.Reach.Length)
+        {
+            if (carrier.Choice == Courier.Offers) selected = _offers.Count;
+            var (zoom, _, price) = Courier.Reach[carrier.Wings + 1];
+            int places = Enumerable.Range(0, Game.Settlements.Count).Count(i => Game.AreaOf(i) == carrier.Wings + 1);
+            _offers.Add(new Choice($"Better wings: {zoom:0} times out", $"{price} credits", $"Now {Courier.Reach[carrier.Wings].Zoom:0} times. Opens an area with {places} more settlements",
+                carrier.Credits >= price ? CourierMap.Gold : new Color("7f8a93")));
+        }
         string hold = $"Hold: {carrier.Load} of {Courier.HoldSize} places";
         if (carrier.Parcels.Count > 0) hold += $" ({string.Join(", ", carrier.Parcels.Select(p => $"{p.Job.What} to {Game.Settlements[p.Job.To].Name}"))})";
         Host.Choices.Beside = map ? side + gap : 0;
@@ -241,6 +251,18 @@ public partial class CourierView : GameView
             case NoRoom:
                 Host.Tones.Play(220, 180, 0.25f, -12);
                 Host.Hud.Say("No room in the hold", 2);
+                break;
+            case TooFar:
+                Host.Tones.Play(220, 180, 0.25f, -12);
+                Host.Hud.Say("Too far for your wings. Better ones open that area", 3);
+                break;
+            case NoMoney:
+                Host.Tones.Play(220, 180, 0.25f, -12);
+                Host.Hud.Say("Not enough money", 2);
+                break;
+            case NewWings w:
+                Host.Tones.Play(392, 1175, 1.4f, -8);
+                Host.Hud.Say($"New wings! You can now travel {Courier.Reach[w.Level].Zoom:0} times out.\nMore settlements are on your map", 6);
                 break;
             case Rescued:
                 Host.Tones.Play(330, 440, 0.8f, -10);

@@ -20,7 +20,7 @@ public sealed record Settlement(string Name, BigComplex Pad, byte Size = 10)
 
     /// <summary>Chosen by hand, around the place where players start. All others come from <see cref="SettlementFinder"/>.</summary>
     public static IReadOnlyList<Settlement> First { get; } =
-        [At("Seahorse Landing", -242, 198), At("Fernhook", 139, 1521), At("Spiral Reach", -59, -2745)];
+        [At("Seahorse Landing", -319, -374), At("Fernhook", 216, 927), At("Spiral Reach", 35, -2292)];
 
     /// <param name="x">In units at home scale, relative to the middle of the region.</param>
     private static Settlement At(string name, double x, double z) =>
