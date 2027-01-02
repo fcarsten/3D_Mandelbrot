@@ -6,8 +6,8 @@ cockpit, landing, a map, pictures and videos.
 
 The program starts in **free flight**. A first small game, **Descent**, and the experiments Roam and Tunnels are in a menu for development.
 
-![Dragonfly in flight, standing, and at night](docs/dragonfly.jpg)
-![Large dragonfly with its cockpit](docs/large-dragonfly.jpg)
+![Small dragonfly: in flight with the map, standing, and at night](docs/dragonfly.jpg)
+![Large dragonfly: standing, in flight, at night, and the view from its cockpit with instruments and map](docs/large-dragonfly.jpg)
 
 | Document | Content |
 |---|---|
@@ -42,15 +42,24 @@ A gamepad, or keyboard and mouse. H shows this list in the program.
 | R3, hold R3 | F12, F11 | Picture, video |
 | Start | H | Show or hide the controls |
 | | T (hold) | Time flies |
-| | R / M / U / F3 | Ridge or valley / sound / hide all displays / debug display |
+| | R / M / U / F3 | Ridge or valley / sound / hide all displays / debug display, with the version |
+| | F4 | Fit the cockpit of the large dragonfly: seat, view and instruments |
 | | Alt+Enter | Full screen or window |
 | | Esc twice | Quit |
 
 ## More pictures
 
-![Descent](docs/descent.png)
-![Dive from the full set](docs/m2-dive.png)
-![Terrain and looks](docs/m1-looks.png)
+Places and looks: three times Natural, then Natural inland, Desert and Neon night
+
+![Places and looks](docs/looks.jpg)
+
+Zooming in at Seahorse valley, from 3 to 10^9.5 times
+
+![A dive into Seahorse valley](docs/dive.jpg)
+
+Descent, the first small game: each layer has another look
+
+![Descent](docs/descent.jpg)
 
 ## Setup for development
 
@@ -78,6 +87,7 @@ dotnet build game                          # build the game code
                                            # "quiet": no sound and no rumble; tests always run that way
 & $godot --path game -- bench              # GPU speed and accuracy tables
 & $godot --path game -- shot=<folder>      # captures all places and looks (absolute path)
+& $godot --path game -- pictures=<folder>  # flights and cockpit with the small map, for the pictures above
 & $godot --path game -- plants=<folder>    # plants and shores from close by; "bare" leaves plants out, to compare GPU times
 & $godot --path game -- sun=<folder>       # eight times of day, towards the sun or moon and away from it
 & $godot --path game -- day                # a whole day: no sudden changes of light; exit code 1 on failure
@@ -145,7 +155,9 @@ start from the project a window.
 ## Choosing the craft
 
 In free flight, V (or Y on the gamepad) changes between the small and the large dragonfly, also while standing. The large one tilts more
-slowly and has a cockpit to look out of (C or B). The other games use the small one. In tests, `large` flies the large one.
+slowly and has a cockpit to look out of (C or B), with instruments for speed, attitude, height, zoom, heading and time. F4 shows sliders
+to move the seat, the view and the instruments; they are remembered. The other games use the small one. In tests, `large` flies the
+large one.
 
 ## Landing
 

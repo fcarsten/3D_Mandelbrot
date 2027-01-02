@@ -30,6 +30,7 @@ CONTROLS - gamepad, or keyboard and mouse
   X            Tab       settings
   Start        H         show all controls
                T         hold: time of day flies
+               F4        large dragonfly: move seat, view and instruments
                Alt+Enter full screen or window
                Esc       twice: quit
 

@@ -120,6 +120,7 @@ Later:
 - [ ] VR with Quest 3 through the PC
 - [ ] Zoom beyond 3·10^29. Limited by 32-bit numbers on the graphics card; probably no game needs it
 - [ ] Experiment: iteration count alone as height, for an endless climb or descent while zooming in
+- [ ] Two looks in one landscape, blended by place, as needed for Terraforming. Try it on a feature branch
 - [ ] Other flight models besides the drone
 - [ ] Other games, described in [GAME-IDEAS.md](GAME-IDEAS.md): Island Hunter, Postcards, Expedition, Dive Racing,
-      Canyon Run, Scale Combat, Rising Tide, Zen Flight
+      Canyon Run, Scale Combat, Rising Tide, Zen Flight, Terraforming

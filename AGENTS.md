@@ -103,6 +103,8 @@ This is the user's main PC. **Operational stability comes first.**
 - Increase the middle or first number instead, during development or just before a release, if the changes deserve it: middle for new
   features that players notice, first for a new stage of the project or saved data that no longer works. Say so in the report.
 - Do not move or delete a tag that was pushed. Pushing and publishing need the owner's consent.
+- Before a release, look whether the pictures in `README.md` still show the program as it is. Retake them with `pictures=`, `shot=`,
+  `dive=`, `descent=` and `land=`, `quality.jpg` with `levels=`.
 
 ## Debugging with the user
 

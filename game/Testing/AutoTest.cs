@@ -60,6 +60,7 @@ public abstract class AutoTest(Main main)
             if (a.StartsWith("descent=")) return new DescentRun(main, a[8..]);
             if (a.StartsWith("cycle=")) return new Cycle(main, a[6..]);
             if (a.StartsWith("land=")) return new LandRun(main, a[5..]);
+            if (a.StartsWith("pictures=")) return new PictureRun(main, a[9..]);
             if (a.StartsWith("cockpit=")) return new CockpitRun(main, a[8..]);
             if (a.StartsWith("turn=")) return new Turn(main, a[5..]);
             if (a.StartsWith("players=")) return new Players(main, a[8..]);

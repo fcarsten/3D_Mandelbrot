@@ -86,6 +86,7 @@ public partial class Main : GameHost
                 ?? throw new ArgumentException($"Unknown game {id}. Available: {string.Join(", ", Games.Select(g => g.Rules().Id))}");
             Run(game, _test == null);
             if (!WithMenu) Hud.HelpForQuitting();
+            if (_test != null) Hud.ToggleHelp(); // it would cover the pictures
         }
         catch (Exception e)
         {

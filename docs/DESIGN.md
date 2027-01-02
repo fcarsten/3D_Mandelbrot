@@ -305,7 +305,7 @@ distances; zoomed in, there is detail to explore. There is no goal yet, only the
   The game fixes the style (`GameMode.FixedStyle`).
 - **The sliders have their own defaults and file** (`Tuning.Profile`), so other games keep their terrain.
 
-![Before and after zooming in 8 times](roam.png)
+![Before and after zooming in 8 times](roam.jpg)
 
 ## 9. Tunnels
 
@@ -336,7 +336,7 @@ only the destinations of free flight. Two menu entries, on the ground and flying
   for straight triangles, which would make the lines jagged. So each pixel finds its exact place on the wall from its height,
   and reads the grids there with a cubic curve. Not at the cliffs around the inside of the set.
 
-![On the ground, and flying](tunnels.png)
+![On the ground, and flying](tunnels.jpg)
 
 ## 10. Speed
 

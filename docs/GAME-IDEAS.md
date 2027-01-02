@@ -87,6 +87,17 @@ If not, they will not save it. After that: first enemies, then guardians, equipm
   a crack and it cannot follow.
 - **Rising Tide:** the sea keeps rising and only diving deeper reveals new land.
 
+### Building
+
+- **Terraforming:** *owner's idea.* Everything starts as desert, and the player turns it into green land bit by bit: colours change,
+  then grass, then trees grow in.
+  - *How:* a look is a set of colours and numbers, so the land can blend two sets by place. The state is a short list of treated
+    places with position, size and progress, which suits saved games and multiplayer. Plants, water and map read the same list.
+    Shape and height of the land stay the same, so collision is not affected.
+  - *Limit:* sky, light, clouds and mist belong to the whole view. They would change gradually with the land around the player.
+  - *Open:* an area has a fixed size in the set. Zoomed out it becomes a speck, zoomed in it fills the view. Does treating a large
+    area include everything inside it, or does each scale need its own work? The latter suits the layers of Descent.
+
 ### Calm
 
 - **Zen Flight:** an autopilot tour with music driven by the terrain. Well suited to VR.
@@ -105,4 +116,5 @@ Effort is a rough judgement relative to the other ideas.
 | Canyon Run | Little | Low | Yes |
 | Scale Combat | Core | High | Yes |
 | Rising Tide | Core | Medium | Yes |
+| Terraforming | Open | Medium | Yes |
 | Zen Flight | Core | Low | No |
