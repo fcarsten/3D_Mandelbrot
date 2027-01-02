@@ -46,6 +46,15 @@ public abstract class GameMode
     /// <summary>Lets the game take over the controls, for example during an automatic manoeuvre.</summary>
     public virtual PilotInput Steer(World world, Player player, PilotInput input) => input;
 
+    /// <summary>Time of day, 0 to 24, if it is part of the rules. Otherwise each display has a clock of its own.</summary>
+    public virtual double? Hour => null;
+
+    /// <summary>After a saved game has been loaded: puts a player where they go on.</summary>
+    public virtual void Resumed(World world, Player player) { }
+
+    /// <summary>One line about the state of a player, for the choice among saved games.</summary>
+    public virtual string Summary(Player player) => "";
+
     public virtual void Write(BinaryWriter w) { }
     public virtual void Read(BinaryReader r) { }
 }

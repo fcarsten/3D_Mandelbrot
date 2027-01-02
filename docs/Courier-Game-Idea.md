@@ -93,25 +93,16 @@ several lists to choose from, for a varying challenge and to gain time for other
 
 **Why it fits:** it gives each day a goal, a beginning and an end, and a reason to plan. Free jobs, emergencies and treasures then compete with a duty, not only with each other.
 
-**Suggestions, not decided:**
+**Decided:**
 
-| List | Deliveries | Effect |
-|---|---|---|
-| Light | 2 | Little pay, much free time: a day for treasures |
-| Normal | 4 | Usual pay |
-| Demanding | 6, far or difficult | Bonus, and reputation with the franchise |
-| Day off | None | Costs a fee, and not on two days in a row |
+- Four choices each morning: a light, a normal or a demanding list, or a day off, which costs a fee and may be taken as often as the player likes.
+- A day takes 24 minutes. Missing deliveries cost money and reputation. What the player cannot pay adds to the debt, which keeps its limit, so a bad day is no downward spiral.
+- The time of day is part of the rules and the same for all players. Each has a list of their own, and resting until morning needs everybody.
+- Three places for saved games, saved automatically.
+- Built; details in [COURIER-PROTOTYPE.md](COURIER-PROTOTYPE.md), "Days and the contract" and "Saved games".
 
-- A day takes 24 minutes, as now. With 1 to 5 minutes per delivery, the normal list fills about half of it. To be measured with the bot.
-- The parcels wait at their settlements until they are fetched, apart from the offers on the boards, and are marked on the map in a colour of their own. Several can
-  be taken on one trip, within the size of the hold.
-- Each list must be possible to complete in the day, with stops to fill the tank. The game checks this before offering it.
-- **Penalty:** money for each missing delivery. What the player cannot pay adds to the debt, which keeps its limit, so a bad day is no downward spiral. Who accepted an
-  emergency on that day is excused for one delivery.
-- After finishing, the player may rest at a settlement until the next morning, or go on.
-- **The time of day becomes part of the rules.** Today each player's display has a clock of its own, with a slider and a key (T) to move it. In Courier it must follow the world,
-  and both must be locked. With several players, the day is the same for all, each has a list of their own, and resting needs everybody.
-- A contract lasts longer than a session may, so saving the game should come with it.
+**To be decided later:** something that keeps players from taking too many days off, such as franchise fees, or quotas per week or month. Who accepts an emergency could be excused for one
+delivery on that day.
 
 ## Next step
 

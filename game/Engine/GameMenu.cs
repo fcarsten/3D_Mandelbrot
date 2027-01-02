@@ -2,13 +2,20 @@ using Godot;
 
 namespace MandelbrotFlyer.Engine;
 
-/// <summary>Choice of a game at the start. Works with gamepad, keyboard and mouse.</summary>
+/// <summary>A line of a <see cref="GameMenu"/>.</summary>
+/// <param name="Chosen">Null if it cannot be chosen.</param>
+/// <param name="Renew">Starts this line anew, after pressing X or Delete twice.</param>
+public sealed record MenuLine(string Name, string Description, Action? Chosen, Action? Renew = null);
+
+/// <summary>Choice at the start. Works with gamepad, keyboard and mouse.</summary>
 public partial class GameMenu : ColorRect
 {
-    private readonly GameEntry[] _games;
-    private readonly Action<GameEntry> _chosen;
+    private readonly MenuLine[] _lines;
+    private readonly string _keys;
+    private readonly List<(Button Button, Label Text)> _rows = [];
+    private int _sure = -1; // line whose renewal was asked for once
 
-    public GameMenu(GameEntry[] games, Action<GameEntry> chosen) => (_games, _chosen, Color) = (games, chosen, new Color("16222e"));
+    public GameMenu(MenuLine[] lines, string keys = "") => (_lines, _keys, Color) = (lines, keys, new Color("16222e"));
 
     public override void _Ready()
     {
@@ -21,27 +28,54 @@ public partial class GameMenu : ColorRect
         center.AddChild(box);
         box.AddChild(Text("Mandelbrot Flyer", 44, Colors.White));
         box.AddChild(new Control { CustomMinimumSize = new Vector2(0, 8) });
-        Button? first = null;
-        foreach (var g in _games)
+        foreach (var line in _lines)
         {
-            var b = new Button { Text = g.Name, CustomMinimumSize = new Vector2(420, 50) };
+            var b = new Button { Text = line.Name, CustomMinimumSize = new Vector2(480, 50) };
             b.AddThemeFontSizeOverride("font_size", 24);
-            b.Pressed += () => _chosen(g);
+            b.Pressed += () => line.Chosen?.Invoke();
+            b.FocusEntered += Forget;
             box.AddChild(b);
-            box.AddChild(Text(g.Description, 16, new Color("a9bccd")));
-            first ??= b;
+            var text = Text(line.Description, 16, Pale);
+            box.AddChild(text);
+            _rows.Add((b, text));
         }
         box.AddChild(new Control { CustomMinimumSize = new Vector2(0, 8) });
-        box.AddChild(Text("D-pad and A, arrows and Enter, or mouse      Esc: quit", 14, new Color("7d93a6")));
-        first?.GrabFocus();
+        box.AddChild(Text("D-pad and A, arrows and Enter, or mouse" + (_keys != "" ? "      " + _keys : "") + "      Esc: quit", 14, new Color("7d93a6")));
+        if (_rows.Count > 0) _rows[0].Button.GrabFocus();
+    }
+
+    private static readonly Color Pale = new("a9bccd");
+
+    private void Forget()
+    {
+        if (_sure < 0) return;
+        _rows[_sure].Text.Text = _lines[_sure].Description;
+        _rows[_sure].Text.AddThemeColorOverride("font_color", Pale);
+        _sure = -1;
     }
 
     /// <summary>Godot's own "accept" action covers the keyboard only.</summary>
     public override void _Input(InputEvent e)
     {
-        if (e is not InputEventJoypadButton { ButtonIndex: JoyButton.A, Pressed: true } || GetViewport().GuiGetFocusOwner() is not Button b) return;
-        GetViewport().SetInputAsHandled();
-        b.EmitSignal(BaseButton.SignalName.Pressed);
+        int at = _rows.FindIndex(r => r.Button == GetViewport().GuiGetFocusOwner());
+        if (at < 0) return;
+        if (e is InputEventJoypadButton { ButtonIndex: JoyButton.A, Pressed: true })
+        {
+            GetViewport().SetInputAsHandled();
+            _rows[at].Button.EmitSignal(BaseButton.SignalName.Pressed);
+        }
+        else if (e is InputEventJoypadButton { ButtonIndex: JoyButton.X, Pressed: true } or InputEventKey { PhysicalKeycode: Key.Delete, Pressed: true, Echo: false } && _lines[at].Renew is { } renew)
+        {
+            GetViewport().SetInputAsHandled();
+            if (_sure == at)
+            {
+                renew();
+                return;
+            }
+            _sure = at;
+            _rows[at].Text.Text = "Start anew here? X / Delete again";
+            _rows[at].Text.AddThemeColorOverride("font_color", new Color("ffb35c"));
+        }
     }
 
     private static Label Text(string text, int size, Color color)

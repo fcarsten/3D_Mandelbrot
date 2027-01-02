@@ -21,6 +21,7 @@ internal sealed class CourierRun(Main main, string folder) : AutoTest(main)
         new("storm-night", 0, 60, 16, -0.05f, 22, Scale: 8, Weather: "storm"), new("storm-above", 0, 300, 9, 0.15f, Weather: "above"), .. Enumerable.Range(1, 5).Select(i => new Shot($"level{i}", 0, 250, 14, 0.02f, Scale: 4, Weather: $"{i}")), new("level1-above", 0, 250, 26, -0.25f, Scale: 4, Weather: "1"), new("level3-above", 0, 90, 27, -0.25f, Scale: 12, Weather: "3"),
         new("storm-home", 0, 300, 9, 0.05f, Weather: "home"), new("storm-dome", 0, 20, 5, 0.05f, Weather: "over"), new("storm-pad", 0, 0, 0, 0.05f, Weather: "over"),
         new("dome", 0, 130, 14, -0.1f, Scale: 4), new("dome-rim", 0, 50, 10, -0.1f, Scale: 4), new("dome-above", 0, 35, 25, -0.6f, Scale: 4), new("dome-far", 0, 110, 14, -0.1f, Scale: 12), new("dome-home", 0, 80, 9, -0.1f), new("dome-night", 0, 90, 12, -0.1f, 22, Scale: 4),
+        new("contract", 0, 0, 0, -0.1f, Weather: "calm"), new("contract-map", 0, 600, 12, -0.1f, Scale: 4, Weather: "calm"),
         new("wind", 0, 60, 18, -0.2f, Scale: 8, Weather: "wind"),
         new("map", 0, 600, 12, -0.1f, Scale: 6, Weather: "real"), new("map-start", 0, 600, 12, -0.1f, Scale: 3, Weather: "real"), new("map-far", 0, 600, 12, -0.1f, Scale: 30, Weather: "real"), new("map-storms", 0, 600, 12, -0.1f, Scale: 6, Weather: "ahead"), new("map-calm", 0, 600, 12, -0.1f, Scale: 6, Weather: "calm"),
     ];
@@ -71,7 +72,8 @@ internal sealed class CourierRun(Main main, string folder) : AutoTest(main)
             Save($"{folder}/start.png");
             _standing = true;
             SetWeather("", 0, 1);
-            Carrier.Choice = Courier.Offers; // the line for better wings
+            Carrier.Plan = Plan.DayOff; // otherwise the lists would hide the offers
+            Carrier.Choice = Courier.WingsLine;
             _time = 0;
             return;
         }
@@ -112,9 +114,15 @@ internal sealed class CourierRun(Main main, string folder) : AutoTest(main)
         SetWeather(shot.Weather, Courier.PlaceOf(view.Point), Courier.PlaceOf(s.Pad));
         (Carrier.Broken, Carrier.Hull, Carrier.Energy) = (false, 1, Courier.Tank);
         Carrier.Wings = (byte)(shot.Name == "map-far" ? 2 : shot.Name is "map-start" or "storm-ahead" or "storm-crash" ? 0 : 1);
-        if (shot.Name == "storm-pad") Main.World.Place(Main.Me, s.OnPad(Settlements[1]));
+        if (shot.Name is "storm-pad" or "contract") Main.World.Place(Main.Me, s.OnPad(Settlements[1]));
         else Main.World.Place(Main.Me, start with { View = view with { Width = view.Width * shot.Scale }, Height = shot.Height, Pitch = shot.Pitch });
         Main.Pilot.Cockpit = true;
+        if (shot.Name.StartsWith("contract") && Carrier.Duties.Count == 0)
+        {
+            Carrier.Plan = Plan.Demanding;
+            Carrier.Duties.AddRange(Carrier.Lists[(int)Plan.Demanding]);
+        }
+        if (shot.Name == "contract-map") Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = Key.Space, Pressed = true });
         if (shot.Name.StartsWith("map") && Carrier.Parcels.Count == 0)
         {
             Carrier.Parcels.Add(new Parcel(Job.Between(Settlements, Cargo.Living, 0, 0, 3)));

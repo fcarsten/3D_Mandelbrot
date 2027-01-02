@@ -43,11 +43,11 @@ A gamepad, or keyboard and mouse. H shows this list in the program.
 | X | Tab | Settings, for the mouse |
 | R3, hold R3 | F12, F11 | Picture, video |
 | Start | H | Show or hide the controls |
-| | T (hold) | Time flies |
+| | T (hold) | Time flies (not in Courier) |
 | | R / M / U / F3 | Ridge or valley (not in Courier) / sound / hide all displays / debug display, with the version |
 | | F4 | Fit the cockpit of the large dragonfly: seat, view and instruments |
 | | Alt+Enter | Full screen or window |
-| | Esc twice | Quit |
+| | Esc twice | Back to the start, where Esc quits |
 
 ## More pictures
 
@@ -82,7 +82,7 @@ dotnet test src/Mandel.Core.Tests          # maths tests
 dotnet test src/Mandel.Engine.Tests        # flight, world state and game rules
 dotnet build game                          # build the game code
 & $godot --path game --headless --import   # once, and after shader changes
-& $godot --path game                       # Courier; controls are shown on screen
+& $godot --path game                       # choice of a saved game of Courier, or free flight
 & $godot --path game -- menu               # menu with all games
 & $godot --path game -- game=explore       # one of them directly, here free flight; also game=courier, game=descent, game=roam,
                                            # game=tunnels, game=tunnelflight
@@ -108,6 +108,7 @@ dotnet build game                          # build the game code
 & $godot --path game -- courier=<folder>   # Courier: pictures of the settlements; "only=storm,map" just those; with "legs" a bot travels between them; exit code 1 on failure
 & $godot --path game -- descent=<folder>   # a bot plays Descent for three layers
 & $godot --path game -- menu=<folder>      # menu, game started with button A, and back, three times
+& $godot --path game -- slots=<folder>     # saved games: start, go on, start anew, in a new empty folder; exit code 1 on failure
 & $godot --path game -- quit               # Esc ends the program only when pressed twice; must print "ok"
 & $godot --path game -- screen=<folder>    # Alt+Enter: full screen and back; exit code 1 on failure
 & $godot --path game -- levels=<folder>    # quality levels: pictures, GPU times, automatic choice; exit code 1 on failure

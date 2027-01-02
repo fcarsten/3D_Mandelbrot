@@ -77,9 +77,23 @@ public abstract partial class GameHost : Node3D
     /// <summary>The local drone as displayed in this frame.</summary>
     public DroneState Shown { get; private set; }
 
-    /// <param name="interactive">False for tests: no stored settings are read or written.</param>
-    protected void Run(GameEntry game, bool interactive)
+    /// <summary>Where this game is saved, if at all.</summary>
+    public SaveFile? Saves { get; private set; }
+
+    /// <summary>Saves the game, if it has a place for that.</summary>
+    public void Save()
     {
+        if (Saves is { } file && !file.Write(World, Me)) Hud.Say("The game could not be saved");
+    }
+
+    /// <summary>The display keeps its own time of day even if the game has one. For tests, which choose the light.</summary>
+    public bool FreeClock { get; set; }
+
+    /// <param name="interactive">False for tests: no stored settings are read or written.</param>
+    /// <param name="saves">Goes on with the game in this file, if there is one.</param>
+    protected void Run(GameEntry game, bool interactive, SaveFile? saves = null)
+    {
+        FreeClock = !interactive;
         AddChild(Terrain);
         AddChild(Camera);
         AddChild(_sun);
@@ -146,10 +160,16 @@ public abstract partial class GameHost : Node3D
             for (byte i = 0; i < Craft.All.Length; i++) DragonflyShape.Of(i); // not while flying, as it takes a moment
         }
         if (Tuning.LandLocked) Hud.HelpForLockedLand();
+        if (World.Game.Hour != null) Hud.HelpForLockedTime();
         if (World.Rules.Cave > 0) Hud.HelpForTunnels();
         if (World.Game.FixedStyle == FlightStyle.Ground) Hud.HelpForGround();
         ApplyQuality();
         Me = World.Add(LocalPlayer, "Player", Terrain);
+        if ((Saves = saves)?.Read() is { State: SaveState.Good } saved)
+        {
+            saved.Load(World);
+            ApplyTuning();
+        }
         _view.Attach(this);
         AddChild(_view);
         AfterJump();
@@ -221,9 +241,16 @@ public abstract partial class GameHost : Node3D
 
     private const float CloudHeight = 300, InsideClouds = 60; // above the viewer; how far up in the clouds their shadow is taken from
 
-    /// <summary>Lets time pass. Each player has their own clock, as nothing in the games depends on it.</summary>
+    /// <summary>Lets time pass. Each player has their own clock, unless the time is part of the rules.</summary>
     private void PassTime(double delta)
     {
+        if (!FreeClock && World.Game.Hour is { } hour)
+        {
+            if (Math.Abs(hour - Tuning.Time.Value) < 1e-9) return;
+            Tuning.Time.Value = hour;
+            ShowTime();
+            return;
+        }
         double hours = Tuning.DayLength.Value > 0 ? delta * 24 / (60 * Tuning.DayLength.Value) : 0;
         if (!_quiet && Input.IsPhysicalKeyPressed(Key.T)) hours = delta * 1.5;
         if (hours == 0 || World.Rules.Cave > 0 || !Look.All[_look ?? Tuning.Look].Day) return;

@@ -27,7 +27,7 @@ internal sealed partial class CourierMap : Control
     private Vector2 _here;
     private float _heading, _unit;
     private Vector2 _from; // upper left corner of the shown part, in km
-    private Job? _read;
+    private IReadOnlyList<Job> _read = [];
 
     public override void _Ready()
     {
@@ -36,8 +36,8 @@ internal sealed partial class CourierMap : Control
         ClipContents = true;
     }
 
-    /// <param name="read">The offer that is being read on the board.</param>
-    public void Show(Courier game, Carrier me, in DroneState s, float heading, Job? read, Rect2 area)
+    /// <param name="read">The offer that is being read on the board, or all deliveries of a list.</param>
+    public void Show(Courier game, Carrier me, in DroneState s, float heading, IReadOnlyList<Job> read, Rect2 area)
     {
         Visible = true;
         (Position, Size) = (area.Position, area.Size);
@@ -94,7 +94,18 @@ internal sealed partial class CourierMap : Control
         DrawArc(here, range, 0, Mathf.Tau, 96, new Color(1, 1, 1, 0.55f), 1.5f * k, true);
 
         foreach (var p in _me.Parcels) DrawLine(here, At(p.Job.To), new Color(Gold, 0.8f), 2 * k, true);
-        if (_read is { } read)
+        foreach (var d in _me.Duties)
+            if (d.State == DutyState.Waiting) DrawLine(At(d.Job.From), At(d.Job.To), new Color(CourierView.Duty, 0.55f), 2 * k, true);
+        if (_read.Count > 1)
+        {
+            foreach (var j in _read)
+            {
+                Vector2 a = At(j.From), b = At(j.To), way = (b - a).Normalized() * 8 * k, tip = a.Lerp(b, 0.6f);
+                DrawLine(a, b, CourierView.Duty, 2.5f * k, true);
+                DrawPolyline([tip - way + way.Orthogonal(), tip, tip - way - way.Orthogonal()], CourierView.Duty, 2.5f * k, true);
+            }
+        }
+        else if (_read is [var read])
         {
             var goal = At(read.To);
             for (int i = 0; i < Courier.Offers; i++)
@@ -117,9 +128,12 @@ internal sealed partial class CourierMap : Control
             var color = goal ? Gold : Colors.White;
             DrawCircle(at, 6.5f * k, new Color(0, 0, 0, 0.75f));
             DrawCircle(at, 4.5f * k, color);
-            if (_read?.To == i) DrawArc(at, 10 * k, 0, Mathf.Tau, 32, Colors.White, 2 * k, true);
+            if (_read.Count == 1 && _read[0].To == i) DrawArc(at, 10 * k, 0, Mathf.Tau, 32, Colors.White, 2 * k, true);
+            int waiting = _me.Duties.Count(d => d.State == DutyState.Waiting && d.Job.From == i);
+            if (waiting > 0) DrawRect(new Rect2(at - Vector2.One * 7 * k, Vector2.One * 14 * k), CourierView.Duty, false, 2.5f * k);
             string name = _game.Settlements[i].Name;
-            if (goal) name += $" ({string.Join(", ", _me.Parcels.Where(p => p.Job.To == i).Select(p => p.Left < 0 ? "late" : CourierView.Clock(p.Left)))})";
+            if (goal) name += $" ({string.Join(", ", _me.Parcels.Where(p => p.Job.To == i).Select(p => p.Duty >= 0 ? "contract" : p.Left < 0 ? "late" : CourierView.Clock(p.Left)))})";
+            if (waiting > 0) name += $" ({waiting} to fetch)";
             WriteBeside(name, at, 13 * k, color, taken);
         }
 

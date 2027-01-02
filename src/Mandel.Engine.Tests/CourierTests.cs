@@ -25,6 +25,7 @@ public class CourierTests
             _ground = new ComputedGround(Settlement.First[0].View, () => World.Rules);
             Me = World.Add(1, "Player", _ground);
             Carrier.Wings = 1;
+            Carrier.Plan = Plan.DayOff; // jobs from the boards only, unless a test wants a contract
             Step();
         }
 
@@ -388,7 +389,7 @@ public class CourierTests
     {
         var s = new Session();
         s.Run(0.5);
-        for (int i = 0; i < 40; i++) s.Step(buttons: i % 2 == 0 ? Buttons.Action : Buttons.Next);
+        for (int i = 0; i < 40; i++) s.Step(buttons: i % 2 == 0 && s.Carrier.Choice != Courier.RestLine ? Buttons.Action : Buttons.Next);
         int count = s.Carrier.Parcels.Count;
         Assert.InRange(count, 2, 4);
         Assert.InRange(s.Carrier.Load, 2, Courier.HoldSize);

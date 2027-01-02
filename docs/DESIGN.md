@@ -85,8 +85,8 @@ minutes by default; the sun sets at about 19:10. The moon is always full, opposi
 any time. One light serves both, as its shadows are expensive: it changes over at dusk, when neither shines. Clouds catch the sun
 longer than the land. At night, light of a fixed blue colour replaces most of the light from the sky, as the land would be black
 otherwise, and the eyes of the dragonfly are headlights. Stars turn with the sky. Looks with a light of their own (Neon night, Relief model) have no
-time of day. Nothing in the rules depends on the time, so it is not part of the world state; the daily contract
-planned for Courier will change that. Tests stop the clock.
+time of day. A game may make the time part of its rules (`GameMode.Hour`), as Courier does for its daily
+contract; otherwise each display has a clock of its own. Tests stop the clock.
 
 **Mist and haze** (`mist.gdshaderinc`) are the same for land and plants. Whatever stands on the land needs them, or it seems to float.
 

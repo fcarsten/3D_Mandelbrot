@@ -194,6 +194,35 @@ zoomed out only, fully from 5 times out. Storms have five levels:
   advice 7 s before entering a storm, 20 s at home scale, and blinks with an alarm inside. On the ground it tells when the storm will have passed. The HUD names the wind and the energy per second.
 - On average, a strong storm lies on 10 to 45% of the ways below 6 km. A unit test keeps it there.
 
+### Days and the contract
+
+A day takes 24 minutes, from 7:00 to 7:00. The time is part of the rules (`GameMode.Hour`), so the slider and the key for it are locked in Courier. Code: `Courier.Days.cs`, `CourierContract.cs`.
+
+- **In the morning** the board of any settlement shows four choices instead of jobs. Who has chosen none by the next morning has taken a day off.
+
+| Choice | Deliveries | Pay | For a complete list | Done by the bot after |
+|---|---|---|---|---|
+| Light | 2 | 70% of the usual | +2 reputation | 2 to 3 min |
+| Normal | 4 | Usual | 10% bonus, +4 | 3 to 5 min, once 11 |
+| Demanding | 6 | 120% | 30% bonus, +6 | 4 to 7 min |
+| Day off | None | Costs 30 credits | | |
+
+- **The lists are made for the player:** from the settlement where they are, within the area of their wings, with at most three parcels waiting in one place. A simple route, counted 2.2 times as long as
+  planned, must take about a quarter, half or three quarters of the day. Unit tests check that lists can be completed, and a bot that plays whole days.
+- **The parcels wait** until they are fetched, and have time until the next morning. They take room in the hold like others. Everything about the contract is blue: lines on the board, places to fetch from on
+  the map, in the land and as dome.
+- **At the end of the day** each missing delivery costs 40 credits and 5 reputation; parcels of the contract still on board go back. What the player cannot pay becomes debt within its limit of 100.
+- **Reputation with the franchise** goes from 0 to 100 and starts at 50. Each delivery brings 1. It decides about the pay of the next lists, from 75% to 125%.
+- **Rest until morning** is the last line on every board. With deliveries missing it asks twice. Time jumps ahead, other parcels age, and all offers are renewed. With several players it needs everybody.
+- Days off may follow each other. Fees or quotas that make this less attractive are an open idea.
+
+### Saved games
+
+- **Three places**, chosen at the start, where free flight can be chosen, too. Esc twice leads back there. X or Delete, pressed twice, starts one anew.
+- **Saved at every landing on a pad** and after everything done there, also when leaving. A flight that is cut short starts again from the last pad.
+- `SavedGame` (engine, no Godot) holds a description, the whole state and a checksum; `SaveFile` writes it to `user://saves`: to a new file first, then the one before becomes `.bak`, which is used if the newer
+  one is damaged. Nothing is deleted: starting anew renames the old one to `.old`. Files of another version of the state are recognised and left alone.
+
 ### Treasures and sonar
 
 - A treasure is the **heart** of a tiny Mandelbrot set, found by `Nucleus`. The land announces it, so players can learn to find one.
@@ -221,7 +250,7 @@ no energy, so there is always a way out of debt.
 
 | Part | Place | Content |
 |---|---|---|
-| Rules | `src/Mandel.Games/Courier.cs`, `CourierJobs.cs`, `Settlement.cs`, `SettlementFinder.cs`, `Weather.cs`; planned: `CourierTreasures.cs` | Zones, energy, jobs, treasures, upgrades, `Write` / `Read` |
+| Rules | `src/Mandel.Games/Courier.cs`, `CourierJobs.cs`, `Settlement.cs`, `SettlementFinder.cs`, `Weather.cs`, `Courier.Days.cs`, `CourierContract.cs`; planned: `CourierTreasures.cs` | Zones, energy, jobs, treasures, upgrades, `Write` / `Read` |
 | Bot | `src/Mandel.Games/CourierBot.cs` | Plays through the normal controls, for tests |
 | Display | `game/Games/CourierView.cs`, `CourierMap.cs`, `WeatherView.cs`, `SettlementView.cs`, `DomeView.cs`, `SettlementShape.cs`, `PadPaint.cs` | Board, map, houses, parcel, treasure, texts, sounds |
 | Entry | `game/Main.cs` | `game=courier`, with its own file for sliders (`Tuning.Profile`) |
@@ -239,6 +268,8 @@ All of it is written by `Courier.Write`. Rules run on the host, and each player 
 |---|---|
 | `ZoomRange` | Limits by zone, upgrades and nearness of settlements |
 | `Wind` | Storms and winds |
+| `Hour` | Time of day as part of the rules |
+| `Resumed`, `Summary` | Going on with a saved game, and its description in the list |
 | `Steer` | Zooms back with an empty tank, keeps height below 30 m, removes boost without energy |
 | `Place` | Rescue, and loading a game |
 | `Player.Impact`, `DroneState.Phase` | Fragile cargo, delivery. The impact is known only where the drone is flown; over a network it would have to be sent along |
@@ -249,7 +280,7 @@ All of it is written by `Courier.Write`. Rules run on the host, and each player 
 2. Mixing two looks by a share, and a factor for plants, set by the game (`Host.UseLook`). No new Godot objects per frame.
 3. *(built)* `ChoicePanel`: a panel with a list of choices for the board, readable from a sofa.
 4. *(built)* `GameView.Materials` and `building.gdshader`: things on the land in the same mist and light. `Scatter.Clearings`: areas without trees.
-5. Saving and loading `World` to a file: written to a second file first and then renamed, so that a crash cannot destroy it.
+5. *(built)* `SavedGame`, `SaveFile`: see "Saved games".
 
 ### Looks of the zones
 
@@ -338,13 +369,14 @@ Dangers come from the world itself, and the map warns of them. Monsters later, i
 
 ### Step 5: daily contract
 
-Idea and suggestions in [Courier-Game-Idea.md](Courier-Game-Idea.md), "The daily contract". The details are still to be decided.
+Idea and decisions in [Courier-Game-Idea.md](Courier-Game-Idea.md), "The daily contract".
 
-- [ ] Time of day as state of the world; slider and key for it locked in Courier
-- [ ] Lists to choose from in the morning, checked for being possible; unit tests, also by bot
-- [ ] Parcels that wait at settlements, apart from the offers; marked on the map
-- [ ] Reckoning at the end of the day: pay, bonus, penalty within the limit of debt; rest until morning
-- [ ] Engine: saving and loading; Courier saves at each landing in a settlement. Test: damaged file, file of an older version
+- [x] Time of day as state of the world; slider and key for it locked in Courier
+- [x] Lists to choose from in the morning, checked for being possible; unit tests, also by bot
+- [x] Parcels that wait at settlements, apart from the offers; marked on the map
+- [x] Reckoning at the end of the day: pay, bonus, penalty within the limit of debt; rest until morning
+- [x] Engine: saving and loading; Courier saves at each landing in a settlement. Test: damaged file, file of an older version
+- [ ] **The owner plays:** are the lists right in number and pay? Does a day feel too long or too short?
 
 ### Step 6: emergencies
 

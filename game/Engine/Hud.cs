@@ -56,8 +56,14 @@ public partial class Hud : Control
     /// <summary>Without a menu to go back to.</summary>
     public void HelpForQuitting() => _help.Text = _help.Text.Replace("Esc     menu", "Esc     twice: quit");
 
+    /// <summary>With a choice of saved games at the start.</summary>
+    public void HelpForStart() => _help.Text = _help.Text.Replace("Esc     menu", "Esc     twice: start");
+
     /// <summary>For games in which the pilot chooses the craft.</summary>
     public void HelpForCraft() => _help.Text = _help.Text.Replace("Y            Space   special, see top", "Y            V       small / large dragonfly");
+
+    /// <summary>For games in which the time of day is part of the rules.</summary>
+    public void HelpForLockedTime() => _help.Text = string.Join('\n', _help.Text.Split('\n').Where(l => !l.Contains("time flies")));
 
     /// <summary>For games in which the shape of the land is fixed.</summary>
     public void HelpForLockedLand() => _help.Text = string.Join('\n', _help.Text.Split('\n').Where(l => !l.Contains("ridge / valley")));
@@ -134,7 +140,11 @@ public partial class Hud : Control
         _warning = null;
         _warningTime = (_warningTime + delta) % 1000;
         _messageTime -= delta;
-        if (_helpTime > 0 && (_helpTime -= delta) <= 0) _help.Visible = false;
+        if (_helpTime > 0 && double.IsFinite(_helpTime)) // not chosen by the player
+        {
+            if (!LowWarning) _helpTime -= delta; // waits while something covers the middle
+            _help.Visible = _helpTime > 0 && !LowWarning;
+        }
         if (_messageTime <= 0) _message.Text = "";
         string stop = s.ZoomStop switch
         {

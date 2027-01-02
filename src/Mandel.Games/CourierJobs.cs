@@ -20,6 +20,9 @@ public readonly record struct Job(Cargo Kind, byte Name, byte From, byte To, sho
     private const double Farthest = 12000, LongHaul = 40000, Suffering = 6000; // the last one for living cargo, which has to go at home scale
     private const float HomeSpeed = 21; // of calm flight 10 m above the land, in units per second
 
+    /// <summary>How many goods there are of a kind.</summary>
+    public static int Names(Cargo kind) => Goods[(int)kind].Length;
+
     public string What => Goods[(int)Kind][Name].What;
 
     /// <summary>Places it takes in the hold, 1 to 3.</summary>
@@ -77,11 +80,14 @@ public sealed class Parcel(Job job)
     /// <summary>From 1 down to <see cref="Courier.WorstCondition"/>.</summary>
     public float Condition = 1;
 
-    /// <summary>Seconds left, negative when late.</summary>
+    /// <summary>Index of the delivery of the contract that this is, or -1 for a job from a board. The former have time until the next morning.</summary>
+    public int Duty = -1;
+
+    /// <summary>Seconds left, negative when late. Not used for the contract.</summary>
     public float Left = job.Time;
 
     /// <summary>What a delivery would bring now.</summary>
-    public int Worth => (int)MathF.Round(Job.Pay * Condition * (1 - 0.5f * Math.Clamp(-Left / Job.Time, 0, 1)));
+    public int Worth => (int)MathF.Round(Job.Pay * Condition * (Duty >= 0 ? 1 : 1 - 0.5f * Math.Clamp(-Left / Job.Time, 0, 1)));
 }
 
 /// <summary>One line on the board of a settlement. Jobs wait for some minutes, then others take their place.</summary>

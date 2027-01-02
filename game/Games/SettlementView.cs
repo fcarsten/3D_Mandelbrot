@@ -5,8 +5,8 @@ using MandelbrotFlyer.Engine;
 
 namespace MandelbrotFlyer.Games;
 
-/// <summary>How a settlement is marked from afar: as a destination, or weaker, or only by its beam.</summary>
-internal enum Mark { Normal, Goal, Minor, BeamOnly }
+/// <summary>How a settlement is marked from afar: as a destination, as a place to fetch a parcel of the contract, or weaker, or only by its beam.</summary>
+internal enum Mark { Normal, Goal, Fetch, Minor, BeamOnly }
 
 /// <summary>
 /// A settlement in the scene. It has a fixed size in the plane, so it shrinks when zooming out, where a beam of light stands for it. In a
@@ -91,15 +91,16 @@ internal sealed partial class SettlementView : Node3D
 
         double way = _place.Distance(me.View);
         bool home = Courier.ZoneOf(me) == Zone.Home;
+        Color? special = mark switch { Mark.Goal => Gold, Mark.Fetch => CourierView.Duty, _ => null };
         float clear = !ground || dive || distance > Near ? 0 : (1 - Mathf.SmoothStep(Near * 0.6f, Near, distance)) * (home ? Mathf.Lerp(0.12f, 0.5f, Mathf.SmoothStep(30, 60, distance)) : 1);
         _dome.Show(clear > 0 ? middle with { Y = host.Surface(middle.X, middle.Z) } : middle, Settlement.Radius, Courier.DomeHeight,
-            new Color(mark == Mark.Goal ? Gold : _color.Lightened(0.45f), clear));
+            new Color(special ?? _color.Lightened(0.45f), clear));
         _beam.Visible = ground && !dive && way > 90;
         if (!_beam.Visible) return;
         // Beyond the grids, the height does not matter.
         middle.Y = distance < 4000 ? host.Surface(middle.X, middle.Z) : 0;
-        var color = mark == Mark.Goal ? Gold : _color.Lightened(0.7f);
-        _beam.Mark(middle, mark == Mark.Goal ? Gold : _color.Lightened(0.35f), mark is Mark.Minor or Mark.BeamOnly ? 0.15f : 0.45f);
+        var color = special ?? _color.Lightened(0.7f);
+        _beam.Mark(middle, special ?? _color.Lightened(0.35f), mark is Mark.Minor or Mark.BeamOnly ? 0.15f : 0.45f);
         if (mark == Mark.BeamOnly) return;
         host.Hud.Mark(middle with { Y = middle.Y + 6 + 12 * scale }, $"{_place.Name}  {(way < 995 ? $"{way:0} m" : $"{way / 1000:0.0} km")}", mark == Mark.Minor ? new Color(color, 0.45f) : color);
     }

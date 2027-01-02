@@ -22,6 +22,29 @@ public static class CourierBot
         return new PilotInput(0, 0, 0, 0, p.State.Heading, p.State.Pitch, Buttons: button);
     }
 
+    /// <summary>Spends a day: chooses a list, completes it by always going to the nearest place with something to do, and rests until morning.</summary>
+    public static PilotInput Day(World world, Player p, Plan plan)
+    {
+        var game = (Courier)world.Game;
+        var c = game.Find(p.Id)!;
+        PilotInput Press(Buttons b) => new(0, 0, 0, 0, p.State.Heading, p.State.Pitch, Buttons: world.Tick % 2 == 0 ? b : Buttons.None);
+        if (c.Broken) return Press(Buttons.Action);
+        if (!c.OnPad && c.Plan == Plan.None) return Play(world, p, game.Nearest(p.State).Index, true);
+        bool Fits(Duty d) => c.Load + d.Job.Size <= Courier.HoldSize;
+        if (c.OnPad)
+        {
+            int wanted = c.Plan == Plan.None ? Courier.PlanLines + (int)plan
+                : c.Duties.FindIndex(d => d.State == DutyState.Waiting && d.Job.From == c.Base && Fits(d)) is >= 0 and var i ? Courier.DutyLines + i
+                : c.Duties.All(d => d.State == DutyState.Done) ? Courier.RestLine : -1;
+            if (wanted >= 0) return Press(c.Choice == wanted ? Buttons.Action : Buttons.Next);
+            if (c.Energy < Courier.Tank && c.Credits > 0) return Press(Buttons.None);
+        }
+        var goals = c.Duties.Where(d => d.State == DutyState.Aboard).Select(d => (int)d.Job.To)
+            .Concat(c.Duties.Where(d => d.State == DutyState.Waiting && Fits(d)).Select(d => (int)d.Job.From)).ToArray();
+        int to = goals.Length == 0 ? c.Base : goals.MinBy(g => game.Settlements[g].Distance(p.State.View));
+        return Play(world, p, to, c.Parcels.All(x => x.Job.Kind != Cargo.Living));
+    }
+
     /// <summary>Flies to a settlement and lands on its pad.</summary>
     /// <param name="travel">Zooms out on the way.</param>
     public static PilotInput Play(World world, Player p, int to, bool travel, byte style = 0)

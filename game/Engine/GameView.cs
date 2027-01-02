@@ -26,4 +26,5 @@ public abstract partial class GameView : Node3D
 
 /// <summary>A game that can be started: its rules and its display.</summary>
 /// <param name="Settings">Changes the default values of the sliders, for games that need other terrain.</param>
-public sealed record GameEntry(string Name, string Description, Func<GameMode> Rules, Func<GameView> View, Action<Tuning>? Settings = null);
+/// <param name="Saves">Whether it can be saved. Its view decides when, by <see cref="GameHost.Save"/>.</param>
+public sealed record GameEntry(string Name, string Description, Func<GameMode> Rules, Func<GameView> View, Action<Tuning>? Settings = null, bool Saves = false);

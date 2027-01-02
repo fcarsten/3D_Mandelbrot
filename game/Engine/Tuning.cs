@@ -67,6 +67,9 @@ public sealed class Tuning
         foreach (var s in (Slider[])[Steepness, Flatten, Plateau, Cave, TunnelWidth, Solid, Crags, Terraces, Period, Water]) s.Locked = true;
     }
 
+    /// <summary>For games in which the time of day is part of the rules.</summary>
+    public void LockTime() => Time.Locked = DayLength.Locked = true;
+
     /// <summary>Mist of the orientation that is not shown. In ridge mode it hides the land below the ridges, so it starts at 0 there.</summary>
     private double _otherMist;
 

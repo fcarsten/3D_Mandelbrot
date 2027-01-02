@@ -6,7 +6,7 @@ Open work and parked ideas. Finished and rejected items are removed; git keeps t
 
 All tasks are in [COURIER-PROTOTYPE.md](COURIER-PROTOTYPE.md), section 6.
 
-- [ ] Before the next release: a way from Courier to free flight without the command line, and controls of Courier in `packaging/README.txt`
+- [ ] Before the next release: controls of Courier in `packaging/README.txt`
 - [ ] Names of two settlements in the same direction overlap in the display
 - [ ] In a small window the list of controls covers the lower part of the map
 - [ ] To judge by playing step 3: does planning a route make a difference? Pay of long ways, size of the hold, time limits
@@ -15,9 +15,9 @@ All tasks are in [COURIER-PROTOTYPE.md](COURIER-PROTOTYPE.md), section 6.
 - [ ] In a small window, messages can cover the list of parcels
 - [ ] To judge by playing step 4: are the five levels of storms fair, and different enough; are the domes intuitive?
 - [ ] Storms: rain can only be seen and not heard; thunder is a simple tone. The view does not shake, only the craft is pushed
-- [ ] To decide: details of the daily contract, and whether it comes before the emergencies. See "The daily contract" in
-      [Courier-Game-Idea.md](Courier-Game-Idea.md)
-- [ ] Step 5: daily contract, time of day in the rules, saved game
+- [ ] To judge by playing step 5: number and pay of the deliveries, length of a day. One normal list with the first wings pays about as much as the better wings cost (600), so progress may be too fast
+- [ ] Contract: something against too many days off, such as franchise fees, or quotas per week or month
+- [ ] Saved games of an older version cannot be converted; they are only recognised. Needed once the program with Courier has been released
 - [ ] Step 6: emergencies by radio, reputation, dropping parcels
 - [ ] Step 7: treasures and sonar, rescue of lost divers
 - [ ] Step 8 to 10: progress, mood, balance
@@ -51,7 +51,7 @@ To judge by playing:
 Later:
 
 - [ ] Phases of the moon, shooting stars, fireflies, crickets at night; glowing plants or windows
-- [ ] Each player has a clock of their own. With several players, the time of day must become part of the world. Courier needs this for the daily contract
+- [ ] Free flight: each player has a clock of their own. With several players, the time of day must become part of the world, as in Courier
 - [ ] Flying above or through clouds. They keep a height of 300 m above the drone now
 - [ ] The drone gets no mist, unlike land and plants
 - [ ] Once, a frame of 137 ms was seen in a dive. The usual hitches of about 20 ms were memory clean-ups and are gone; watch

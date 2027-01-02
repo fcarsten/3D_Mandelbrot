@@ -14,6 +14,8 @@ public readonly record struct Choice(string Title, string Value, string Detail, 
 public partial class ChoicePanel : Control
 {
     private const float Line = 66, Top = 56, Bottom = 64, Side = 24;
+    private const int Most = 6; // lines at once; others are reached by selecting beyond the end
+    private int _first;
     private string _title = "", _foot = "", _keys = "";
     private Choice[] _lines = [];
     private int _selected;
@@ -36,7 +38,9 @@ public partial class ChoicePanel : Control
     {
         Visible = lines.Length > 0;
         if (!Visible) return;
-        var size = new Vector2(620, Top + lines.Length * Line + Bottom);
+        int shown = Math.Min(lines.Length, Most);
+        _first = Math.Clamp(_first, Math.Max(0, Math.Min(selected + 2, lines.Length) - shown), Math.Max(0, Math.Min(selected - 1, lines.Length - shown)));
+        var size = new Vector2(620, Top + shown * Line + Bottom);
         var screen = GetViewportRect().Size;
         float scale = Math.Clamp(screen.Y / 900, 0.8f, 2);
         Scale = Vector2.One * scale;
@@ -51,9 +55,12 @@ public partial class ChoicePanel : Control
         var pale = new Color("b9c7d3");
         DrawRect(new Rect2(Vector2.Zero, Size), new Color(0.06f, 0.08f, 0.10f, 0.86f));
         Write(_title, Side, 38, 26, Colors.White);
-        for (int i = 0; i < _lines.Length; i++)
+        int end = Math.Min(_lines.Length, _first + Most);
+        if (_first > 0) DrawColoredPolygon([new(Size.X / 2 - 9, Top - 4), new(Size.X / 2 + 9, Top - 4), new(Size.X / 2, Top - 13)], pale);
+        if (end < _lines.Length) DrawColoredPolygon([new(Size.X / 2 - 9, Size.Y - Bottom), new(Size.X / 2 + 9, Size.Y - Bottom), new(Size.X / 2, Size.Y - Bottom + 9)], pale);
+        for (int i = _first; i < end; i++)
         {
-            var (line, y) = (_lines[i], Top + i * Line);
+            var (line, y) = (_lines[i], Top + (i - _first) * Line);
             if (i == _selected)
             {
                 DrawRect(new Rect2(8, y, Size.X - 16, Line - 4), new Color(1, 1, 1, 0.13f));

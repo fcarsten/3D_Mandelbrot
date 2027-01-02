@@ -54,10 +54,31 @@ public sealed class Carrier
 
     public readonly List<Parcel> Parcels = [];
 
+    /// <summary>Chosen for today; None until then.</summary>
+    public Plan Plan = Plan.None;
+
+    /// <summary>Deliveries of the chosen list.</summary>
+    public readonly List<Duty> Duties = [];
+
+    /// <summary>To choose from, as long as nothing is chosen.</summary>
+    public readonly Duty[][] Lists = [[], [], []];
+
+    /// <summary>With the franchise, 0 to 100. Decides how well it pays.</summary>
+    public float Reputation = Courier.FirstReputation;
+
+    /// <summary>Waits for the next morning.</summary>
+    public bool Resting;
+
+    /// <summary>Paid today for a complete list.</summary>
+    public int Bonus;
+
+    /// <summary>Of the day before.</summary>
+    public DayReport Report;
+
     /// <summary>Places taken in the hold, of <see cref="Courier.HoldSize"/>.</summary>
     public int Load => Parcels.Sum(p => p.Job.Size);
 
-    /// <summary>Seconds in which pressing Action again calls the rescue.</summary>
+    /// <summary>Seconds in which pressing Action again calls the rescue, or on a pad, rests although deliveries are missing.</summary>
     public float Asking;
 
     /// <summary>False from arriving at home scale until the zoom is released, so that nobody slips from travel into a dive.</summary>
@@ -72,7 +93,7 @@ public sealed class Carrier
 /// </summary>
 /// <param name="seed">Decides where settlements are, and which jobs they offer.</param>
 /// <param name="settlements">How many there are at the start.</param>
-public sealed class Courier(int seed = 1, int settlements = 16) : GameMode
+public sealed partial class Courier(int seed = 1, int settlements = 16) : GameMode
 {
     public const double HomeWidth = 1e-3;
     public const float Tank = 100;
@@ -107,11 +128,11 @@ public sealed class Courier(int seed = 1, int settlements = 16) : GameMode
     private readonly SortedDictionary<int, Carrier> _carriers = [];
     private readonly List<Settlement> _settlements = [];
     private readonly List<Offer[]> _offers = []; // of each settlement
-    private readonly Random _random = new(seed);
+    private Random _random = new(seed);
     private int _seed = seed;
     private Weather? _weather;
     private Rules _rules = Rules.Default; // of the world, as of the latest tick
-    private int _now; // tick
+    private int _now; // ticks since the start of the game, with those skipped by resting
 
     public IReadOnlyList<Settlement> Settlements => _settlements;
 
@@ -198,7 +219,7 @@ public sealed class Courier(int seed = 1, int settlements = 16) : GameMode
 
     public override Vector3 Wind(World world, Player player)
     {
-        Weather.Update(world.Tick);
+        Weather.Update(_now);
         _rules = world.Rules;
         if (Find(player.Id) is not { Broken: false } c) return Vector3.Zero;
         var wind = WindAt(player.State);
@@ -252,7 +273,7 @@ public sealed class Courier(int seed = 1, int settlements = 16) : GameMode
             int at = _offers.Count;
             _offers.Add([.. Enumerable.Range(0, Offers).Select(slot => NewOffer(at, slot, 0))]);
         }
-        _carriers[player.Id] = new Carrier();
+        Morning(_carriers[player.Id] = new Carrier(), player.Id);
         world.Place(player, _settlements[0].OnPad(_settlements[1]));
     }
 
@@ -260,15 +281,27 @@ public sealed class Courier(int seed = 1, int settlements = 16) : GameMode
         new() { Job = Job.Random(_settlements, at, slot, _random), From = from, Until = from + _random.Next(180, 480) * World.TicksPerSecond };
 
     /// <summary>Replaces old offers, but not before the eyes of someone who reads them.</summary>
-    private void RenewOffers()
+    /// <param name="all">Also those that someone reads.</param>
+    private void RenewOffers(bool all = false)
     {
         for (int i = 0; i < _offers.Count; i++)
         {
             var board = _offers[i];
-            if (!board.Any(o => o.Until <= _now) || _carriers.Values.Any(c => c.OnPad && c.Base == i)) continue;
+            if (!board.Any(o => o.Until <= _now) || !all && _carriers.Values.Any(c => c.OnPad && c.Base == i)) continue;
             for (int k = 0; k < board.Length; k++) if (board[k].Until <= _now) board[k] = NewOffer(i, k, _now);
         }
     }
+
+    /// <summary>Goes on from the pad where the player was last.</summary>
+    public override void Resumed(World world, Player player)
+    {
+        if (Find(player.Id) is not { } c) return;
+        (c.OnPad, c.Ready, c.Resting, c.Asking) = (false, true, false, 0);
+        world.Place(player, _settlements[c.Base].OnPad(_settlements[c.Parcels.Count > 0 ? c.Parcels[0].Job.To : (c.Base + 1) % _settlements.Count]));
+    }
+
+    public override string Summary(Player player) =>
+        Find(player.Id) is { } c ? $"Day {Day + 1}, {_settlements[c.Base].Name}, {c.Credits:0} credits" : "";
 
     public override void Left(World world, Player player) => _carriers.Remove(player.Id);
 
@@ -341,9 +374,11 @@ public sealed class Courier(int seed = 1, int settlements = 16) : GameMode
 
     public override void Step(World world)
     {
-        _now = world.Tick;
-        Weather.Update(_now);
+        int day = Day;
+        _now = world.Tick + _slept;
         _rules = world.Rules;
+        PassDays(world, day);
+        Weather.Update(_now);
         RenewOffers();
         foreach (var p in world.Players)
         {
@@ -354,6 +389,7 @@ public sealed class Courier(int seed = 1, int settlements = 16) : GameMode
             Burn(world, p, c, zone);
             Carry(p, c);
             Crash(world, p, c);
+            if (!c.OnPad || p.State.Phase != FlightPhase.Landed) c.Resting = false;
             if (c.Broken)
             {
                 CallRescue(world, p, c);
@@ -362,7 +398,7 @@ public sealed class Courier(int seed = 1, int settlements = 16) : GameMode
             var (near, distance) = Nearest(p.State);
             if (zone != Zone.Home || p.State.Phase != FlightPhase.Landed || distance > PadRadius)
             {
-                c.OnPad = false;
+                if (c.OnPad) (c.OnPad, c.Asking) = (false, 0);
                 CallRescue(world, p, c);
                 continue;
             }
@@ -414,37 +450,49 @@ public sealed class Courier(int seed = 1, int settlements = 16) : GameMode
     {
         foreach (var parcel in c.Parcels)
         {
-            parcel.Left = Math.Max(parcel.Left - World.TickSeconds, -parcel.Job.Time);
+            if (parcel.Duty < 0) parcel.Left = Math.Max(parcel.Left - World.TickSeconds, -parcel.Job.Time);
             float harm = Harm(parcel.Job.Kind, p.State) * World.TickSeconds;
             if (parcel.Job.Kind == Cargo.Fragile) harm += Math.Min(0.3f, 0.01f * p.Impact);
             parcel.Condition = Math.Max(WorstCondition, parcel.Condition - harm);
         }
     }
 
-    private static void Arrive(World world, Player p, Carrier c, int settlement)
+    private void Arrive(World world, Player p, Carrier c, int settlement)
     {
-        (c.OnPad, c.Base, c.Choice, c.Asking, c.Hull) = (true, settlement, 0, 0, 1);
+        (c.OnPad, c.Base, c.Asking, c.Hull) = (true, settlement, 0, 1);
         world.Raise(new Visited(p.Id, settlement));
         foreach (var parcel in c.Parcels.Where(x => x.Job.To == settlement).ToArray())
         {
             int pay = parcel.Worth;
-            float back = Math.Min(c.Debt, pay / 2f);
-            c.Debt -= back;
-            c.Credits += pay - back;
+            Earn(c, pay);
             c.Parcels.Remove(parcel);
-            world.Raise(new Delivered(p.Id, parcel.Job, pay, parcel.Left < 0));
+            world.Raise(new Delivered(p.Id, parcel.Job, pay, parcel.Duty < 0 && parcel.Left < 0));
+            if (parcel.Duty >= 0) DutyDone(world, p, c, parcel.Duty);
         }
+        c.Choice = Lines(c)[0];
     }
 
     private void Choose(World world, Player p, Carrier c)
     {
+        c.Asking = Math.Max(0, c.Asking - World.TickSeconds);
         int step = (p.Pressed(Buttons.Next) ? 1 : 0) - (p.Pressed(Buttons.Previous) ? 1 : 0);
-        c.Choice = Waiting(c, c.Choice + step, step < 0 ? -1 : 1);
+        var lines = Lines(c);
+        int at = lines.IndexOf(c.Choice);
+        if (at < 0) c.Choice = lines[at = 0]; // no longer there
+        if (step != 0) c.Choice = lines[(at + step + lines.Count) % lines.Count];
         if (!p.Pressed(Buttons.Action)) return;
-        if (c.Choice == Offers)
+        switch (c.Choice)
         {
-            BuyWings(world, p, c);
-            return;
+            case WingsLine: BuyWings(world, p, c); return;
+            case RestLine: Rest(c); return;
+            case >= PlanLines:
+                ChoosePlan(world, p, c, (Plan)(c.Choice - PlanLines));
+                c.Choice = Lines(c)[0];
+                return;
+            case >= DutyLines:
+                TakeDuty(world, p, c, c.Choice - DutyLines);
+                Follow(c, at);
+                return;
         }
         if (Offer(c.Base, c.Choice) is not { } job) return;
         if (AreaOf(job.To) > c.Wings)
@@ -459,8 +507,15 @@ public sealed class Courier(int seed = 1, int settlements = 16) : GameMode
         }
         c.Parcels.Add(new Parcel(job));
         _offers[c.Base][c.Choice] = NewOffer(c.Base, c.Choice, _now + _random.Next(60, 150) * World.TicksPerSecond);
-        c.Choice = Waiting(c, c.Choice, 1);
+        Follow(c, at);
         world.Raise(new Accepted(p.Id, job));
+    }
+
+    /// <summary>After a line has gone, selects the one that took its place.</summary>
+    private void Follow(Carrier c, int at)
+    {
+        var lines = Lines(c);
+        if (!lines.Contains(c.Choice)) c.Choice = lines[Math.Min(at, lines.Count - 1)];
     }
 
     private static void BuyWings(World world, Player p, Carrier c)
@@ -473,17 +528,7 @@ public sealed class Courier(int seed = 1, int settlements = 16) : GameMode
         }
         c.Credits -= price;
         c.Wings++;
-        c.Choice = 0;
         world.Raise(new NewWings(p.Id, c.Wings));
-    }
-
-    /// <summary>The next line with a job or, as the last one, better wings; starting with this one.</summary>
-    private byte Waiting(Carrier c, int line, int step)
-    {
-        const int lines = Offers + 1;
-        for (int i = 0; i < lines; i++)
-            if ((line + i * step + 2 * lines) % lines is var k && (k == Offers ? c.Wings + 1 < Reach.Length : Offer(c.Base, k) != null)) return (byte)k;
-        return 0;
     }
 
     private static void Fill(World world, Player p, Carrier c)
@@ -505,9 +550,7 @@ public sealed class Courier(int seed = 1, int settlements = 16) : GameMode
             c.Asking = TimeToConfirm;
             return;
         }
-        float price = RescuePrice + (c.Broken ? RepairPrice : 0), paid = Math.Min(c.Credits, price);
-        c.Credits -= paid;
-        c.Debt = Math.Min(MostDebt, c.Debt + price - paid);
+        Charge(c, RescuePrice + (c.Broken ? RepairPrice : 0));
         (c.Energy, c.Asking, c.Ready, c.Broken, c.Hull) = (Tank, 0, true, false, 1);
         foreach (var parcel in c.Parcels) parcel.Left = -parcel.Job.Time;
         world.Place(p, _settlements[c.Base].OnPad(_settlements[c.Parcels.Count > 0 ? c.Parcels[0].Job.To : (c.Base + 1) % _settlements.Count]));
@@ -517,6 +560,7 @@ public sealed class Courier(int seed = 1, int settlements = 16) : GameMode
     public override void Write(BinaryWriter w)
     {
         w.Write(_now);
+        w.Write(_slept);
         w.Write(_seed);
         w.Write((byte)_settlements.Count);
         for (int i = 0; i < _settlements.Count; i++)
@@ -548,13 +592,16 @@ public sealed class Courier(int seed = 1, int settlements = 16) : GameMode
                 parcel.Job.Write(w);
                 w.Write(parcel.Condition);
                 w.Write(parcel.Left);
+                w.Write((sbyte)parcel.Duty);
             }
+            WriteDays(w, c);
         }
     }
 
     public override void Read(BinaryReader r)
     {
-        int now = r.ReadInt32(), weather = r.ReadInt32(), places = r.ReadByte();
+        int now = r.ReadInt32(), slept = r.ReadInt32(), weather = r.ReadInt32(), places = r.ReadByte();
+        if (now < 0 || slept < 0) throw new InvalidDataException("Bad time");
         if (places is < 2 or > MostSettlements) throw new InvalidDataException("Bad number of settlements");
         var settlements = new List<Settlement>();
         var offers = new List<Offer[]>();
@@ -574,13 +621,15 @@ public sealed class Courier(int seed = 1, int settlements = 16) : GameMode
                 Energy = Number(0, Tank), Base = r.ReadByte(), Ready = r.ReadBoolean(), OnPad = r.ReadBoolean(), Choice = r.ReadByte(),
                 Credits = Number(0, 1e9f), Debt = Number(0, MostDebt), Asking = Number(0, TimeToConfirm), Wings = r.ReadByte(), Broken = r.ReadBoolean(), Hull = Number(0, 1),
             };
-            if (c.Base >= places || c.Choice > Offers || c.Wings >= Reach.Length) throw new InvalidDataException("Bad settlement or choice");
+            if (c.Base >= places || c.Choice >= LineCount || c.Wings >= Reach.Length) throw new InvalidDataException("Bad settlement or choice");
             for (int k = r.ReadByte(); k > 0; k--)
-                c.Parcels.Add(new Parcel(Job.Read(r, places)) { Condition = Number(WorstCondition, 1), Left = Number(-1e5f, 1e5f) });
+                c.Parcels.Add(new Parcel(Job.Read(r, places)) { Condition = Number(WorstCondition, 1), Left = Number(-1e5f, 1e5f), Duty = r.ReadSByte() });
+            ReadDays(r, c, places);
+            if (c.Parcels.Any(x => x.Duty < -1 || x.Duty >= c.Duties.Count)) throw new InvalidDataException("Bad parcel");
             carriers[id] = c;
         }
         // Keeps known settlements, as the display recognises them by reference.
-        _now = now;
+        (_now, _slept) = (now, slept);
         if (weather != _seed || places != _settlements.Count) (_seed, _weather) = (weather, null);
         for (int i = 0; i < places; i++)
             if (i >= _settlements.Count) _settlements.Add(settlements[i]);
@@ -590,6 +639,7 @@ public sealed class Courier(int seed = 1, int settlements = 16) : GameMode
         _offers.AddRange(offers);
         _carriers.Clear();
         foreach (var (id, c) in carriers) _carriers[id] = c;
+        _random = new Random(unchecked(_seed * 92821 + _now)); // not the same offers as at the start of the game
 
         float Number(float least, float most) => r.ReadSingle() is var v && v >= least && v <= most ? v : throw new InvalidDataException("Bad number");
     }

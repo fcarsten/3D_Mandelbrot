@@ -100,6 +100,7 @@ This is the user's main PC. **Operational stability comes first.**
 - It is always that of the **next** release. Each release gets an annotated tag `v<version>` on its commit, the one the package was built from.
 - **Right after each release, without being asked:** increase the last number and commit, so that no later build carries the number of a
   release.
+- `World.Version` must increase with every change of what `World.Write` or a `GameMode.Write` writes, or old saved games are misread.
 - Increase the middle or first number instead, during development or just before a release, if the changes deserve it: middle for new
   features that players notice, first for a new stage of the project or saved data that no longer works. Say so in the report.
 - Do not move or delete a tag that was pushed. Pushing and publishing need the owner's consent.
@@ -141,7 +142,7 @@ Fix what a larger run finds before going on. A change that could crash the compu
 | Roam, plateaus or the ground style | `roam=`, `materials=`, `game=roam sync=8`, `game=roam smooth` |
 | Tunnels | `tunnel=`, `walls=`, both also with `game=tunnelflight`, `game=tunnels sync=8`, `game=tunnels smooth` |
 | the settings, mist of ridge and valley | `panel=`, look at the pictures |
-| start-up, leaving, window | `quit`, `screen=`, `menu=` |
+| start-up, leaving, window, saved games | `quit`, `screen=`, `menu=`, `slots=` |
 | the package, or start-up | `package.ps1` (see `README.md`); extract the zip elsewhere and run it with an empty `APPDATA` |
 | pictures and videos | `capture=`; look at the files |
 | the map | `map=`, `game=explore map=` (also with `flat`), `game=roam map=` |
