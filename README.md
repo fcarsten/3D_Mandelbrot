@@ -122,7 +122,7 @@ dotnet build game                          # build the game code
 
 The folder is that of Godot's export templates for 4.8, .NET edition (`Godot_v4.8-stable_mono_export_templates.tpz`, a zip file, from the
 official release). The script downloads nothing; the .NET 10 runtime installed on this PC goes into the package. The read-me for
-players is `packaging/README.txt`.
+players is `packaging/README.txt`. The version comes from `config/version` in `game/project.godot`.
 
 The icon is drawn by `prototype/icon.py`.
 

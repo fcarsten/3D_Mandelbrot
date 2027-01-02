@@ -94,6 +94,16 @@ This is the user's main PC. **Operational stability comes first.**
 - Report measured numbers, and label targets as targets.
 - Do not commit binaries, `.godot/`, `bin/`, `obj/` or `tools/`.
 
+## Versions and releases
+
+- The version is `config/version` in `game/project.godot`, and nowhere else. The program file and the debug display (F3) take it from there.
+- It is always that of the **next** release. Each release gets an annotated tag `v<version>` on its commit, the one the package was built from.
+- **Right after each release, without being asked:** increase the last number and commit, so that no later build carries the number of a
+  release.
+- Increase the middle or first number instead, during development or just before a release, if the changes deserve it: middle for new
+  features that players notice, first for a new stage of the project or saved data that no longer works. Say so in the report.
+- Do not move or delete a tag that was pushed. Pushing and publishing need the owner's consent.
+
 ## Debugging with the user
 
 When something is easier to show than to describe, offer to start the game with `debug=<absolute path>/out/debug` as a background

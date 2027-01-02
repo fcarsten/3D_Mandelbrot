@@ -12,6 +12,7 @@ public partial class DebugDisplay : Label
 
     private double _time, _worst, _gpu, _cpu;
     private int _frames;
+    private readonly string _version = $"Version {ProjectSettings.GetSetting("application/config/version").AsString()}\n";
     private string _speed = "";
 
     public override void _Ready()
@@ -56,7 +57,7 @@ public partial class DebugDisplay : Label
         // As many digits as it takes to tell places apart that are a tenth of a unit from each other
         var (re, im) = s.View.Point.ToDecimal(Math.Max(3, (int)Math.Ceiling(1 - Math.Log10(s.View.Unit))));
         const float degrees = 180 / MathF.PI;
-        Text = _speed + Plain($"Re {re}\nIm {im}\nWidth {s.View.Width:0.000e+0}\n")
+        Text = _version + _speed + Plain($"Re {re}\nIm {im}\nWidth {s.View.Width:0.000e+0}\n")
             + Plain($"Height {s.Y:0.0}, above ground {s.Y - surface:0.0}\n")
             + Plain($"Heading {Mathf.PosMod(Mathf.RoundToInt(-s.Heading * degrees), 360)}°, pitch {s.Pitch * degrees:0}°, speed {s.Velocity.Length():0.0}")
             + (loading ? "\nLoading land" : "");
