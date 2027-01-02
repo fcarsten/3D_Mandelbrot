@@ -24,6 +24,12 @@ This is the user's main PC. **Operational stability comes first.**
 - **No system configuration changes without explicit user consent.** This includes the registry,
   environment variables, services, drivers, power and display settings, global tool settings, and
   anything needing administrator rights.
+- **Deleting, moving and renaming files:** use `git rm` and `git mv`. Anything else needs the owner's consent first, including
+  system commands, scripts that delete, `git clean`, `git reset --hard`, and discarding uncommitted changes.
+  - Exception: files that the agent or the project's own scripts created in `out/tmp/`, `build/` or the agent's scratch folder.
+    Name those by their full path, without wildcards or variables that could be empty.
+  - Always check that whitespace and other special characters in file and path names are handled and escaped properly.
+  - Check for junctions and symbolic links that could cause unintended changes to files or directories outside the project.
 
 ## Stack
 
