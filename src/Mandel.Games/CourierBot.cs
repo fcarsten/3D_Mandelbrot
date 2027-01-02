@@ -2,9 +2,21 @@ using Mandel.Engine;
 
 namespace Mandel.Games;
 
-/// <summary>Flies to a settlement in <see cref="Courier"/> through the normal controls, and lands on its pad. For tests.</summary>
+/// <summary>Plays <see cref="Courier"/> through the normal controls. For tests.</summary>
 public static class CourierBot
 {
+    /// <summary>Takes jobs at settlements and delivers them.</summary>
+    /// <param name="offer">Which of the offers to take.</param>
+    /// <param name="travel">Zooms out on the way.</param>
+    public static PilotInput Work(World world, Player p, int offer, bool travel)
+    {
+        var c = ((Courier)world.Game).Find(p.Id)!;
+        if (c.Job is { } job) return Play(world, p, job.To, travel);
+        var button = !c.OnPad ? Buttons.None : c.Choice != offer ? Buttons.Next : Buttons.Action;
+        return new PilotInput(0, 0, 0, 0, p.State.Heading, p.State.Pitch, Buttons: button);
+    }
+
+    /// <summary>Flies to a settlement and lands on its pad.</summary>
     /// <param name="travel">Zooms out on the way.</param>
     public static PilotInput Play(World world, Player p, int to, bool travel, byte style = 0)
     {

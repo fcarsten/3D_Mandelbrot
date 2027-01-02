@@ -6,7 +6,7 @@ using MandelbrotFlyer.Engine;
 
 namespace MandelbrotFlyer.Testing;
 
-/// <summary>"courier=&lt;folder&gt;": pictures of the start and all settlements. With "legs", a bot travels between them instead, lands, and fills the tank.</summary>
+/// <summary>"courier=&lt;folder&gt;": pictures of the start and all settlements. With "legs", a bot takes two jobs, delivers them, and fills the tank instead.</summary>
 internal sealed class CourierRun(Main main, string folder) : AutoTest(main)
 {
     private readonly record struct Shot(string Name, int Settlement, float Distance, float Height, float Pitch, double Time = Daylight.Morning, double Scale = 1);
@@ -26,15 +26,17 @@ internal sealed class CourierRun(Main main, string folder) : AutoTest(main)
 
     public override string Game => "courier";
 
+    private bool _board;
     private bool _standing; // the start was captured
     private bool Flying => _index >= Shots.Length;
     private Carrier Carrier => ((Courier)Main.World.Game).Find(Main.Me.Id)!;
-    private int Goal => (_leg + 1) % Settlement.All.Count;
+    private int _goal; // where the parcel goes
 
     public override PilotInput NextInput()
     {
         if (!Flying) return base.NextInput();
-        var input = CourierBot.Play(Main.World, Main.Me, Goal, true);
+        if (Carrier.Job == null && _time is < 1.5 or > 3) return base.NextInput(); // looks at the board, or fills the tank
+        var input = CourierBot.Work(Main.World, Main.Me, _leg % Job.Offers, true);
         Main.Pilot.Face(input.Heading, input.Pitch);
         return input;
     }
@@ -51,7 +53,7 @@ internal sealed class CourierRun(Main main, string folder) : AutoTest(main)
         if (!_standing) // the start, as a player sees it, with the locked settings
         {
             if (Main.Terrain.Busy || _time < 1.5) return;
-            bool ok = Main.Me.State.Phase == FlightPhase.Landed && Main.Tuning.LandLocked;
+            bool ok = Main.Me.State.Phase == FlightPhase.Landed && Main.Tuning.LandLocked && Main.Pilot.Choosing;
             GD.Print($"{(ok ? "ok  " : "FAIL")} starts on the pad");
             _bad = !ok;
             Save($"{folder}/start.png");
@@ -73,7 +75,6 @@ internal sealed class CourierRun(Main main, string folder) : AutoTest(main)
         {
             Main.Tuning.Time.Value = Daylight.Morning;
             Main.ApplyTuning();
-            Main.World.Place(Main.Me, Settlement.All[0].Approach(Main.World.Rules));
             return;
         }
         var shot = Shots[_index];
@@ -99,19 +100,26 @@ internal sealed class CourierRun(Main main, string folder) : AutoTest(main)
             _nextPicture = _time + 4;
             _skip = 2;
         }
+        if (!_board && _time > 1)
+        {
+            Save($"{folder}/board.png");
+            _board = true;
+            _skip = 2;
+        }
         _least = Math.Min(_least, Carrier.Energy);
-        bool there = Main.Me.State.Phase == FlightPhase.Landed && Carrier.Base == Goal;
-        if (there && !_landed) GD.Print($"ok   landed at {Settlement.All[Goal].Name} after {_time:0} s, least energy {_least:0}");
+        if (Carrier.Job is { } job) _goal = job.To;
+        bool there = Carrier.OnPad && Carrier.Job == null && Carrier.Base == _goal && _time > 3;
+        if (there && !_landed) GD.Print($"ok   delivered at {Settlement.All[_goal].Name} after {_time:0} s, least energy {_least:0}, credits {Carrier.Credits:0}");
         _landed = there;
         if (_time > 60)
         {
-            GD.Print($"FAIL on the way to {Settlement.All[Goal].Name}");
+            GD.Print($"FAIL on the way to {Settlement.All[_goal].Name}");
             _bad = true;
         }
         if (!_bad && (!there || Carrier.Energy < Courier.Tank)) return;
-        if (!_bad) Save($"{folder}/landed{Goal}.png");
+        if (!_bad) Save($"{folder}/landed{_leg}.png");
         (_time, _least, _landed, _skip) = (0, Courier.Tank, false, 2);
-        if (!_bad && ++_leg < Settlement.All.Count) return;
+        if (!_bad && ++_leg < 2) return;
         GD.Print($"{(_bad ? "FAIL" : "ok  ")} courier: {Summary(_times)}");
         Quit(!_bad);
     }

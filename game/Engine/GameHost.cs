@@ -42,6 +42,7 @@ public abstract partial class GameHost : Node3D
     public Tuning Tuning { get; } = new();
     public Pilot Pilot { get; } = new();
     public Hud Hud { get; } = new();
+    public ChoicePanel Choices { get; } = new();
     private readonly DebugDisplay _debug = new();
     public CockpitFit Fit { get; } = new();
     private FittingPanel _fitting = null!;
@@ -121,6 +122,7 @@ public abstract partial class GameHost : Node3D
         AddChild(_ui);
         _ui.AddChild(Map);
         _ui.AddChild(Hud);
+        _ui.AddChild(Choices);
         _ui.AddChild(_debug);
         _panel = new TuningPanel(Tuning, Quality, ApplyTuning) { Position = new Vector2(14, 14), Visible = false };
         _ui.AddChild(_panel);
@@ -428,6 +430,7 @@ public abstract partial class GameHost : Node3D
         JoyButton button = e is InputEventJoypadButton b ? b.ButtonIndex : JoyButton.Invalid;
         switch (key, button)
         {
+            case (_, JoyButton.DpadDown or JoyButton.DpadUp) when Pilot.Choosing: break;
             case (Key.L, _) or (_, JoyButton.DpadDown): NextLook(1); break;
             case (Key.N, _) or (_, JoyButton.DpadUp):
                 Tuning.Map.Value = (Tuning.Map.Value + 1) % MapView.Sizes;

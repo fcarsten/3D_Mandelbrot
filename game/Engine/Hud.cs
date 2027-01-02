@@ -34,7 +34,7 @@ public partial class Hud : Control
 
     private readonly record struct Marker(Vector3 At, string Text, Color Color);
 
-    private readonly Label _flight = Text(20), _game = Text(20), _hint = Text(14), _message = Text(26), _help = Text(14, Help);
+    private readonly Label _flight = Text(20), _game = Text(20), _status = Text(18), _hint = Text(14), _message = Text(26), _help = Text(14, Help);
     private readonly List<Marker> _markers = [];
     private (string Name, float Share, float? Goal, Color Color)? _gauge;
     /// <summary>Time of day, empty if it does not matter.</summary>
@@ -69,6 +69,9 @@ public partial class Hud : Control
         MouseFilter = MouseFilterEnum.Ignore;
         Place(_flight, LayoutPreset.BottomLeft, HorizontalAlignment.Left);
         Place(_game, LayoutPreset.CenterTop, HorizontalAlignment.Center);
+        Place(_status, LayoutPreset.CenterTop, HorizontalAlignment.Center);
+        _status.OffsetTop += 88; // below the bar
+        _status.OffsetBottom += 88;
         Place(_hint, LayoutPreset.CenterBottom, HorizontalAlignment.Center);
         Place(_message, LayoutPreset.Center, HorizontalAlignment.Center);
         Place(_help, LayoutPreset.BottomRight, HorizontalAlignment.Left);
@@ -138,6 +141,9 @@ public partial class Hud : Control
 
     /// <summary>Text at the top, for example what to do next.</summary>
     public void SetGameText(string text) => _game.Text = text;
+
+    /// <summary>Text below the bar at the top, for example about a task.</summary>
+    public void SetStatus(string text, Color color) => (_status.Text, _status.Modulate) = (text, color);
 
     /// <summary>Small text at the bottom about the controls of the game.</summary>
     public void SetHint(string text) => _hint.Text = text;

@@ -9,7 +9,7 @@ namespace MandelbrotFlyer.Games;
 internal sealed class SettlementShape
 {
     private const float Below = 3;
-    private static readonly Color Wall = new("dccfb4"), Wood = new("8a5f38"), Panel = new("1a1e28"), Lamp = new(1, 0.78f, 0.42f, 1), Metal = new("b9c0c4");
+    private static readonly Color Wall = new("dccfb4"), Wood = new("8a5f38"), Panel = new("1a1e28"), Lamp = new(1, 0.78f, 0.42f, 1), Metal = new("b9c0c4"), Stone = new("c9c6bd");
 
     private readonly SurfaceTool _tool = new();
     private int _count;
@@ -76,6 +76,10 @@ internal sealed class SettlementShape
     /// <summary>One of the lamps around the pad.</summary>
     public static Mesh Post() => new SettlementShape().Pillar(0, 0, 0.06f, -0.6f, 0.75f, Wood)
         .Add(new SphereMesh { Radius = 0.15f, Height = 0.3f, RadialSegments = 12, Rings = 6 }, new Vector3(0, 0.85f, 0), Lamp).Done();
+
+    /// <summary>One of the stones around the pad. Its length runs along x.</summary>
+    public static Mesh Kerb(float length) => new SettlementShape()
+        .Add(new BoxMesh { Size = new Vector3(length, 1.3f, 0.55f) }, new Vector3(0, -0.42f, 0), Stone).Done();
 
     private SettlementShape Pillar(float x, float z, float radius, float from, float to, Color color) =>
         Add(new CylinderMesh { TopRadius = radius, BottomRadius = radius, Height = to - from, RadialSegments = 28 }, new Vector3(x, (from + to) / 2, z), color);

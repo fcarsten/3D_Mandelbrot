@@ -101,6 +101,7 @@ public class CourierTests
         Assert.Contains(s.Events, e => e is Visited v && v.Settlement == to);
         Assert.Equal(to, s.Carrier.Base);
         Assert.InRange(least, travel ? 15 : 90, travel ? 75 : 90); // flying at home scale is free
+        s.Carrier.Credits = 50;
         s.Run(5);
         Assert.Equal(Courier.Tank, s.Carrier.Energy);
         Assert.Single(s.Events.OfType<TankFull>());
@@ -261,6 +262,107 @@ public class CourierTests
     }
 
     [Fact]
+    public void OffersAreVariedAndTheFirstIsAlwaysOrdinary()
+    {
+        for (int at = 0; at < Settlement.All.Count; at++)
+        {
+            var kinds = new HashSet<Cargo>();
+            for (int round = 0; round < 50; round++)
+            {
+                var jobs = Enumerable.Range(0, Job.Offers).Select(i => Job.Offer(at, round, i)).ToArray();
+                Assert.Equal(Cargo.Ordinary, jobs[0].Kind);
+                Assert.Equal(3, jobs.Select(j => j.Kind).Distinct().Count());
+                Assert.Equal(2, jobs.Select(j => j.To).Distinct().Count());
+                Assert.All(jobs, j => Assert.NotEqual(at, j.To));
+                Assert.All(jobs, j => Assert.InRange(j.Pay, 50, 300));
+                kinds.UnionWith(jobs.Select(j => j.Kind));
+            }
+            Assert.Equal(4, kinds.Count);
+        }
+    }
+
+    /// <summary>Takes a job of one kind and delivers it by bot.</summary>
+    [Theory]
+    [InlineData(Cargo.Ordinary, false, 1, 1)]
+    [InlineData(Cargo.Urgent, true, 1, 1)]
+    [InlineData(Cargo.Urgent, false, 0.5, 0.9)] // too late without fast travel
+    [InlineData(Cargo.Living, false, 1, 1)]
+    [InlineData(Cargo.Living, true, 0.2, 0.7)]
+    [InlineData(Cargo.Fragile, true, 0.99, 1)]
+    public void BotDelivers(Cargo kind, bool travel, double least, double most)
+    {
+        var s = new Session();
+        s.Run(0.5);
+        int slot = -1;
+        for (int i = 0; slot < 0; i++)
+        {
+            slot = Enumerable.Range(0, Job.Offers).FirstOrDefault(k => ((Courier)s.World.Game).Offer(0, k).Kind == kind, -1);
+            if (slot >= 0) break;
+            Assert.True(i < 20);
+            s.Step(buttons: Buttons.Action); // takes one to see new offers
+            s.Carrier.Job = null;
+        }
+        for (int i = 0; i < 300 * World.TicksPerSecond && !s.Events.OfType<Delivered>().Any(); i++) s.Step(CourierBot.Work(s.World, s.Me, slot, travel));
+        var done = Assert.Single(s.Events.OfType<Delivered>());
+        Assert.Equal(kind, done.Job.Kind);
+        Assert.InRange((double)done.Pay / done.Job.Pay, least - 0.02, most);
+        Assert.Equal(Courier.FirstCredits + done.Pay, s.Carrier.Credits, 1f);
+        Assert.Null(s.Carrier.Job);
+    }
+
+    [Fact]
+    public void FragileCargoSuffersFromSpeedAndBumps()
+    {
+        var s = new Session();
+        s.Jump(0, 300);
+        s.Carrier.Job = Job.Offer(0, 0, 0) with { Kind = Cargo.Fragile, Name = 0 };
+        s.Run(3, forward: 1);
+        Assert.Equal(1, s.Carrier.Condition);
+        s.Run(3, forward: 1, buttons: Buttons.Boost);
+        Assert.InRange(s.Carrier.Condition, 0.6f, 0.9f);
+    }
+
+    /// <summary>With nothing at all, a player can be rescued, work, and get out of debt.</summary>
+    [Fact]
+    public void RescueLeadsToDebtThatWorkPaysBack()
+    {
+        var s = new Session();
+        s.Jump(0, 500);
+        (s.Carrier.Credits, s.Carrier.Energy) = (10, 0);
+        s.Step(buttons: Buttons.Action);
+        Assert.InRange(s.Carrier.Asking, 1, 5);
+        s.Run(6);
+        s.Step(buttons: Buttons.Action); // too late to confirm, asks again
+        Assert.Empty(s.Events.OfType<Rescued>());
+        s.Run(1);
+        s.Step(buttons: Buttons.Action);
+        Assert.Single(s.Events.OfType<Rescued>());
+        s.Run(0.5);
+        Assert.True(s.Carrier.OnPad);
+        Assert.Equal((0f, 30f, Courier.Tank), (s.Carrier.Credits, s.Carrier.Debt, s.Carrier.Energy));
+        s.Carrier.Energy = 0;
+        for (int i = 0; i < 300 * World.TicksPerSecond && !s.Events.OfType<Delivered>().Any(); i++) s.Step(CourierBot.Work(s.World, s.Me, 0, false));
+        int pay = s.Events.OfType<Delivered>().Single().Pay;
+        Assert.Equal(30 - Math.Min(30, pay / 2f), s.Carrier.Debt, 0.01f);
+        Assert.InRange(s.Carrier.Credits, 20, pay);
+    }
+
+    [Fact]
+    public void RescueMakesTheParcelLate()
+    {
+        var s = new Session();
+        s.Run(0.5);
+        s.Step(buttons: Buttons.Action);
+        var job = s.Carrier.Job!.Value;
+        s.Run(5, forward: 1);
+        s.Step(buttons: Buttons.Action);
+        s.Step(buttons: Buttons.Action);
+        s.Run(0.5);
+        Assert.True(s.Carrier.OnPad);
+        Assert.Equal(job.Pay / 2f, Courier.Worth(s.Carrier), 1f);
+    }
+
+    [Fact]
     public void SavedStateIsIdenticalAndDamagedDataRejected()
     {
         static byte[] Save(World w)
@@ -270,6 +372,9 @@ public class CourierTests
             return m.ToArray();
         }
         var s = new Session();
+        s.Step(buttons: Buttons.Next);
+        s.Step(buttons: Buttons.Action);
+        Assert.NotNull(s.Carrier.Job);
         s.Run(2, zoom: -1, forward: 1);
         var good = Save(s.World);
         var copy = new World(new Courier());

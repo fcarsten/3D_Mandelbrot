@@ -144,8 +144,8 @@ public partial class Scatter : Node3D
     private const int MostClearings = 4;
     private const int ParamsSize = (Terrain.Levels * 2 + 6) * 16 + 112 + MostClearings * 16;
 
-    /// <summary>Circles in the scene without trees, bushes and stones, at most four: x, z and radius. For what games build there.</summary>
-    public List<Vector3> Clearings { get; } = [];
+    /// <summary>Circles in the scene without trees, bushes and stones, at most four: x, z, radius, and the radius in which nothing at all grows. For what games build there.</summary>
+    public List<Vector4> Clearings { get; } = [];
 
     /// <param name="amount">0 none, 1 all.</param>
     /// <param name="sunHeight">In degrees; a low sun casts shadows into the view from far outside.</param>
@@ -172,7 +172,7 @@ public partial class Scatter : Node3D
         Rid[] shapes = [.. _shapes], tints = [.. _tints];
         var jobs = new List<(Group, byte[])>();
         var clearings = new float[MostClearings * 4];
-        for (int i = 0; i < Math.Min(Clearings.Count, MostClearings); i++) (clearings[i * 4], clearings[i * 4 + 1], clearings[i * 4 + 2]) = (Clearings[i].X, Clearings[i].Y, Clearings[i].Z);
+        for (int i = 0; i < Math.Min(Clearings.Count, MostClearings); i++) (clearings[i * 4], clearings[i * 4 + 1], clearings[i * 4 + 2], clearings[i * 4 + 3]) = (Clearings[i].X, Clearings[i].Y, Clearings[i].Z, Clearings[i].W);
         foreach (var g in _all)
         {
             double exact = Math.Log2(g.Kind.Spacing * view.Unit);

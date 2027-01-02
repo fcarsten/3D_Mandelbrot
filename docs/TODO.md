@@ -9,8 +9,9 @@ All tasks are in [COURIER-PROTOTYPE.md](COURIER-PROTOTYPE.md), section 6.
 - [ ] To judge by playing step 1: settlements, zones, stop at the home scale, speed of the tank
 - [ ] Before the next release: a way from Courier to free flight without the command line, and controls of Courier in `packaging/README.txt`
 - [ ] Names of two settlements in the same direction overlap in the display
+- [ ] Passing over a settlement: an intuitive way to stay zoomed out. Idea: whoever holds LB or climbs passes over, whoever lets go is taken in
 - [ ] In a small window the list of controls covers the lower part of the map
-- [ ] Step 2: deliveries
+- [ ] To judge by playing step 2: pay, times, how quickly living and fragile cargo suffers
 - [ ] Step 3: treasures; then the owner plays and decides
 - [ ] Step 4 to 6: progress, mood, balance
 

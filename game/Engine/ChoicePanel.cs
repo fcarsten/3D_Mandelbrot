@@ -1,0 +1,67 @@
+using Godot;
+
+namespace MandelbrotFlyer.Engine;
+
+/// <summary>A line of a <see cref="ChoicePanel"/>.</summary>
+/// <param name="Value">At the right end.</param>
+/// <param name="Detail">Smaller, below.</param>
+public readonly record struct Choice(string Title, string Value, string Detail, Color Color);
+
+/// <summary>
+/// A list with one line selected, readable from a sofa. It only shows; choosing is done by the rules of the game through
+/// <see cref="Mandel.Engine.Buttons"/>.
+/// </summary>
+public partial class ChoicePanel : Control
+{
+    private const float Line = 66, Top = 56, Bottom = 64, Side = 24;
+    private string _title = "", _foot = "", _keys = "";
+    private Choice[] _lines = [];
+    private int _selected;
+
+    public override void _Ready()
+    {
+        MouseFilter = MouseFilterEnum.Ignore;
+        Visible = false;
+    }
+
+    /// <summary>Call in each frame in which it is needed; an empty list hides it.</summary>
+    /// <param name="foot">Below the lines.</param>
+    public void Show(string title, ReadOnlySpan<Choice> lines, int selected, string foot, string keys)
+    {
+        Visible = lines.Length > 0;
+        if (!Visible) return;
+        var size = new Vector2(620, Top + lines.Length * Line + Bottom);
+        var screen = GetViewportRect().Size;
+        float scale = Math.Clamp(screen.Y / 900, 0.8f, 2);
+        Scale = Vector2.One * scale;
+        Position = new Vector2((screen.X - size.X * scale) / 2, Math.Max(150, screen.Y * 0.2f));
+        if (size == Size && title == _title && foot == _foot && keys == _keys && selected == _selected && lines.SequenceEqual(_lines)) return;
+        (Size, _title, _foot, _keys, _selected, _lines) = (size, title, foot, keys, selected, lines.ToArray());
+        QueueRedraw();
+    }
+
+    public override void _Draw()
+    {
+        var pale = new Color("b9c7d3");
+        DrawRect(new Rect2(Vector2.Zero, Size), new Color(0.06f, 0.08f, 0.10f, 0.86f));
+        Write(_title, Side, 38, 26, Colors.White);
+        for (int i = 0; i < _lines.Length; i++)
+        {
+            var (line, y) = (_lines[i], Top + i * Line);
+            if (i == _selected)
+            {
+                DrawRect(new Rect2(8, y, Size.X - 16, Line - 4), new Color(1, 1, 1, 0.13f));
+                DrawRect(new Rect2(8, y, 5, Line - 4), line.Color);
+            }
+            Write(line.Title, Side, y + 27, 21, i == _selected ? Colors.White : pale);
+            Write(line.Value, Size.X - Side - Width(line.Value, 21), y + 27, 21, i == _selected ? Colors.White : pale);
+            Write(line.Detail, Side, y + 50, 15, line.Color);
+        }
+        Write(_foot, Side, Size.Y - 38, 16, Colors.White);
+        Write(_keys, Side, Size.Y - 14, 14, pale);
+
+        void Write(string text, float x, float y, int size, Color color) =>
+            DrawString(GetThemeDefaultFont(), new Vector2(x, y), text, HorizontalAlignment.Left, -1, size, color);
+        float Width(string text, int size) => GetThemeDefaultFont().GetStringSize(text, HorizontalAlignment.Left, -1, size).X;
+    }
+}

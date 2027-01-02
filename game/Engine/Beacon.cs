@@ -20,11 +20,12 @@ public partial class Beacon : MeshInstance3D
     }
 
     /// <param name="foot">Lower end, in the scene. The drone is near the origin.</param>
-    public void Mark(Vector3 foot, Color color)
+    /// <param name="strength">0 to 1.</param>
+    public void Mark(Vector3 foot, Color color, float strength = 0.45f)
     {
         Position = foot with { Y = foot.Y + Length / 2 };
         float radius = Math.Max(0.12f, foot.Length() * 0.002f); // visible at any distance
         Scale = new Vector3(radius, 1, radius);
-        _material.AlbedoColor = new Color(color, 0.45f);
+        _material.AlbedoColor = new Color(color, strength);
     }
 }

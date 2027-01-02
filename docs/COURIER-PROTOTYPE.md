@@ -1,7 +1,7 @@
 # Courier: prototype
 
 Solution design, plan and task list for the first playable version of [Courier](Courier-Game-Idea.md). Work happens on the branch
-`feature/courier`. **Status: step 1 is built.** The program starts with it.
+`feature/courier`. **Status: steps 1 and 2 are built.** The program starts with it.
 
 ## 1. What the prototype must show
 
@@ -79,7 +79,7 @@ Starting values, to be tuned by playing. A doubling is a factor of 2 in scale: 1
 | Boost | 1 per second |
 | Travel | 1 per doubling and second. About 25 for 1.6 km at 10× |
 | Dive | 0.3 per doubling and second. About 50 for a dive of half a minute to 50× |
-| Tank | 100, filled at settlements for 0.2 credits per unit (free until step 2 brings credits) |
+| Tank | 100, filled at settlements for 0.2 credits per unit, by itself while standing there, as far as the money lasts |
 
 So one trip of 1 to 3 km and one dive just fit into a tank, but not two dives. That is the intended choice. The longest way, 4.3 km, leaves
 no energy for a dive of that length.
@@ -90,30 +90,35 @@ no energy for a dive of that length.
   water in sight. The ways are 1.4, 2.9 and 4.3 km, about 65, 140 and 200 s at home speed (calculated). With fast travel the bot takes
   22, 27 and 34 s, landing included, and 31, 48 and 70 units of energy.
 - Places are constants in the code, like `Places`, not state. A unit test checks that pads are dry and flat enough to land.
-- Display: a ring of lamps as the pad, up to 10 simple houses, a mast with a light and a wind wheel. Each stands on the drawn land (`Host.Surface`) and is scaled by
+- Display: a landing pad, up to 10 simple houses, a mast with a light and a wind wheel. Each stands on the drawn land (`Host.Surface`) and is scaled by
   `home unit / view unit`. From 90 m on, a beam of light with name and distance
   marks them; in a dive they sink away. Houses stand where the land is dry and gentle (`Settlement.Houses`), and nothing but grass and
   flowers grows among them (`Scatter.Clearings`).
 - Players start standing on the pad of Seahorse Landing, facing Fernhook.
 - The shape of the land and the water level are locked (`Tuning.LockLand`), as the places were chosen for them.
+- The pad is paint on the land (a decal that covers only the land, drawn by `PadPaint`) with a ring of stones and lamps, so it fits uneven ground,
+  and the dragonfly still stands on the land itself. No plants grow on it.
 - Nothing collides with houses, as with trees today.
 
 ### Jobs and cargo
 
-Three offers per settlement, renewed after each delivery. One parcel at a time, held between the legs.
+Three offers per settlement: an ordinary one and two of the other kinds, to both other settlements. When one is taken, all three are renewed.
+They follow from a number per settlement, the only state needed for them. One parcel at a time. It gets its place between the legs in step 5.
 
 | Cargo | Rule | Effect on flying |
 |---|---|---|
 | Ordinary | None | Time for detours |
 | Urgent | Short time, pays twice as much | Needs fast travel, so a dive is a gamble |
-| Living | Suffers while zoomed out | The long way at home scale, where the sonar chimes |
-| Fragile | Suffers from bumps and boost | Calm flying |
+| Living | Suffers while zoomed out, 3% per doubling and second. Pays 1.5 times as much | The long way at home scale, where the sonar chimes |
+| Fragile | Suffers above 25 m/s and from bumps. Pays 1.3 times as much. Fast travel does no harm | Calm flying, low and without boost |
 
 - Diving is allowed with every cargo. The game never forbids a bad idea; it only costs money.
-- **Pay** = 20 + 25 per km, times 2 for urgent ones, times the state of the cargo (1 down to 0.2). Late parcels lose pay
-  gradually, down to half.
+- **Pay** = 20 + 25 per km, times the factor of the kind (2 for urgent ones), times the state of the cargo (1 down to 0.2). Late parcels lose pay
+  gradually, down to half, which they reach when they are late by the whole time allowed.
+- **Time:** 60 s plus twice the calm flight; for urgent ones 30 s plus a third of it. That is 3 to 8 minutes, and 53 to 102 s. The bot needs 22 to 34 s with fast travel.
 - **Delivery** is landing within 15 m of the pad. Landing exists in the engine already.
-- **Board:** choose with Next / Previous, accept with Action; the same controls as destinations in free flight.
+- **Board:** opens by itself on the pad when no parcel is on board. D-pad or arrows up and down choose, A or Enter accepts (Next, Previous and Action in the rules).
+- The destination is marked in gold, the other settlements faintly.
 
 ### Treasures and sonar
 
@@ -134,7 +139,7 @@ Three offers per settlement, renewed after each delivery. One parcel at a time, 
 | Travel | 10×, 20×, 40× | 200, 500 |
 | Diving | 50×, 250×, 1000× | 200, 500 |
 
-**Rescue** is called by the player, never forced: it brings them to the last settlement with a full tank for 40 credits, and the cargo
+**Rescue** is called by the player, never forced, by pressing Back or Enter twice: it brings them to the last settlement with a full tank for 40 credits, and the cargo
 counts as late. Without money it becomes a debt to the franchise, at most 100, paid back with half of each pay. Ordinary jobs need
 no energy, so there is always a way out of debt.
 
@@ -167,7 +172,7 @@ All of it is written by `Courier.Write`. Rules run on the host, and each player 
 
 1. *(built)* `ZoomRange.Open`: a width down to which zooming in is never blocked for lack of a coast.
 2. Mixing two looks by a share, and a factor for plants, set by the game (`Host.UseLook`). No new Godot objects per frame.
-3. A panel with a list of choices for the board, readable from a sofa.
+3. *(built)* `ChoicePanel`: a panel with a list of choices for the board, readable from a sofa.
 4. *(built)* `GameView.Materials` and `building.gdshader`: things on the land in the same mist and light. `Scatter.Clearings`: areas without trees.
 5. Saving and loading `World` to a file: written to a second file first and then renamed, so that a crash cannot destroy it.
 
@@ -221,12 +226,12 @@ Each step ends with something to play. Size is relative.
 
 ### Step 2: deliveries
 
-- [ ] Jobs: offers, four kinds of cargo, state, deadline, pay; unit tests for each kind
-- [ ] Engine: panel with choices; board, with gamepad and keyboard
-- [ ] Filling the tank, credits
-- [ ] Rescue and debt; unit test that a player without money and energy can always earn some
-- [ ] HUD: destination, time left, state of the cargo
-- [ ] Bot takes jobs and delivers them
+- [x] Jobs: offers, four kinds of cargo, state, deadline, pay; unit tests for each kind
+- [x] Engine: panel with choices; board, with gamepad and keyboard
+- [x] Filling the tank, credits
+- [x] Rescue and debt; unit test that a player without money and energy can always earn some
+- [x] HUD: destination, time left, state of the cargo
+- [x] Bot takes jobs and delivers them
 
 ### Step 3: treasures
 

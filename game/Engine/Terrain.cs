@@ -13,6 +13,9 @@ namespace MandelbrotFlyer.Engine;
 public partial class Terrain : Node3D, IGround
 {
     public const int Levels = 9;
+
+    /// <summary>Render layer of the land, for decals that must not cover what stands on it.</summary>
+    public const uint DecalLayer = 2;
     public const int Cells = 512, Half = Cells / 2;
     private const int Size = Cells + 16;        // texture size; the margin serves normals and movement
     private const int Snap = 8;                 // grids move in steps of the compute group size
@@ -219,6 +222,7 @@ public partial class Terrain : Node3D, IGround
                 {
                     var node = new MeshInstance3D
                     {
+                        Layers = 1 | DecalLayer,
                         Mesh = _fineMesh, MaterialOverride = m, Position = new Godot.Vector3(cx + Chunk / 2, 0, cz + Chunk / 2),
                     };
                     level.Root.AddChild(node);

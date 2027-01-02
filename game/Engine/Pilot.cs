@@ -28,6 +28,9 @@ public partial class Pilot : Node
     /// <summary>False if the game decides about the craft. Otherwise its button replaces <see cref="Buttons.Special"/> on the gamepad.</summary>
     public bool CanChooseCraft { get; set; }
 
+    /// <summary>While a <see cref="ChoicePanel"/> is open: D-pad or arrows up and down select, and A accepts.</summary>
+    public bool Choosing { get; set; }
+
     /// <summary>Reads the player's preferences, and saves later changes.</summary>
     public void LoadPreferences()
     {
@@ -61,6 +64,9 @@ public partial class Pilot : Node
         JoyButton button = e is InputEventJoypadButton b ? b.ButtonIndex : JoyButton.Invalid;
         switch (key, button)
         {
+            case (Key.Down, _) or (_, JoyButton.DpadDown) when Choosing: _pressed |= Buttons.Next; break;
+            case (Key.Up, _) or (_, JoyButton.DpadUp) when Choosing: _pressed |= Buttons.Previous; break;
+            case (_, JoyButton.A) when Choosing: _pressed |= Buttons.Action; break;
             case (Key.Period, _) or (_, JoyButton.DpadRight): _pressed |= Buttons.Next; break;
             case (Key.Comma, _) or (_, JoyButton.DpadLeft): _pressed |= Buttons.Previous; break;
             case (Key.Enter, _) or (_, JoyButton.Back): _pressed |= Buttons.Action; break;
@@ -91,7 +97,7 @@ public partial class Pilot : Node
     public void Look(double delta, float turnSpeed)
     {
         var look = Stick(JoyAxis.RightX, JoyAxis.RightY)
-            + new Vector2(Held(Key.Right) - Held(Key.Left), Held(Key.Down) - Held(Key.Up));
+            + new Vector2(Held(Key.Right) - Held(Key.Left), Choosing ? 0 : Held(Key.Down) - Held(Key.Up));
         float speed = turnSpeed * (float)Math.Min(delta, 0.05);
         Turn(-look.X * speed, -look.Y * speed);
     }

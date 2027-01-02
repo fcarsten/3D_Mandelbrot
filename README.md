@@ -4,7 +4,7 @@ Fly a dragonfly through the Mandelbrot set as a landscape with forests, rivers, 
 without end, up to 3·10^29 times. All land is computed while you fly. Two craft, calm or sport handling, views from behind and from the
 cockpit, landing, a map, pictures and videos.
 
-The program starts with **Courier**, a game in the making: fly between settlements, and soon deliver parcels and dive for treasures. Free
+The program starts with **Courier**, a game in the making: deliver parcels between settlements, and soon dive for treasures on the way. Free
 flight, the small game **Descent**, and the experiments Roam and Tunnels are in a menu for development (`menu`).
 
 ![Small dragonfly: in flight with the map, standing, and at night](docs/dragonfly.jpg)
@@ -35,10 +35,10 @@ A gamepad, or keyboard and mouse. H shows this list in the program.
 | RT / LT | E / Q | Up / down; down at the ground lands |
 | RB / LB | X / Z | Zoom in / out |
 | L3 | Shift | Boost |
-| A | F | Calm or sport handling |
+| A | F | Calm or sport handling. Courier: A or Enter takes a job on a landing pad, D-pad or arrows up and down choose |
 | B | C | View from behind or from the cockpit |
 | Y | V | Small or large dragonfly (free flight) |
-| D-pad left / right, Back | , / . and Enter | Choose a destination, jump there (free flight) |
+| D-pad left / right, Back | , / . and Enter | Choose a destination, jump there (free flight). Courier: Back or Enter twice calls the rescue |
 | D-pad up / down | N / L | Map / colours |
 | X | Tab | Settings, for the mouse |
 | R3, hold R3 | F12, F11 | Picture, video |
