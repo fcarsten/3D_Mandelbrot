@@ -222,6 +222,8 @@ A day takes 24 minutes, from 7:00 to 7:00. The time is part of the rules (`GameM
 - **Saved at every landing on a pad** and after everything done there, also when leaving. A flight that is cut short starts again from the last pad.
 - `SavedGame` (engine, no Godot) holds a description, the whole state and a checksum; `SaveFile` writes it to `user://saves`: to a new file first, then the one before becomes `.bak`, which is used if the newer
   one is damaged. Nothing is deleted: starting anew renames the old one to `.old`. Files of another version of the state are recognised and left alone.
+- **Several players:** who is absent neither pays nor is waited for when resting, and time stands still for their parcels. If they come back on another day, their contract has
+  ended without costs, and they choose a new one. How players are recognised: "Multiplayer" in [DESIGN.md](DESIGN.md).
 
 ### Treasures and sonar
 
@@ -269,7 +271,9 @@ All of it is written by `Courier.Write`. Rules run on the host, and each player 
 | `ZoomRange` | Limits by zone, upgrades and nearness of settlements |
 | `Wind` | Storms and winds |
 | `Hour` | Time of day as part of the rules |
-| `Resumed`, `Summary` | Going on with a saved game, and its description in the list |
+| `Joined`, `Left`, `WriteAbsent` | Coming back, also with a saved game: on the last pad with everything one had. Absent players are only in saved games |
+| `Advance` | Time and weather, on every computer |
+| `Summary` | Description of a saved game in the list |
 | `Steer` | Zooms back with an empty tank, keeps height below 30 m, removes boost without energy |
 | `Place` | Rescue, and loading a game |
 | `Player.Impact`, `DroneState.Phase` | Fragile cargo, delivery. The impact is known only where the drone is flown; over a network it would have to be sent along |

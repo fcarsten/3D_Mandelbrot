@@ -185,6 +185,13 @@ host runs the rules and sends the world.
 - Flying is free of network delay, and results need not be identical to the last bit on all computers.
 - Players could cheat. That is acceptable among friends.
 - When the game moves a drone, its `Jumps` count rises, and the host's state wins.
+- What follows from the time alone, such as weather and time of day, is computed in `GameMode.Advance` on every computer, so it goes on
+  between two messages of the host.
+- Each player has a lasting `Key`, a random number in `user://saves/player.id`, besides the number in the session. The game keeps what
+  belongs to those who leave, under their key, and gives it back when they return. Only the host knows the keys, as whoever knows one
+  can take the place of its owner.
+- Loading a saved game is the same: everybody in it has left, and those who are there join again. So any of the players can go on alone.
+  If the game knows nobody who is there, the first one takes the place of who saved, so a file can be moved to another computer.
 
 A unit test runs two worlds that exchange only bytes, with a delay. Missing: network transport, joining,
 smoothing of late drones, sending only changes. `ComputedGround` gives heights without graphics, for

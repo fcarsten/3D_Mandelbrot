@@ -11,9 +11,16 @@ public sealed record TouchedDown(int Player) : WorldEvent(Player);
 
 public sealed record TookOff(int Player) : WorldEvent(Player);
 
-public sealed class Player(int id, string name, IGround? ground)
+public sealed class Player(int id, string name, IGround? ground, Guid key = default)
 {
+    /// <summary>Number in this session, given by the host.</summary>
     public int Id { get; } = id;
+
+    /// <summary>
+    /// Says who this is in every session, so that games can recognise those who come back. Known only to the host, and empty for who cannot come back.
+    /// Whoever knows it can take the place of its owner, so <see cref="World.Write"/> does not send it to the others.
+    /// </summary>
+    public Guid Key { get; } = key;
     public string Name { get; } = name;
 
     /// <summary>Set if this computer flies the drone. Otherwise its state arrives from elsewhere.</summary>
@@ -43,7 +50,7 @@ public sealed class World(GameMode game, bool isHost = true)
 {
     public const int TicksPerSecond = 60;
     public const float TickSeconds = 1f / TicksPerSecond;
-    internal const int Version = 17;
+    internal const int Version = 18;
     private const int MaxPlayers = 64;
 
     private readonly SortedDictionary<int, Player> _players = [];
@@ -59,9 +66,11 @@ public sealed class World(GameMode game, bool isHost = true)
 
     /// <param name="id">Given by the host.</param>
     /// <param name="ground">Set if this computer flies the drone.</param>
-    public Player Add(int id, string name, IGround? ground)
+    /// <param name="key">See <see cref="Player.Key"/>.</param>
+    public Player Add(int id, string name, IGround? ground, Guid key = default)
     {
-        var p = new Player(id, name, ground);
+        if (key != default && _players.Values.Any(o => o.Key == key)) throw new ArgumentException("This player is already here");
+        var p = new Player(id, name, ground, key);
         // A valid place in any case, until the host has chosen one.
         p.State = p.Previous = new DroneState { View = new Viewpoint(Places.All[0].Center, Places.All[0].Width), Chosen = 50, Land = float.NaN };
         _players.Add(id, p);
@@ -101,6 +110,7 @@ public sealed class World(GameMode game, bool isHost = true)
     public void Step(IReadOnlyDictionary<int, PilotInput> input)
     {
         Tick++;
+        Game.Advance(this);
         foreach (var p in _players.Values)
         {
             p.Input = input.TryGetValue(p.Id, out var given) ? given.Clean()
@@ -186,6 +196,37 @@ public sealed class World(GameMode game, bool isHost = true)
         }
         foreach (int id in _players.Keys.Where(k => !present.Contains(k) && _players[k].Ground == null).ToArray()) _players.Remove(id);
         Game.Read(r);
+    }
+
+    /// <summary>Writes the complete state with everything that only the host knows.</summary>
+    internal void Save(BinaryWriter w)
+    {
+        Write(w);
+        foreach (var p in _players.Values) w.Write(p.Key.ToByteArray());
+        Game.WriteAbsent(w);
+    }
+
+    /// <summary>
+    /// Goes on with a saved game. Everybody in it counts as having left, and those who are here now join again, so a game can be continued by
+    /// some of its players, whatever their numbers were.
+    /// </summary>
+    /// <param name="owner">Number of the player who saved. Someone here whom the game does not know takes their place, for example after moving the file to
+    /// another computer.</param>
+    internal void Load(BinaryReader r, int owner)
+    {
+        var here = _players.Values.Where(p => p.Ground != null).ToArray();
+        _players.Clear();
+        Read(r);
+        var saved = _players.Values.Select(p => new Player(p.Id, p.Name, null, new Guid(r.ReadBytes(16)))).ToArray();
+        Game.ReadAbsent(r);
+        bool known = here.Any(p => saved.Any(s => s.Key == p.Key) || Game.Remembers(p.Key));
+        foreach (var p in saved) Game.Left(this, !known && p.Id == owner && here.Length > 0 ? new Player(p.Id, p.Name, null, here[0].Key) : p);
+        _players.Clear();
+        foreach (var p in here)
+        {
+            _players.Add(p.Id, p);
+            Game.Joined(this, p);
+        }
     }
 }
 

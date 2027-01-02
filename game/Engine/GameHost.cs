@@ -164,7 +164,7 @@ public abstract partial class GameHost : Node3D
         if (World.Rules.Cave > 0) Hud.HelpForTunnels();
         if (World.Game.FixedStyle == FlightStyle.Ground) Hud.HelpForGround();
         ApplyQuality();
-        Me = World.Add(LocalPlayer, "Player", Terrain);
+        Me = World.Add(LocalPlayer, "Player", Terrain, saves != null ? SaveFile.PlayerKey() : Guid.NewGuid());
         if ((Saves = saves)?.Read() is { State: SaveState.Good } saved)
         {
             saved.Load(World);

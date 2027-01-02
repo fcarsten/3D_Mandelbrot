@@ -20,13 +20,24 @@ public abstract class GameMode
     /// <summary>Short name that never changes; identifies the game in saved data and on the command line.</summary>
     public abstract string Id { get; }
 
-    /// <summary>A player has joined and needs a place to start, see <see cref="World.Place"/>.</summary>
+    /// <summary>
+    /// A player has joined and needs a place to start, see <see cref="World.Place"/>. In a game that can be saved, who comes back goes on with what they
+    /// had, recognised by <see cref="Player.Key"/>.
+    /// </summary>
     public abstract void Joined(World world, Player player);
 
     public virtual void Left(World world, Player player) { }
 
+    /// <summary>Whether the game keeps something for a player who has left.</summary>
+    public virtual bool Remembers(Guid key) => false;
+
     /// <summary>One tick, after all drones have moved.</summary>
     public virtual void Step(World world) { }
+
+    /// <summary>
+    /// Start of a tick, before the drones move, on every computer. For what follows from the time alone, so that it goes on between two messages of the host.
+    /// </summary>
+    public virtual void Advance(World world) { }
 
     // The next ones are evaluated where the drone is flown, not only on the host, so they must depend only
     // on state that is written.
@@ -49,12 +60,13 @@ public abstract class GameMode
     /// <summary>Time of day, 0 to 24, if it is part of the rules. Otherwise each display has a clock of its own.</summary>
     public virtual double? Hour => null;
 
-    /// <summary>After a saved game has been loaded: puts a player where they go on.</summary>
-    public virtual void Resumed(World world, Player player) { }
-
     /// <summary>One line about the state of a player, for the choice among saved games.</summary>
     public virtual string Summary(Player player) => "";
 
     public virtual void Write(BinaryWriter w) { }
     public virtual void Read(BinaryReader r) { }
+
+    /// <summary>What the game keeps for those who have left. Only for saved games, as the others do not need it.</summary>
+    public virtual void WriteAbsent(BinaryWriter w) { }
+    public virtual void ReadAbsent(BinaryReader r) { }
 }

@@ -65,6 +65,25 @@ public sealed class SaveFile(string game, int slot)
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { GD.PushWarning($"Cannot rename: {e.Message}"); }
     }
 
+    /// <summary>The lasting <see cref="Player.Key"/> of who plays on this computer: a random number in a file next to the saved games.</summary>
+    public static Guid PlayerKey()
+    {
+        string name = Path.Combine(Folder, "player.id");
+        try
+        {
+            if (File.Exists(name) && Guid.TryParse(File.ReadAllText(name), out var known) && known != default) return known;
+            var key = Guid.NewGuid();
+            Directory.CreateDirectory(Folder);
+            File.WriteAllText(name, key.ToString());
+            return key;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            GD.PushWarning($"Cannot store who plays here: {e.Message}");
+            return Guid.NewGuid();
+        }
+    }
+
     /// <summary>When a game was saved, in words.</summary>
     public static string When(DateTime utc) => utc.ToLocalTime() is var t && t.Date == DateTime.Now.Date ? $"today at {t:HH:mm}" : t.ToString("d MMMM yyyy, HH:mm", CultureInfo.InvariantCulture);
 }

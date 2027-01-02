@@ -18,11 +18,13 @@ public class CourierDayTests
         public Courier Game => (Courier)World.Game;
         public Carrier Carrier => Game.Find(1)!;
 
-        public Session()
+        public static readonly Guid Key = Guid.NewGuid();
+
+        public Session(Guid? key = null)
         {
             Game.Weather.Given = ([], []);
             _ground = new ComputedGround(Settlement.First[0].View, () => World.Rules);
-            Me = World.Add(1, "Player", _ground);
+            Me = World.Add(1, "Player", _ground, key ?? Key);
             for (int i = 0; i < 30; i++) Step();
         }
 
@@ -196,6 +198,92 @@ public class CourierDayTests
         Assert.Equal(s.Carrier.Duties.Select(d => (d.Job, d.State)), next.Carrier.Duties.Select(d => (d.Job, d.State)));
         Assert.Single(next.Carrier.Parcels);
         Assert.InRange(next.World.Tick, s.World.Tick, s.World.Tick + 30);
+    }
+
+    /// <summary>A game of two goes on with either of them alone, who then need not wait for the other, and the other finds their things when they come back.</summary>
+    [Fact]
+    public void ASavedGameOfTwoGoesOnWithOne()
+    {
+        var other = Guid.NewGuid();
+        var s = new Session();
+        s.World.Add(2, "Other", null, other);
+        (s.Carrier.Credits, s.Game.Find(2)!.Credits, s.Game.Find(2)!.Wings) = (300, 500, 1);
+        var saved = SavedGame.Read(Save(s));
+
+        // The other one plays alone, with number 1 now.
+        var alone = new Session(other);
+        saved.Load(alone.World);
+        Assert.Single(alone.World.Players);
+        Assert.Equal((500f, (byte)1), (alone.Carrier.Credits, alone.Carrier.Wings));
+        for (int i = 0; i < 30; i++) alone.Step();
+        alone.Choose(Plan.DayOff);
+        alone.Take(Courier.RestLine);
+        Assert.Equal(1, alone.Game.Day);
+
+        // Saved again, the first one is still in it, also for someone who was never there and gets the place of who saved.
+        var again = SavedGame.Read(Save(alone));
+        foreach (var (key, credits, wings) in new[] { (Session.Key, 300f, (byte)0), (other, 500f - Courier.DayOffFee, (byte)1), (Guid.NewGuid(), 500f - Courier.DayOffFee, (byte)1) })
+        {
+            var next = new Session(key);
+            again.Load(next.World);
+            Assert.Equal((credits, wings), (next.Carrier.Credits, next.Carrier.Wings));
+            Assert.True(next.Game.Remembers(key == Session.Key ? other : Session.Key));
+        }
+    }
+
+    /// <summary>Who leaves and comes back goes on with what they had. On another day the contract has ended, without costs.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void WhoComesBackGoesOn(bool nextDay)
+    {
+        var key = Guid.NewGuid();
+        var s = new Session();
+        s.World.Add(2, "Other", null, key);
+        Assert.Throws<ArgumentException>(() => s.World.Add(3, "Twice", null, key));
+        var c = s.Game.Find(2)!;
+        (c.Plan, c.Credits, c.Base) = (Plan.Light, 500, 3);
+        c.Duties.AddRange(c.Lists[0]);
+        c.Parcels.Add(new Parcel(c.Duties[0].Job) { Duty = 0 });
+        c.Parcels.Add(new Parcel(Job.Between(s.Game.Settlements, Cargo.Ordinary, 0, 0, 1)));
+        s.World.Remove(2);
+        Assert.Null(s.Game.Find(2));
+        if (nextDay)
+        {
+            s.Choose(Plan.DayOff);
+            s.Take(Courier.RestLine);
+            Assert.Equal(1, s.Game.Day);
+        }
+        var back = s.World.Add(7, "Other", null, key);
+        c = s.Game.Find(7)!;
+        Assert.Equal((500f, Courier.FirstReputation, 3), (c.Credits, c.Reputation, s.Game.Nearest(back.State).Index));
+        Assert.Equal(nextDay ? (Plan.None, 1, 0) : (Plan.Light, 2, 2), (c.Plan, c.Parcels.Count, c.Duties.Count));
+        s.Step();
+        s.World.Add(8, "New", null, Guid.NewGuid());
+        Assert.Equal(Courier.FirstCredits, s.Game.Find(8)!.Credits);
+    }
+
+    /// <summary>Between two messages of the host, time and weather go on at the other computers, also after a night.</summary>
+    [Fact]
+    public void TimeGoesOnBetweenMessages()
+    {
+        var host = new Session();
+        host.Game.Weather.Given = null;
+        host.Choose(Plan.DayOff);
+        host.Take(Courier.RestLine);
+        var guest = new World(new Courier(1, 6), isHost: false);
+        var m = new MemoryStream();
+        host.World.Write(new BinaryWriter(m));
+        guest.Read(new BinaryReader(new MemoryStream(m.ToArray())));
+        var game = (Courier)guest.Game;
+        for (int i = 0; i < 60; i++)
+        {
+            host.Step();
+            guest.Step(new Dictionary<int, PilotInput>());
+        }
+        Assert.NotEmpty(host.Game.Weather.Storms);
+        Assert.Equal(host.Game.Weather.Storms, game.Weather.Storms);
+        Assert.Equal((host.Game.Hour, host.Game.Weather.Gust), (game.Hour, game.Weather.Gust));
     }
 
     [Fact]

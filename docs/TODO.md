@@ -18,12 +18,10 @@ All tasks are in [COURIER-PROTOTYPE.md](COURIER-PROTOTYPE.md), section 6.
 - [ ] To judge by playing step 5: number and pay of the deliveries, length of a day. One normal list with the first wings pays about as much as the better wings cost (600), so progress may be too fast
 - [ ] Contract: something against too many days off, such as franchise fees, or quotas per week or month
 - [ ] Saved games of an older version cannot be converted; they are only recognised. Needed once the program with Courier has been released
-- [ ] Several players, found by running a host and a client side by side: on a client, weather and time of day stand still between two messages of the host (`Courier._now`
-      advances only in `Step`, which only the host runs)
-- [ ] Several players: who leaves and comes back starts from nothing, and a saved game keeps absent players in the world, so resting waits for them forever. Needs a lasting identity per
-      player, and carriers of absent players kept apart
 - [ ] Several players: the whole state is 3.0 kB, plus 0.3 kB per player. Send the 2.6 kB of settlements and offers only when they change. Messages and sounds (`WorldEvent`) and the
       key presses that are set for one tick need a reliable way to the other side
+- [ ] Several players: who joins has to send their `Player.Key` to the host, and only to the host. The host has to refuse a key that is already in the game
+- [ ] To judge by the owner: a contract ends without costs when its owner leaves and comes back on another day, so leaving avoids the penalty
 - [ ] Step 6: emergencies by radio, reputation, dropping parcels
 - [ ] Step 7: treasures and sonar, rescue of lost divers
 - [ ] Step 8 to 10: progress, mood, balance

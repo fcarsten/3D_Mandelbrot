@@ -100,7 +100,7 @@ This is the user's main PC. **Operational stability comes first.**
 - It is always that of the **next** release. Each release gets an annotated tag `v<version>` on its commit, the one the package was built from.
 - **Right after each release, without being asked:** increase the last number and commit, so that no later build carries the number of a
   release.
-- `World.Version` must increase with every change of what `World.Write` or a `GameMode.Write` writes, or old saved games are misread.
+- `World.Version` must increase with every change of what `World.Write`, `GameMode.Write` or `GameMode.WriteAbsent` writes, or old saved games are misread.
 - Increase the middle or first number instead, during development or just before a release, if the changes deserve it: middle for new
   features that players notice, first for a new stage of the project or saved data that no longer works. Say so in the report.
 - Do not move or delete a tag that was pushed. Pushing and publishing need the owner's consent.

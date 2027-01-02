@@ -13,7 +13,7 @@ public sealed record PlanComplete(int Player, int Bonus) : WorldEvent(Player);
 
 /// <summary>
 /// The day and the contract with the franchise. Each player gets lists of their own every morning and chooses one of them, or a day off, at the first
-/// settlement where they stand. Who has chosen nothing by the next morning has taken a day off. All days are the same for everybody.
+/// settlement where they stand. Who has chosen nothing by the next morning has taken a day off. All days are the same for everybody who is there.
 /// </summary>
 public sealed partial class Courier
 {
@@ -55,6 +55,14 @@ public sealed partial class Courier
         world.Raise(new NewDay(p.Id, c.Report));
     }
 
+    /// <summary>For who comes back on another day: the contract has ended without costs, and the days away cost nothing either.</summary>
+    private void Lapse(Carrier c, int player)
+    {
+        c.Parcels.RemoveAll(x => x.Duty >= 0);
+        (c.Bonus, c.Report) = (0, default);
+        Morning(c, player);
+    }
+
     /// <summary>How many deliveries would be missing if the day ended now.</summary>
     public static int Missing(Carrier c) => c.Duties.Count(d => d.State != DutyState.Done);
 
@@ -64,10 +72,10 @@ public sealed partial class Courier
         else (c.Resting, c.Asking) = (!c.Resting, 0);
     }
 
-    private void PassDays(World world, int before)
+    private void PassDays(World world)
     {
-        // Resting needs everybody, as there is only one time.
-        if (world.Players.Count > 0 && world.Players.All(p => _carriers[p.Id].Resting))
+        // Resting needs everybody who is there, as there is only one time.
+        if (_now % DayTicks != 0 && world.Players.Count > 0 && world.Players.All(p => _carriers[p.Id].Resting))
         {
             int skipped = DayTicks - _now % DayTicks;
             _slept += skipped;
@@ -77,7 +85,7 @@ public sealed partial class Courier
             RenewOffers(all: true);
             Weather.Update(_now);
         }
-        if (Day == before) return;
+        if (_now % DayTicks != 0) return;
         foreach (var p in world.Players) EndDay(world, p, _carriers[p.Id]);
     }
 

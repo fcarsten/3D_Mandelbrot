@@ -9,7 +9,8 @@ public enum SaveState { Good, Damaged, OtherVersion }
 /// before it has been checked as a whole.
 /// </summary>
 /// <param name="Saved">In UTC.</param>
-public sealed record SavedGame(SaveState State, string Summary = "", DateTime Saved = default, byte[]? Data = null)
+/// <param name="Owner">Number of the player who saved.</param>
+public sealed record SavedGame(SaveState State, string Summary = "", DateTime Saved = default, int Owner = 0, byte[]? Data = null)
 {
     private const uint Mark = 0x5356424D; // MBVS
     private const int Most = 16 << 20;
@@ -17,7 +18,7 @@ public sealed record SavedGame(SaveState State, string Summary = "", DateTime Sa
     public static void Write(Stream to, World world, Player player)
     {
         var body = new MemoryStream();
-        using (var w = new BinaryWriter(body, System.Text.Encoding.UTF8, true)) world.Write(w);
+        using (var w = new BinaryWriter(body, System.Text.Encoding.UTF8, true)) world.Save(w);
         var all = new MemoryStream();
         using (var w = new BinaryWriter(all, System.Text.Encoding.UTF8, true))
         {
@@ -25,6 +26,7 @@ public sealed record SavedGame(SaveState State, string Summary = "", DateTime Sa
             w.Write(World.Version);
             w.Write(DateTime.UtcNow.Ticks);
             w.Write(world.Game.Summary(player));
+            w.Write(player.Id);
             w.Write((int)body.Length);
             w.Write(body.GetBuffer(), 0, (int)body.Length);
         }
@@ -46,16 +48,13 @@ public sealed record SavedGame(SaveState State, string Summary = "", DateTime Sa
             if (r.ReadInt32() != World.Version) return new(SaveState.OtherVersion);
             var saved = new DateTime(r.ReadInt64(), DateTimeKind.Utc);
             string summary = r.ReadString();
-            int length = r.ReadInt32();
-            return r.ReadBytes(length) is var data && data.Length == length ? new(SaveState.Good, summary, saved, data) : new(SaveState.Damaged);
+            int owner = r.ReadInt32(), length = r.ReadInt32();
+            return r.ReadBytes(length) is var data && data.Length == length ? new(SaveState.Good, summary, saved, owner, data) : new(SaveState.Damaged);
         }
         catch (Exception e) when (e is IOException or ArgumentException) { return new(SaveState.Damaged); }
     }
 
     /// <summary>Replaces the state of a world that has just been started with the same game.</summary>
-    public void Load(World world)
-    {
-        world.Read(new BinaryReader(new MemoryStream(Data ?? throw new InvalidOperationException("Nothing to load"))));
-        foreach (var p in world.Players) if (p.Ground != null) world.Game.Resumed(world, p);
-    }
+    public void Load(World world) =>
+        world.Load(new BinaryReader(new MemoryStream(Data ?? throw new InvalidOperationException("Nothing to load"))), Owner);
 }
