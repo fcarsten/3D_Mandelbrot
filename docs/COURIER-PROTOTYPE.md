@@ -166,8 +166,7 @@ the state, and everybody sees the same.
   - contact with the ground costs **hull**, and with no hull left the craft **crashes**. Every pad repairs the hull for free,
   - travel costs up to 4 times as much energy, fragile cargo loses up to 3% per second, boost is impossible, and zooming is slower.
 - **How much of this a player feels depends on the wings.** Of 24 flights by a bot through the middle of a storm of 500 m with the first wings, all crashed when flying
-  on without care, after about 4 s, and 15 when climbing at full power; none when turning away or zooming in one second after entering (measured with slightly weaker
-  downdrafts than now). With better wings none crash, but the hull suffers; the best ones do not touch the ground. A unit test keeps this.
+  on without care, after about 4 s, and 18 when climbing at full power; none when turning away or zooming in one second after entering. With better wings none crash, but the hull suffers; the best ones do not touch the ground. A unit test keeps this.
 - **Ways to deal with one:** go around, or zoom in and pass below it for free, but slowly.
 - **After a crash** the craft lies at home scale and nothing helps but the rescue, for 30 credits more than usual. All cargo is damaged, fragile cargo most.
 - **Winds:** up to four at a time, for 11 minutes each, 760 m wide, along a curve from one settlement to another. In the middle they carry a player with 13 units per
