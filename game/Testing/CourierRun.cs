@@ -6,7 +6,7 @@ using MandelbrotFlyer.Engine;
 
 namespace MandelbrotFlyer.Testing;
 
-/// <summary>"courier=&lt;folder&gt;": pictures of all settlements, then a bot travels between them, lands, and fills the tank.</summary>
+/// <summary>"courier=&lt;folder&gt;": pictures of the start and all settlements. With "legs", a bot travels between them instead, lands, and fills the tank.</summary>
 internal sealed class CourierRun(Main main, string folder) : AutoTest(main)
 {
     private readonly record struct Shot(string Name, int Settlement, float Distance, float Height, float Pitch, double Time = Daylight.Morning, double Scale = 1);
@@ -18,6 +18,7 @@ internal sealed class CourierRun(Main main, string folder) : AutoTest(main)
     ];
 
     private readonly List<double> _times = [];
+    private readonly bool _legs = OS.GetCmdlineUserArgs().Contains("legs");
     private int _index = -1, _leg, _skip;
     private double _time, _nextPicture;
     private float _least = Courier.Tank;
@@ -62,7 +63,13 @@ internal sealed class CourierRun(Main main, string folder) : AutoTest(main)
             Save($"{folder}/{Shots[_index].Name}.png");
         }
         _time = 0;
-        if (++_index == Shots.Length)
+        if (++_index == Shots.Length && !_legs)
+        {
+            Quit(!_bad);
+            return;
+        }
+        if (_legs) _index = Shots.Length;
+        if (_index == Shots.Length)
         {
             Main.Tuning.Time.Value = Daylight.Morning;
             Main.ApplyTuning();

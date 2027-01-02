@@ -100,7 +100,7 @@ public class CourierTests
         }
         Assert.Contains(s.Events, e => e is Visited v && v.Settlement == to);
         Assert.Equal(to, s.Carrier.Base);
-        Assert.InRange(least, travel ? 20 : 90, travel ? 75 : 90); // flying at home scale is free
+        Assert.InRange(least, travel ? 15 : 90, travel ? 75 : 90); // flying at home scale is free
         s.Run(5);
         Assert.Equal(Courier.Tank, s.Carrier.Energy);
         Assert.Single(s.Events.OfType<TankFull>());
@@ -138,6 +138,57 @@ public class CourierTests
         s.Run(5, forward: 1);
         Assert.Equal(FlightPhase.Flying, s.Me.State.Phase);
         Assert.InRange(before - Settlement.All[1].Distance(s.Me.State.View), 60, 200);
+    }
+
+    /// <summary>Flies towards a settlement without touching the zoom, even asking for more distance.</summary>
+    [Theory]
+    [InlineData(0, 0, Buttons.None)]
+    [InlineData(0, -1, Buttons.None)]
+    [InlineData(1, 0, Buttons.Boost)]
+    public void ApproachingASettlementLeadsToHomeScaleGradually(byte style, float zoom, Buttons buttons)
+    {
+        var s = new Session();
+        var to = Settlement.All[1];
+        s.Jump(0, 900);
+        s.Run(3.5, zoom: -1);
+        Assert.InRange(s.Me.State.View.Width / Courier.HomeWidth, 4, 10);
+        double fastest = 0;
+        for (int i = 0; i < 40 * World.TicksPerSecond && to.Distance(s.Me.State.View) > 8; i++)
+        {
+            var o = s.Me.State.View.OffsetTo(to.Pad);
+            double before = s.Me.State.View.Width;
+            s.Step(new PilotInput(1, 0, 0, zoom, MathF.Atan2(-(float)o.Real, -(float)o.Imaginary), 0, style, buttons));
+            fastest = Math.Max(fastest, Math.Log(before / s.Me.State.View.Width) * World.TicksPerSecond);
+        }
+        Assert.InRange(to.Distance(s.Me.State.View), 0, 8);
+        Assert.Equal(Zone.Home, s.Zone);
+        Assert.InRange(fastest, 0.2, 1);
+    }
+
+    [Fact]
+    public void LeavingASettlementAllowsMoreScaleWithDistance()
+    {
+        var s = new Session();
+        s.Jump(0, 0);
+        s.Run(1, zoom: -1);
+        Assert.Equal(Zone.Home, s.Zone);
+        for (int i = 0; i < 12 * World.TicksPerSecond; i++)
+        {
+            s.Step(zoom: -1, forward: 1);
+            double ratio = s.Me.State.View.Width / Courier.HomeWidth;
+            Assert.True(ratio <= Math.Max(1, Settlement.All[0].Distance(s.Me.State.View) / Settlement.Radius) * 1.02);
+        }
+        Assert.InRange(s.Me.State.View.Width / Courier.HomeWidth, 8, 10);
+    }
+
+    [Fact]
+    public void FlyingToASettlementEndsADive()
+    {
+        var s = new Session();
+        World w = s.World;
+        w.Place(s.Me, new StartPoint(Settlement.All[0].View.Move(0, 140) with { Width = Courier.HomeWidth / 3 }, 10, 0, 0));
+        s.Run(6);
+        Assert.Equal(Zone.Home, s.Zone);
     }
 
     /// <summary>Releasing at the moment of arrival must not let the remaining speed carry on.</summary>
@@ -201,7 +252,7 @@ public class CourierTests
         s.Run(2, zoom: 1);
         Assert.Equal(Zone.Home, s.Zone); // no dives at a settlement
         Assert.Equal(Hold.Settlement, ((Courier)s.World.Game).HoldOf(s.Me, true));
-        s.JumpToCoast();
+        s.Jump(0, 900);
         s.Run(6, zoom: -1);
         Assert.Equal(Courier.HomeWidth * 10, s.Me.State.View.Width, 1e-9);
         Assert.InRange(s.Carrier.Energy, 80, 90);

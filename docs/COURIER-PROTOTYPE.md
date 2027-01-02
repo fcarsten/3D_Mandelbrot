@@ -62,6 +62,9 @@ where 1 unit of the plane is 10 km. Flights were simulated by a bot that flies s
 
 - The zone follows from the scale. Zooming always stops at the home scale; to go on to the other side, the player releases
   the button and presses again. So nobody slips from travel into a dive, and returning needs no care.
+- **Approaching a settlement** brings the scale back to home by itself. The largest scale allowed is the distance divided by 45 m, so zooming out 10× ends
+  gradually from 450 m on, and nobody can land in a settlement while zoomed out. Zoomed out, a settlement never looks closer than 45 m. Leaving, the scale may grow in the same
+  way: holding the button gives full travel scale about 8 s after take-off. Who is too fast to zoom in time is slowed down. Flying to a settlement in a dive ends the dive.
 - Zooming keeps the place, so a dive ends where it began.
 - **Empty tank:** the game zooms back to the home scale by itself, at the same place. Cargo and treasures stay on board.
 - Travel and dives need energy for a few seconds at least (5 units); otherwise the zoom does not start. Nor does it while standing.
@@ -85,7 +88,7 @@ no energy for a dive of that length.
 
 - Three to begin with: Seahorse Landing, Fernhook and Spiral Reach. They were found by searching for level pads with room for houses and
   water in sight. The ways are 1.4, 2.9 and 4.3 km, about 65, 140 and 200 s at home speed (calculated). With fast travel the bot takes
-  13, 21 and 27 s, landing included, and 32, 49 and 69 units of energy.
+  22, 27 and 34 s, landing included, and 31, 48 and 70 units of energy.
 - Places are constants in the code, like `Places`, not state. A unit test checks that pads are dry and flat enough to land.
 - Display: a ring of lamps as the pad, up to 10 simple houses, a mast with a light and a wind wheel. Each stands on the drawn land (`Host.Surface`) and is scaled by
   `home unit / view unit`. From 90 m on, a beam of light with name and distance

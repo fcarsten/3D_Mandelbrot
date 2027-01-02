@@ -35,6 +35,7 @@ public sealed class Courier : GameMode
     public const float Tank = 100;
     public const float PadRadius = 15;        // within which a landing counts
     public const float NoDiving = 150;        // around settlements
+    public const float NoTravel = 50;         // around settlements, a little more than where home scale is enforced
     public const float HighestFlight = 30;    // above the land. Speed grows with height, which would be free fast travel
     public const float LeastEnergy = 5;       // to start zooming
     private const double Farthest = HomeWidth * 10, Deepest = HomeWidth / 50;
@@ -80,7 +81,7 @@ public sealed class Courier : GameMode
         return !c.Ready ? Hold.Release
             : player.State.Phase != FlightPhase.Flying ? Hold.Standing
             : c.Energy < LeastEnergy ? Hold.NoEnergy
-            : inwards && Nearest(player.State).Distance < NoDiving ? Hold.Settlement : Hold.None;
+            : Nearest(player.State).Distance < (inwards ? NoDiving : NoTravel) ? Hold.Settlement : Hold.None;
     }
 
     public override ZoomRange ZoomRange(World world, Player player)
@@ -98,7 +99,37 @@ public sealed class Courier : GameMode
         var s = player.State;
         if (c.Energy <= 0) // back to home scale
             input = input with { Buttons = input.Buttons & ~Buttons.Boost, Zoom = ZoneOf(s) switch { Zone.Travel => 1, Zone.Dive => -1, _ => input.Zoom } };
+        input = NearSettlement(s, input);
         return input with { Climb = Math.Min(input.Climb, Math.Max(-1, (HighestFlight - s.Chosen) / 3)) };
+    }
+
+    /// <summary>
+    /// Brings everyone who approaches a settlement to home scale, gradually. Zoomed out, a player never sees it closer than its own radius:
+    /// the scale shrinks with the distance, and may grow with it again when leaving. Who is too fast for that is slowed down.
+    /// </summary>
+    private static PilotInput NearSettlement(in DroneState s, PilotInput input)
+    {
+        const float firm = 8, leaveDive = -0.6f;
+        const float pace = 0.65f, drag = 0.9f; // share of the distance per second that zooming can keep up with; how quickly any craft slows down
+        var (index, distance) = Nearest(s);
+        switch (ZoneOf(s))
+        {
+            case Zone.Travel:
+                float excess = (float)(s.View.Width / HomeWidth * Settlement.Radius / Math.Max(distance, 1)); // 1 at the largest scale allowed here
+                float speed = MathF.Sqrt(s.Velocity.X * s.Velocity.X + s.Velocity.Z * s.Velocity.Z), slow = 1;
+                var way = s.View.OffsetTo(Settlement.All[index].Pad);
+                float fastest = pace * Math.Min((float)way.Magnitude, Settlement.Radius);
+                if (speed > fastest && way.Real * s.Velocity.X + way.Imaginary * s.Velocity.Z > 0)
+                {
+                    float room = (float)way.Magnitude - Settlement.Radius, needed = (speed - fastest) / drag;
+                    slow = Math.Clamp(fastest / speed + (room - needed) / 10, 0, 1);
+                }
+                return input with { Zoom = Math.Clamp(Math.Max(input.Zoom, firm * MathF.Log(excess)), -1, 1), Forward = input.Forward * slow, Right = input.Right * slow };
+            case Zone.Dive when distance < NoDiving:
+                return input with { Zoom = Math.Min(input.Zoom, leaveDive) };
+            default:
+                return input;
+        }
     }
 
     public override void Step(World world)

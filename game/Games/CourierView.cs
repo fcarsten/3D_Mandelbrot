@@ -77,7 +77,7 @@ public partial class CourierView : GameView
         {
             Hold.Standing => "Take off first",
             Hold.NoEnergy => "Not enough energy",
-            Hold.Settlement => "No dives near settlements",
+            Hold.Settlement => inwards ? "No dives near settlements" : "Leave the settlement first",
             _ => "Home scale. Let go, then press again to go on",
         };
     }

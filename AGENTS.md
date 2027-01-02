@@ -136,8 +136,8 @@ Fix what a larger run finds before going on. A change that could crash the compu
 | flight or camera | `trip=`, `sporttrip=`, `cycle=`, `turn=`, `land=`; all but `cycle=` also with `large` |
 | the dragonfly | `land=`, with and without `large`, `players=`; look at the pictures |
 | the cockpit | `cockpit=`; look at the pictures |
-| Courier, settlements | `courier=`, look at the pictures; `menu=` |
-| Descent or the engine hooks for games | `descent=`, `courier=`, `menu=` |
+| Courier, settlements | `courier=`, look at the pictures; `courier=` with `legs`; `menu=` |
+| Descent or the engine hooks for games | `descent=`, `courier=` with `legs`, `menu=` |
 | Roam, plateaus or the ground style | `roam=`, `materials=`, `game=roam sync=8`, `game=roam smooth` |
 | Tunnels | `tunnel=`, `walls=`, both also with `game=tunnelflight`, `game=tunnels sync=8`, `game=tunnels smooth` |
 | the settings, mist of ridge and valley | `panel=`, look at the pictures |
