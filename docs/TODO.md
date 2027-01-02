@@ -2,6 +2,15 @@
 
 Open work and parked ideas. Finished and rejected items are removed; git keeps the history.
 
+## Courier (main game, on `feature/courier`)
+
+All tasks are in [COURIER-PROTOTYPE.md](COURIER-PROTOTYPE.md), section 6.
+
+- [ ] Step 1: world with three settlements, zones and the tank
+- [ ] Step 2: deliveries
+- [ ] Step 3: treasures; then the owner plays and decides
+- [ ] Step 4 to 6: progress, mood, balance
+
 ## Waiting for the owner
 
 - [ ] Tunnels: does flying through tunnels have promise?
@@ -57,6 +66,8 @@ Later:
 - [ ] Tune the looks besides Natural; Neon night is still dark over water
 
 ## Descent (parked)
+
+Courier has replaced it as the main game. The code stays for later ideas.
 
 - [ ] Prototype: hearts, gates that show their heart, rising mist, scarcer energy ([DESCENT-NEXT.md](DESCENT-NEXT.md))
 - [ ] Saved games and a stored record

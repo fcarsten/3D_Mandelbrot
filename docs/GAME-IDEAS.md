@@ -1,7 +1,8 @@
 # Game ideas
 
-Ideas, not decisions. The leading one is **Descent**, an action RPG. Its first step, without combat, exists;
-its rules are in [DESIGN.md](DESIGN.md), section 7. This document holds what could come next.
+Ideas, not decisions. The leading one is **Courier**: deliveries between settlements, with dives for treasures on the way. It has
+documents of its own, [the idea](Courier-Game-Idea.md) and [the prototype](COURIER-PROTOTYPE.md). **Descent**, the former main game, is
+parked; its first step exists, with rules in [DESIGN.md](DESIGN.md), section 7. This document holds the other ideas.
 
 ## What makes this world special
 
@@ -108,6 +109,7 @@ Effort is a rough judgement relative to the other ideas.
 
 | Idea | Uses the zoom | Effort | Needs the drone |
 |---|---|---|---|
+| Courier | Core | High, prototype medium | Yes |
 | Descent (action RPG) | Core | Very high | Yes, or a character |
 | Island Hunter | Core | Low | Yes |
 | Postcards | Core | Low | Yes |

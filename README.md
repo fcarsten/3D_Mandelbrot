@@ -13,6 +13,7 @@ The program starts in **free flight**. A first small game, **Descent**, and the 
 |---|---|
 | [docs/DESIGN.md](docs/DESIGN.md) | How it works and why, roadmap |
 | [docs/TODO.md](docs/TODO.md) | Open work and parked ideas |
+| [docs/Courier-Game-Idea.md](docs/Courier-Game-Idea.md), [docs/COURIER-PROTOTYPE.md](docs/COURIER-PROTOTYPE.md) | The next game: idea, design and plan |
 | [docs/GAME-IDEAS.md](docs/GAME-IDEAS.md), [docs/DESCENT-NEXT.md](docs/DESCENT-NEXT.md) | Where the games might go |
 | [docs/VEHICLES.md](docs/VEHICLES.md) | Designs of the craft |
 | [docs/MEASUREMENTS.md](docs/MEASUREMENTS.md) | Speed of the graphics card |

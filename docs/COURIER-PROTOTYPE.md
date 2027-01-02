@@ -1,0 +1,250 @@
+# Courier: prototype
+
+Solution design, plan and task list for the first playable version of [Courier](Courier-Game-Idea.md). Work happens on the branch
+`feature/courier`. **Status: planned, nothing built.**
+
+## 1. What the prototype must show
+
+One question: **is it fun to decide, with a parcel on board, whether to dive for a treasure?** It succeeds if the owner
+
+- sometimes takes a detour for a treasure during a delivery, and sometimes decides against it,
+- wants "just one more delivery" after the third one.
+
+| In | Not in |
+|---|---|
+| Three settlements made of simple shapes | Shops, museum, characters, story, communities that grow |
+| Four kinds of cargo, one parcel at a time | Combat, pirates, monsters |
+| One energy tank for travel, dives and boost | The large dragonfly (the next step after the prototype) |
+| Sonar and one kind of treasure | Maps to treasures, museum pieces |
+| Three upgrades, rescue, a saved game | Desert that turns green |
+
+## 2. How it plays
+
+1. Standing on the pad of a settlement, the player sees a board with three jobs, chooses one and takes off.
+2. They fly slowly for free, or zoom out to travel fast, which drains the tank.
+3. On the way the sonar chimes: a treasure lies nearby. Following it costs time, diving costs energy that fast travel would need.
+4. They land on the pad of the destination. Pay depends on the distance, the time and the state of the cargo.
+5. They sell treasures, fill the tank, perhaps buy an upgrade, and take the next job.
+
+## 3. Measured basis
+
+Measured with the project's own maths and flight code around Seahorse valley, with a home scale of width 0.01 (300 times zoom),
+where 1 unit of the plane is 10 km. Flights were simulated by a bot that flies straight, so players will take longer.
+
+**Flying time, calm style, 10 m above the land**
+
+| Distance | At home scale | With boost | 150 m high | Zoomed out 4× | 10× | 30× |
+|---|---|---|---|---|---|---|
+| 670 m | 32 s | 13 s | 7 s | 10 s | 7 s | 7 s |
+| 1604 m | 75 s | 30 s | 17 s | 21 s | 11 s | 10 s |
+| 2174 m | 102 s | 41 s | 23 s | 27 s | 14 s | 10 s |
+
+| Finding | Consequence |
+|---|---|
+| About 21 m/s at home scale | Deliveries of 1 to 5 minutes are 1.3 to 6.4 km long |
+| **Height and boost are nearly as fast as zooming out, and free** | Nobody would pay for fast travel. Height is limited to 30 m, and boost costs energy |
+| Zooming out further than 10× gains little below 2 km | A first limit of 10× is enough; more becomes an upgrade for long ways |
+| 38 of 1500 random places within 3 km suit a settlement: dry, gentle, 32 m around. Nine of them at least 600 m apart | Enough to choose by looks |
+| **Zooming in is blocked at 54 to 77% of random places** when 1.2× to 4× out, as no coast is near | The engine must always allow the return to the home scale |
+| Treasures exist only near coasts: at 8 of 40 random places, but there by the dozen. Along straight lines between sites, 29 to 100% of stretches of 150 m have one | The way along the coast is longer but richer, a second decision. Only some are used, or the sonar would never be silent |
+| A dive of 20 to 300× takes the bot 5 to 9 s | With searching, 30 to 60 s for a player (estimate) |
+| Finding the treasures beside one route takes 9 to 150 ms | Can be done in the background while flying |
+
+## 4. Solution design
+
+### Scales
+
+| Zone | Scale | Rules |
+|---|---|---|
+| **Home** | Width 0.01, fixed | Settlements, cargo, sonar. Flying is free, so nobody can be stranded |
+| **Travel** | Zoomed out, up to 10× at first | Drains the tank, more the further out |
+| **Dive** | Zoomed in, up to 50× at first | Drains the tank, more the deeper. Not within 150 m of a settlement |
+
+- The zone is part of the player's state. Zooming always stops at the home scale; to go on to the other side, the player releases
+  the button and presses again. So nobody slips from travel into a dive, and returning needs no care.
+- Zooming keeps the place, so a dive ends where it began.
+- **Empty tank:** the game zooms back to the home scale by itself, at the same place. Cargo and treasures stay on board.
+- Travel and dives need energy for a few seconds at least (5 units); otherwise the zoom does not start.
+
+### Energy, one tank
+
+Starting values, to be tuned by playing. A doubling is a factor of 2 in scale: 10× is 3.3 doublings, 50× is 5.6.
+
+| | Cost |
+|---|---|
+| Flying at home scale | Free |
+| Boost | 1 per second |
+| Travel | 1 per doubling and second. About 25 for 1.6 km at 10× |
+| Dive | 0.3 per doubling and second. About 50 for a dive of half a minute to 50× |
+| Tank | 100, filled at settlements for 0.2 credits per unit |
+
+So one urgent trip and one dive just fit into a tank, but not two dives. That is the intended choice.
+
+### Settlements
+
+- Three to begin with. First candidates, as offsets in metres from -0.7463 + 0.1102i: (-102, 144), (-4, 1745), (-161, -2688).
+  The ways are 1.6, 2.8 and 4.4 km, about 75, 135 and 210 s at home speed. To be looked at before they are fixed.
+- Places are constants in the code, like `Places`, not state. A unit test checks that pads are dry and flat enough to land.
+- Display: a pad, 8 to 12 simple houses, a mast with a light. Each stands on the drawn land (`Host.Surface`) and is scaled by
+  `home unit / view unit`. Zoomed out they become a light with a name; in a dive they are hidden.
+- Nothing collides with houses, as with trees today.
+
+### Jobs and cargo
+
+Three offers per settlement, renewed after each delivery. One parcel at a time, held between the legs.
+
+| Cargo | Rule | Effect on flying |
+|---|---|---|
+| Ordinary | None | Time for detours |
+| Urgent | Short time, pays twice as much | Needs fast travel, so a dive is a gamble |
+| Living | Suffers while zoomed out | The long way at home scale, where the sonar chimes |
+| Fragile | Suffers from bumps and boost | Calm flying |
+
+- Diving is allowed with every cargo. The game never forbids a bad idea; it only costs money.
+- **Pay** = 20 + 25 per km, times 2 for urgent ones, times the state of the cargo (1 down to 0.2). Late parcels lose pay
+  gradually, down to half.
+- **Delivery** is landing within 15 m of the pad. Landing exists in the engine already.
+- **Board:** choose with Next / Previous, accept with Action; the same controls as destinations in free flight.
+
+### Treasures and sonar
+
+- A treasure is the **heart** of a tiny Mandelbrot set, found by `Nucleus`. The land announces it, so players can learn to find one.
+- The plane is divided into cells of 500 m. Each holds at most one treasure, chosen by a random number that follows from the cell, so
+  everybody finds the same ones. Cells around a player are searched in the background, as layers are in Descent.
+- **Sonar:** within 150 m it chimes by itself, faster and higher when nearer, also in a dive. It gives distance but not direction; the
+  Special button shows the direction for a few seconds and costs 5 energy.
+- Each has a depth of 20 to 1000×. Too deep ones sound different: a reason to come back with better diving gear.
+- **Taking it:** at its scale, within 10 m. It is then gone for everyone.
+- **Value** = 12 per doubling of depth: about 50 credits at 20×, 100 at 300×. Sold at any settlement.
+
+### Upgrades and rescue
+
+| Upgrade | Steps | Price |
+|---|---|---|
+| Tank | 100, 140, 200 | 150, 400 |
+| Travel | 10×, 20×, 40× | 200, 500 |
+| Diving | 50×, 250×, 1000× | 200, 500 |
+
+**Rescue** is called by the player, never forced: it brings them to the last settlement with a full tank for 40 credits, and the cargo
+counts as late. Without money it becomes a debt to the franchise, at most 100, paid back with half of each pay. Ordinary jobs need
+no energy, so there is always a way out of debt.
+
+### Where it goes in the code
+
+| Part | Place | Content |
+|---|---|---|
+| Rules | `src/Mandel.Games/Courier.cs`, `CourierJobs.cs`, `CourierTreasures.cs`, `Settlement.cs` | Zones, energy, jobs, treasures, upgrades, `Write` / `Read` |
+| Bot | `src/Mandel.Games/CourierBot.cs` | Plays through the normal controls, for tests |
+| Display | `game/Games/CourierView.cs`, `SettlementView.cs` | Houses, parcel, treasure, texts, sounds |
+| Entry | `game/Main.cs` | `game=courier`, with its own file for sliders (`Tuning.Profile`) |
+
+**State**
+
+- *Per player:* zone, energy, credits, debt, job with its state and deadline, treasures on board, upgrades, last settlement.
+- *Shared:* offers of each settlement, treasures found near players, cells already emptied.
+
+All of it is written by `Courier.Write`. Rules run on the host, and each player has a job of their own, so several players stay possible.
+
+**What the existing hooks do**
+
+| Hook | Use |
+|---|---|
+| `ZoomRange` | Limits by zone, upgrades and nearness of settlements |
+| `Steer` | Zooms back with an empty tank, keeps height below 30 m, removes boost without energy |
+| `Place` | Rescue, and loading a game |
+| `Bumped`, `TouchedDown` | Fragile cargo, delivery |
+
+**New in the engine,** all without knowledge of the game:
+
+1. `ZoomRange.Open`: a width down to which zooming in is never blocked for lack of a coast.
+2. Mixing two looks by a share, and a factor for plants, set by the game (`Host.UseLook`). No new Godot objects per frame.
+3. A panel with a list of choices for the board, readable from a sofa.
+4. Saving and loading `World` to a file: written to a second file first and then renamed, so that a crash cannot destroy it.
+
+### Looks of the zones
+
+| Zone | First version |
+|---|---|
+| Home | Natural, with plants |
+| Travel | Paler, hazier, no plants, settlements as lights |
+| Dive | Dark and glowing, no plants |
+
+Plants fade within the first doubling of scale, and colours change with the zoom, not in a leap. The land itself stays the same.
+
+## 5. Plan
+
+Each step ends with something to play. Size is relative.
+
+| Step | Result | Size |
+|---|---|---|
+| 1. World | Fly between three settlements, zoom out to travel, tank, return | Large |
+| 2. Deliveries | Board, cargo, pay, filling the tank, rescue | Medium |
+| 3. Treasures | Sonar, dive, take, sell | Medium |
+| **Decision** | **The owner plays. Is the choice between parcel and treasure fun?** If not, change the rules before building more | |
+| 4. Progress | Upgrades, saved game | Medium |
+| 5. Mood | Looks of the zones, storms when zoomed out, sounds, parcel between the legs | Medium |
+| 6. Balance | Values tuned by playing, merge into `main` decided | Small |
+
+**Risks**
+
+| Risk | How it is met |
+|---|---|
+| Flying between settlements is dull | Shown by step 2 already. Cargo that changes the flying, a way along the coast |
+| The tank does not force a choice | All values in one place, and a bot that reports pay and energy per minute for different ways of playing |
+| Players cannot find the treasure in a dive | The sonar goes on in the dive; the direction can be bought |
+| Houses float or sink on uneven land | Choose flat places; foundations reach into the ground |
+| Zones change the picture with a leap | Blend with the zoom; `smooth` with `game=courier` |
+
+## 6. Tasks
+
+### Step 1: world
+
+- [ ] Engine: `ZoomRange.Open`, with unit tests: return possible far from any coast, other games unchanged
+- [ ] `Settlement.cs`: look at the candidates in the program, choose three, name them; unit test for dry and flat pads
+- [ ] `Courier.cs`: start, zones, stop at the home scale, limits near settlements
+- [ ] Energy: travel, dive, boost; height limit; return with an empty tank
+- [ ] `Write` / `Read` with checks for bad data, and the test with two worlds
+- [ ] `SettlementView.cs`: pad, houses, mast; light and name when zoomed out; direction and distance in the HUD and on the map
+- [ ] Gauge of the tank, zone and warnings in the HUD
+- [ ] Entry in `Main.cs`, sliders with a file of their own
+- [ ] Test `courier=<folder>`: bot flies between all settlements; pictures of each at home scale and zoomed out
+
+### Step 2: deliveries
+
+- [ ] Jobs: offers, four kinds of cargo, state, deadline, pay; unit tests for each kind
+- [ ] Engine: panel with choices; board, with gamepad and keyboard
+- [ ] Filling the tank, credits
+- [ ] Rescue and debt; unit test that a player without money and energy can always earn some
+- [ ] HUD: destination, time left, state of the cargo
+- [ ] Bot takes jobs and delivers them
+
+### Step 3: treasures
+
+- [ ] `CourierTreasures.cs`: cells, search in the background, the same result for everyone; unit tests
+- [ ] Sonar with direction for energy; other sound for too deep ones
+- [ ] Display at depth, taking, selling
+- [ ] Measure the frame time near a treasure, where the land needs more iterations
+- [ ] Bot dives during a delivery; report of pay and energy per minute with and without dives
+- [ ] **The owner plays and decides**
+
+### Step 4: progress
+
+- [ ] Upgrades on the board
+- [ ] Engine: saving and loading; Courier saves at each landing in a settlement. Test: damaged file, file of an older version
+
+### Step 5: mood
+
+- [ ] Engine: mixing looks, factor for plants; looks of the three zones
+- [ ] Storms when zoomed out: seen from afar, drain the tank quickly; fly around or zoom in
+- [ ] Parcel between the legs, sounds for job, delivery, sonar and warnings
+
+### Step 6: balance
+
+- [ ] Tune the values; update this document with the final ones
+- [ ] Rows for Courier in the test table of `AGENTS.md`, commands in `README.md`, section in `DESIGN.md`
+- [ ] Full checks, and the decision about `main`
+
+## 7. After the prototype
+
+The large dragonfly with a cargo hold as an upgrade (the craft is fixed per game today and must become a choice per player), more
+settlements, communities that grow and turn the desert around them green, characters on the radio, museum, special missions.
