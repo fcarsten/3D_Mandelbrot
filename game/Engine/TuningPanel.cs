@@ -28,7 +28,7 @@ public partial class TuningPanel : PanelContainer
         margin.AddChild(box);
         box.AddChild(_scroll);
         _scroll.AddChild(_sliders);
-        foreach (var s in _tuning.Sliders) _sliders.AddChild(Row(s));
+        foreach (var s in _tuning.Sliders) _sliders.AddChild(Row(s, _changed, _values));
 
         var look = new OptionButton { FocusMode = FocusModeEnum.None };
         foreach (var l in Look.All) look.AddItem(l.Name);
@@ -93,7 +93,8 @@ public partial class TuningPanel : PanelContainer
         foreach (var r in _values) r();
     }
 
-    private HBoxContainer Row(Tuning.Slider s)
+    /// <param name="values">Gets what shows a new value.</param>
+    internal static HBoxContainer Row(Tuning.Slider s, Action changed, List<Action> values)
     {
         var row = new HBoxContainer();
         row.AddChild(new Label { Text = s.Name, CustomMinimumSize = new Vector2(130, 0) });
@@ -104,8 +105,8 @@ public partial class TuningPanel : PanelContainer
             Scrollable = false, // the wheel moves the list, not the values
         };
         var value = new Label { CustomMinimumSize = new Vector2(45, 0) };
-        slider.ValueChanged += v => { s.Value = v; _changed(); };
-        _values.Add(() => { slider.SetValueNoSignal(s.Value); value.Text = s.Value.ToString("0.##"); });
+        slider.ValueChanged += v => { s.Value = v; changed(); };
+        values.Add(() => { slider.SetValueNoSignal(s.Value); value.Text = s.Value.ToString("0.##"); });
         row.AddChild(slider);
         row.AddChild(value);
         return row;

@@ -84,7 +84,7 @@ The user's idea, closer to the insect than the large version with a cabin above,
 - **Head:** the cockpit, with two seats side by side. The two compound eyes are its windows, six-sided panes in wooden
   frames. In the game they meet in one wide bubble with a slim post, as on small helicopters, since the thick beam between two domes of the
   sketch hid too much; the pilot sits far to the left. The cells are large, as small ones hide the crew and spoil the view from the seat.
-  Stick and lever are those of a helicopter; the instruments are on a column in the middle, so that the view down stays free.
+  Stick and lever are those of a helicopter; the instruments are on a slim stalk in the middle, so that the view down stays free.
 - **Headlights** sit on the face below the eyes, which are now windows. The three small eyes of the insect between the large ones are
   position lamps.
 - **Chest:** the cargo hold, with a door that swings up on each side. It carries the wings and the legs.

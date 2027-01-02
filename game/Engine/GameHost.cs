@@ -39,6 +39,8 @@ public abstract partial class GameHost : Node3D
     public Pilot Pilot { get; } = new();
     public Hud Hud { get; } = new();
     private readonly DebugDisplay _debug = new();
+    public CockpitFit Fit { get; } = new();
+    private FittingPanel _fitting = null!;
     public Tones Tones { get; } = new();
     public Capture Capture { get; } = new();
     public Quality Quality { get; private set; } = null!;
@@ -114,11 +116,13 @@ public abstract partial class GameHost : Node3D
         _ui.AddChild(_debug);
         _panel = new TuningPanel(Tuning, Quality, ApplyTuning) { Position = new Vector2(14, 14), Visible = false };
         _ui.AddChild(_panel);
+        _ui.AddChild(_fitting = new FittingPanel(Fit, Pilot) { Position = new Vector2(14, 14), Visible = false });
         game.Settings?.Invoke(Tuning);
         if (!interactive) Tuning.DayLength.SetDefault(0); // tests need the same light each time
         if (interactive)
         {
             Tuning.Load();
+            Fit.Load();
             Pilot.LoadPreferences();
         }
 
@@ -333,7 +337,11 @@ public abstract partial class GameHost : Node3D
 
         ShowDrones(delta);
         var model = _models[Me.Id];
-        Camera.Follow(s, Pilot.Heading, Pilot.Pitch, Pilot.Cockpit, model.Eye, (x, z) => Terrain.HasGround ? Surface(x, z) : 0,
+        bool seated = Pilot.Cockpit && model.HasCockpit;
+        if (!seated) _fitting.Visible = false;
+        Camera.Fov = seated ? (float)Fit.Angle.Value : 65;
+        float turned = seated ? Mathf.DegToRad((float)Fit.Turn.Value) : 0, raised = seated ? Mathf.DegToRad((float)Fit.Pitch.Value) : 0;
+        Camera.Follow(s, Pilot.Heading - turned, Math.Clamp(Pilot.Pitch + raised, -1.5f, 1.5f), Pilot.Cockpit, model.Eye, (x, z) => Terrain.HasGround ? Surface(x, z) : 0,
             Ghost ? (_, _) => float.PositiveInfinity : Top, delta);
         if (_caveLights.Visible) _caveLights.Show(s, Pilot.Heading, Pilot.Pitch, (x, z) => Terrain.HasGround ? Top(x, z) : 0, Ghost);
         _scatter.Show(s.View, Terrain, Camera, World.Rules.Cave > 0 ? 0 : (float)Tuning.Plants.Value, (float)Tuning.Snow.Value, (float)Tuning.Colors.Value,
@@ -381,12 +389,13 @@ public abstract partial class GameHost : Node3D
                     model.QueueFree();
                     if (p == Me) Hud.Say(s.Craft.Name);
                 }
-                _models[p.Id] = model = p == Me ? new Dragonfly { CraftId = s.CraftId, Mine = true } : new Dragonfly { CraftId = s.CraftId, Accent = new Color("2f7fe0") };
+                _models[p.Id] = model = p == Me ? new Dragonfly { CraftId = s.CraftId, Fit = Fit } : new Dragonfly { CraftId = s.CraftId, Accent = new Color("2f7fe0") };
                 AddChild(model);
             }
             double size = s.View.Unit / Shown.View.Unit;
             model.Position = p == Me ? new Vector3(0, s.Y, 0) : ToScene(s.View.Point, (float)(s.Y * size));
             model.Inside = p == Me && Pilot.Cockpit;
+            model.Light = -_way;
             bool visible = p == Me ? !model.Inside || model.HasCockpit : size is > 0.01 and < 1000 && model.Position.Length() < Camera.Far;
             model.Visible = visible;
             if (!visible) continue;
@@ -413,7 +422,11 @@ public abstract partial class GameHost : Node3D
                 Hud.Say(Pilot.Ghost ? "Walls off" : "Walls on");
                 break;
             case (Key.R, _): Tuning.SwitchRidge(); ApplyTuning(); break;
-            case (Key.Tab, _) or (_, JoyButton.X): _panel.Visible = !_panel.Visible; break;
+            case (Key.Tab, _) or (_, JoyButton.X):
+                _panel.Visible = !_panel.Visible;
+                _fitting.Visible = false;
+                break;
+            case (Key.F4, _): ShowFitting(!_fitting.Visible); break;
             case (Key.F12, _): Capture.TakePicture(); break;
             case (Key.F11, _): Capture.ToggleVideo(); break;
             case (Key.U, _): ShowOverlay(!_ui.Visible); break;
@@ -424,6 +437,20 @@ public abstract partial class GameHost : Node3D
                 break;
             case (Key.H, _) or (_, JoyButton.Start): Hud.ToggleHelp(); break;
         }
+    }
+
+    /// <summary>Sliders for the places of eyes and instruments in the cockpit.</summary>
+    internal void ShowFitting(bool visible)
+    {
+        if (visible && !(Pilot.Cockpit && _models[Me.Id].HasCockpit))
+        {
+            Hud.Say("Only in the cockpit of the large dragonfly");
+            return;
+        }
+        _fitting.Visible = visible;
+        if (!visible) return;
+        _panel.Visible = false;
+        _fitting.Refresh();
     }
 
     private void NextLook(int step)

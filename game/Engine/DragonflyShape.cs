@@ -18,7 +18,9 @@ public abstract class DragonflyShape
     /// <summary>Seat of the pilot, in the frame of the head.</summary>
     /// <param name="Reach">Of the light inside.</param>
     /// <param name="Stick">Where the stick turns. Its mesh is <see cref="DragonflyShape.Stick"/>.</param>
-    public sealed record Seat(Vector3 Eye, Vector3 Light, float Reach, Vector3 Stick);
+    /// <param name="Panel">Middle of the instruments, which face along z.</param>
+    /// <param name="Foot">Lower end of the stalk that carries them.</param>
+    public sealed record Seat(Vector3 Eye, Vector3 Light, float Reach, Vector3 Stick, Transform3D Panel, Vector3 Foot);
 
     /// <param name="Half">Half the length.</param>
     /// <param name="Chord">Half the depth, roughly.</param>
@@ -54,9 +56,9 @@ public abstract class DragonflyShape
 
     public virtual Seat? Cockpit => null;
 
-    public readonly ArrayMesh Body = new(), Head = new(), Bulbs = new(), Dishes = new(), Glass = new(), Fin = new(), Pilot = new(), Stick = new(), Panel = new();
+    public readonly ArrayMesh Body = new(), Head = new(), Bulbs = new(), Dishes = new(), Glass = new(), Fin = new(), Pilot = new(), Stick = new(), Panel = new(), Console = new(), Stalk = new();
 
-    /// <summary>Frames of the windows and the post between them: strong ones to be seen from outside, slim ones to look through.</summary>
+    /// <summary>Frames of the windows and the post between them: strong ones to be seen from outside, together with the feelers, slim ones to look through.</summary>
     public readonly ArrayMesh Frames = new(), SlimFrames = new();
     public readonly ArrayMesh[] Wings = new ArrayMesh[4], Thighs = new ArrayMesh[3], Shins = new ArrayMesh[3], Feet = new ArrayMesh[3];
     public ArrayMesh[] Tail { get; private set; } = [];
