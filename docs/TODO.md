@@ -14,6 +14,8 @@ All tasks are in [COURIER-PROTOTYPE.md](COURIER-PROTOTYPE.md), section 6.
 - [ ] Parcels cannot be given back or thrown away. Needed?
 - [ ] A new world with another seed on request (`Courier(seed)`); where to choose it
 - [ ] Step 4: storms and winds at travel scale
+- [ ] To decide: faster time when zoomed out; emergency missions by radio, with reputation. See "Ideas to consider" in
+      [Courier-Game-Idea.md](Courier-Game-Idea.md)
 - [ ] Step 5: treasures and sonar
 - [ ] Step 6 to 8: progress, mood, balance
 

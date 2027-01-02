@@ -64,6 +64,33 @@
 | Settlements vanish when zoomed out and are huge when zoomed in | Lights from above; no dives inside them |
 | Dangers need a lot of work | The world itself first: storms when zoomed out, growing energy drain at depth. Pirates and monsters later, if still needed |
 
+## Ideas to consider
+
+Owner's ideas of January 2027, with suggestions. Nothing here is decided.
+
+### Time goes faster when zoomed out
+
+Perhaps also when zoomed in. Flying on the ground must never be faster in game time, and a dive must not take too long.
+
+- Suggested rule: the clock runs with the square root of the scale, about 3 times as fast at 10×. Distance grows 10 times, so fast travel still gains a factor of 3.
+- In a dive the clock stays normal at first. Half a minute to a minute is already a real price with a parcel on board; slower would make dives free, faster would forbid them.
+- It adds mood (the sun moves visibly) and a way to balance time limits, but hardly a new decision, as zooming out remains the quicker way.
+- With several players, each at another scale, only what belongs to one player can run faster: time limits of parcels, daylight. Storms and
+  offers follow the time of the world.
+
+### Emergency missions by radio
+
+Deliveries or rescues, offered at any time. Refusing may cost reputation.
+
+- They interrupt a plan, which makes planning interesting: room in the hold, energy and time limits suddenly compete with something more important.
+- Only calls that the player can manage with their energy, or with one stop on the way. At most one every few minutes, and never two at once.
+- **Reputation** per settlement: better and better-paid offers, cheaper energy. Helping gains a lot, refusing costs little, and accepting and then failing costs the most.
+  A punishment for bad luck would feel unfair.
+- An emergency needs room in the hold, so parcels must be possible to drop, at a price.
+- **Rescue:** a stranded pilot at home scale first. A lost diver needs the sonar, so it comes after the treasures. The rescued person travels as living cargo.
+- Storms can be the cause: one passes a settlement, and shortly after it calls for help.
+- Controls: D-pad right accepts, left refuses; no answer within half a minute counts as refusing.
+
 ## Next step
 
 Design, plan and task list of the first playable version: [COURIER-PROTOTYPE.md](COURIER-PROTOTYPE.md).
