@@ -32,7 +32,7 @@ treasures: **does planning a route make a difference?** The steps 3 to 6 are abo
 ## 3. Measured basis
 
 Measured with the project's own maths and flight code around Seahorse valley, with a home scale of width 0.01 (300 times zoom),
-where 1 unit of the plane is 10 km. Flights were simulated by a bot that flies straight, so players will take longer.
+where 1 unit of the plane is 10 km. It is 10 times deeper now, which changes none of the times, but the size of the world. Flights were simulated by a bot that flies straight, so players will take longer.
 
 **Flying time, calm style, 10 m above the land**
 
@@ -46,52 +46,45 @@ where 1 unit of the plane is 10 km. Flights were simulated by a bot that flies s
 |---|---|
 | About 21 m/s at home scale | Deliveries of 1 to 5 minutes are 1.3 to 6.4 km long |
 | **Height and boost are nearly as fast as zooming out, and free** | Nobody would pay for fast travel. Height is limited to 30 m, and boost costs energy |
-| Zooming out further than 10× gains little below 2 km | A first limit of 10× is enough; more becomes an upgrade for long ways |
+| Zooming out further than 10× gains little below 2 km | Larger limits are for longer ways, so they are upgrades |
 | 38 of 1500 random places within 3 km suit a settlement: dry, gentle, 32 m around. Nine of them at least 600 m apart | Enough to choose by looks |
 | **Zooming in is blocked at 54 to 77% of random places** when 1.2× to 4× out, as no coast is near | The engine must always allow the return to the home scale |
 | Treasures exist only near coasts: at 8 of 40 random places, but there by the dozen. Along straight lines between sites, 29 to 100% of stretches of 150 m have one | The way along the coast is longer but richer, a second decision. Only some are used, or the sonar would never be silent |
-| The whole set is 25 by 22 km at home scale. Crossing it takes about 20 minutes at home speed, or 2 minutes at 10× with four tanks (calculated) | Large enough for many settlements; the tank limits the range |
+| The whole set would be 25 by 22 km. Crossing it takes 2 minutes at 10× with four tanks (calculated) | Too small: the owner saw all of it in moments. Hence the deeper home scale and areas |
 | At least 94 cells of 1 km hold a site that suits a settlement, all along the coast; 7 within 3 km of Seahorse Landing, 16 within 5, 43 within 8. Searching takes 4 ms per cell, 39 at worst | A program can choose sites, also during a game |
 | A dive of 20 to 300× takes the bot 5 to 9 s | With searching, 30 to 60 s for a player (estimate) |
 | Finding the treasures beside one route takes 9 to 150 ms | Can be done in the background while flying |
 
 ## 4. Solution design
 
-### A deeper world with areas (trial on `feature/courier-deeper`)
+### World, areas and wings
 
-The owner found that zooming out covers the whole game area in moments, and would like to start locally and earn further travel. On this branch the home
-scale is 10 times deeper (width 0.001, zoom 3000), which makes the whole set 250 km across, and the first limit for zooming out is smaller. **Both are
-needed:** a deeper world alone changes nothing nearby, as 10 km take 48 s at 10× out, whatever the depth. Where this section differs from those below, it
-holds for the branch.
+The home scale has a width of 0.001 (zoom 3000), which makes the whole set 250 km across. At first the player can zoom out only a little and knows one area;
+better wings open more. **Both are needed:** at 10× out, 10 km take 48 s whatever the depth, so a deep world alone would still be crossed in moments.
 
-| Wings | Zoom out | Area around the first settlement | Settlements with seed 1 | Range of a tank | Price |
-|---|---|---|---|---|---|
-| First | 4× | 6.5 km | 6 | 4.2 km | |
-| Better | 12× | 17 km | 5 more | 12.6 km | 600 |
-| Best | 40× | No limit, up to 45 km used | 5 more | 42 km | 2000 |
+| Wings | Zoom out | Area around the first settlement | Settlements with seed 1 | Range of a tank | Felt of a storm | Price |
+|---|---|---|---|---|---|---|
+| First | 4× | 6.5 km | 6 | 4.2 km | All | |
+| Better | 12× | 17 km | 5 more | 12.6 km | Half | 600 |
+| Best | 40× | No limit, up to 45 km used | 5 more | 42 km | A quarter | 2000 |
 
-- The energy for travel is 2 per second at the largest scale of the wings, and less below it. So a tank always lasts for 50 s, and better wings also make short
-  ways cheaper.
-- Wings are the last line on the board of every settlement. They replace the upgrade "Travel" below.
+- Wings are the last line on the board of every settlement.
 - Jobs lead to areas that the wings can reach. Only the fourth line of a board may offer more, marked "needs better wings", as something to look forward to.
 - The map shows the settlements of the areas that are open. So it grows from a peninsula in the Seahorse valley to the whole bay. Nobody is stopped from flying
   further on their own.
-- Living cargo goes 6 km at most, as it has to travel at home scale. Beyond 12 km, pay grows more slowly.
-- Storms are smaller, 300 to 700 m, and there are up to seven.
-
 
 ### Scales
 
 | Zone | Scale | Rules |
 |---|---|---|
-| **Home** | Width 0.01, fixed | Settlements, cargo, sonar. Flying is free, so nobody can be stranded |
-| **Travel** | Zoomed out, up to 10× at first | Drains the tank, more the further out |
+| **Home** | Width 0.001, fixed | Settlements, cargo, sonar. Flying is free, so nobody can be stranded |
+| **Travel** | Zoomed out, up to 4× at first | Drains the tank, more the further out |
 | **Dive** | Zoomed in, up to 50× at first | Drains the tank, more the deeper. Not within 150 m of a settlement |
 
 - The zone follows from the scale. Zooming always stops at the home scale; to go on to the other side, the player releases
   the button and presses again. So nobody slips from travel into a dive, and returning needs no care.
-- **Approaching a settlement** brings the scale back to home by itself. The largest scale allowed is the distance divided by 45 m, so zooming out 10× ends
-  gradually from 450 m on, and nobody can land in a settlement while zoomed out. Zoomed out, a settlement never looks closer than 45 m. Leaving, the scale may grow in the same
+- **Approaching a settlement** brings the scale back to home by itself. The largest scale allowed is the distance divided by 45 m, so zooming out 4× ends
+  gradually from 180 m on, and nobody can land in a settlement while zoomed out. Zoomed out, a settlement never looks closer than 45 m. Leaving, the scale may grow in the same
   way. Who is too fast to zoom in time is slowed down. Flying to a settlement in a dive ends the dive.
 - **Passing over a settlement:** whoever holds the button for zooming out keeps the scale and flies on, but cannot go down there. Letting go means being
   taken in.
@@ -101,26 +94,26 @@ holds for the branch.
 
 ### Energy, one tank
 
-Starting values, to be tuned by playing. A doubling is a factor of 2 in scale: 10× is 3.3 doublings, 50× is 5.6.
+Starting values, to be tuned by playing. A doubling is a factor of 2 in scale: 50× is 5.6 doublings.
 
 | | Cost |
 |---|---|
 | Flying at home scale | Free |
 | Boost | 1 per second |
-| Travel | 1 per doubling and second. About 25 for 1.6 km at 10× |
+| Travel | 2 per second at the largest scale of the wings, less below it. So a tank lasts for 50 s with any wings, and better ones make short ways cheaper |
 | Dive | 0.3 per doubling and second. About 50 for a dive of half a minute to 50× |
 | Tank | 100, filled at settlements for 0.2 credits per unit, by itself while standing there, as far as the money lasts |
 
-So one trip of 1 to 3 km and one dive just fit into a tank, but not two dives. That is the intended choice. A full tank lasts for about
-6.4 km at 10×, so longer ways need a stop or a part at home scale, and leave nothing for a dive.
+So one short trip and one dive just fit into a tank, but not two dives. That is the intended choice. Longer ways need a stop or a part at home scale, and leave
+nothing for a dive.
 
 ### Settlements
 
-- Ten. Three were chosen by hand, the others come from a seed, see below. The first three: Seahorse Landing, Fernhook and Spiral Reach. They were found by searching for level pads with room for houses and
-  water in sight. The ways are 1.4, 2.9 and 4.3 km, about 65, 140 and 200 s at home speed (calculated). With fast travel the bot takes
-  22, 27 and 34 s, landing included, and 31, 48 and 70 units of energy.
+- Sixteen. Three were chosen by hand, the others come from a seed, see below. The first three: Seahorse Landing, Fernhook and Spiral Reach. They were found by searching for level pads with room for houses and
+  water in sight. The ways between them are 1.4, 2.0 and 3.2 km. With the first wings the bot takes 28 s for 1.4 km, landing
+  included, and 30 units of energy.
 - **The others** (`SettlementFinder`): the plane is divided into cells of 1 km. The search finds the best level, dry site of a cell with room for houses and water in
-  sight. The seed chooses among the cells in rings from 2 to 14 km around the first settlement, at least 1.3 km apart, and also name and size. Ten take 0.1 to 0.4 s.
+  sight. The seed chooses among the cells in rings from 1.5 to 45 km around the first settlement, at least 1.3 km apart, and also name and size. All take 0.1 to 0.7 s.
 - **They are state**, written by `Courier.Write`. Only the host searches, as the last digit of the results might differ between computers.
   `SettlementFinder.Find` also works during a game, so founding a settlement only means adding one to the list.
 - Everybody gets the same seed for now, so that players can talk about places. Another one for a new world on request is planned.
@@ -139,7 +132,7 @@ So one trip of 1 to 3 km and one dive just fit into a tank, but not two dives. T
 ### Jobs and cargo
 
 Four offers per settlement, the first always small and ordinary and to one of the three nearest, so that nobody is ever without work. The others go up to 12 km
-far, more often to near places. An offer waits for 3 to 8 minutes, then another takes its place, but never while somebody reads the board. What was taken
+far, more often to near places, and the last one up to 40 km. An offer waits for 3 to 8 minutes, then another takes its place, but never while somebody reads the board. What was taken
 is replaced after 1 to 2.5 minutes. So the map can show what really waits elsewhere.
 
 **Hold:** 4 places. Parcels take 1 to 3; larger ones pay up to 1.7 times as much, but less per place. The kinds get in each other's way: an urgent parcel wants fast
@@ -149,18 +142,18 @@ travel, a living one on the same flight cannot stand it.
 |---|---|---|
 | Ordinary | None | Time for detours |
 | Urgent | Short time, pays twice as much | Needs fast travel, so a dive is a gamble |
-| Living | Suffers while zoomed out, 3% per doubling and second. Pays 1.5 times as much | The long way at home scale, where the sonar chimes |
+| Living | Suffers while zoomed out, 3% per doubling and second. Pays 1.5 times as much | The long way at home scale, where the sonar chimes. Goes 6 km at most |
 | Fragile | Suffers above 25 m/s and from bumps. Pays 1.3 times as much. Fast travel does no harm | Calm flying, low and without boost |
 
 - Diving is allowed with every cargo. The game never forbids a bad idea; it only costs money.
-- **Pay** = 20 + 25 per km, times the factor of the kind (2 for urgent ones), times the state of the cargo (1 down to 0.2). Late parcels lose pay
+- **Pay** = 20 + 25 per km, beyond 12 km 10 per km, times the factor of the kind (2 for urgent ones), times the state of the cargo (1 down to 0.2). Late parcels lose pay
   gradually, down to half, which they reach when they are late by the whole time allowed.
 - **Time:** 60 s plus twice the calm flight; for urgent ones 30 s plus a third of it. For 1.4 km that is 3:11 minutes, or 53 s;
-  for 12 km about 20 minutes, or 230 s. The bot needs 22 s for 1.4 km and 34 s for 4.3 km with fast travel.
+  for 12 km about 20 minutes, or 230 s. At most 25 and 5 minutes.
 - **Delivery** is landing within 15 m of the pad. Landing exists in the engine already.
 - **Board:** opens by itself on the pad. D-pad or arrows up and down choose, A or Enter accepts (Next, Previous and Action in the rules).
 - **Map of the world** (`CourierMap`): beside the board, and in flight with Y or Space. Shows settlements, parcels on board with the time left, the circle that
-  the energy allows at 10×, and for the offer being read the way to it, and the jobs that wait there with their pay.
+  the energy allows at the largest scale, and for the offer being read the way to it, and the jobs that wait there with their pay.
 - The destination is marked in gold, the other settlements faintly.
 
 ### Storms and winds
@@ -168,13 +161,20 @@ travel, a living one on the same flight cannot stand it.
 They exist at travel scale only: not felt at home, fully from 5 times out (`Weather.cs`). They follow from the seed and the time alone, so they are not part of
 the state, and everybody sees the same.
 
-- **Storms:** up to five at a time, of 450 to 950 m radius, for 7 minutes each, between settlements. They drift by 2 to 6 m/s. Inside, travel
-  costs up to 2.4 times as much energy, fragile cargo loses up to 3% per second, and the air turns around the middle. Three ways to deal with one: go through, go
-  around, or zoom in and pass below it for free, but slowly.
+- **Storms:** up to seven at a time, of 300 to 700 m radius, for 7 minutes each, between settlements. They drift by 2 to 6 m/s. Inside,
+  - gusts push to all sides, and a **downdraft** presses the craft to the ground. It is gentle at the rim and stronger than any climb in the middle,
+  - contact with the ground costs **hull**, and with no hull left the craft **crashes**. Every pad repairs the hull for free,
+  - travel costs up to 4 times as much energy, fragile cargo loses up to 3% per second, boost is impossible, and zooming is slower.
+- **How much of this a player feels depends on the wings.** Of 24 flights by a bot through the middle of a storm of 500 m with the first wings, all crashed when flying
+  on without care, after about 4 s, and 15 when climbing at full power; none when turning away or zooming in one second after entering (measured with slightly weaker
+  downdrafts than now). With better wings none crash, but the hull suffers; the best ones do not touch the ground. A unit test keeps this.
+- **Ways to deal with one:** go around, or zoom in and pass below it for free, but slowly.
+- **After a crash** the craft lies at home scale and nothing helps but the rescue, for 30 credits more than usual. All cargo is damaged, fragile cargo most.
 - **Winds:** up to four at a time, for 11 minutes each, 760 m wide, along a curve from one settlement to another. In the middle they carry a player with 13 units per
   second of their own scale, where calm flight has 21. So with the wind one is about 1.6 times as fast, against it less than half.
-- **Warnings:** storms can be seen from afar as dark clouds with lightning, winds as white streaks. The map shows both, for storms also where they will be in two
-  minutes. The HUD names the wind and the energy per second.
+- **Warnings:** storms can be seen from afar as dark clouds with lightning, winds as white streaks. Both maps show storms with a danger
+  triangle, the map of the world also where they will be in two minutes, and the winds. In flight, a yellow triangle appears 7 s before entering a storm and when one
+  hangs above at home scale, a red one with an alarm inside. The HUD names the wind and the energy per second.
 - On average, a strong storm lies on 10 to 45% of the ways below 6 km. A unit test keeps it there.
 
 ### Treasures and sonar
@@ -193,7 +193,7 @@ the state, and everybody sees the same.
 | Upgrade | Steps | Price |
 |---|---|---|
 | Tank | 100, 140, 200 | 150, 400 |
-| Travel | 10×, 20×, 40× | 200, 500 |
+| Wings *(built)* | 4×, 12×, 40× | 600, 2000 |
 | Diving | 50×, 250×, 1000× | 200, 500 |
 
 **Rescue** is called by the player, never forced, by pressing Back or Enter twice: it brings them to the last settlement with a full tank for 40 credits, and the cargo
@@ -315,7 +315,8 @@ Dangers come from the world itself, and the map warns of them. Monsters later, i
 - [x] Winds that carry along or hold back, shown on the map, as a reason for other ways than the straight one
 - [x] A way to pass over a settlement without being taken in: holding the button for zooming out
 - [x] Bot that flies around storms, and tests
-- [ ] **The owner plays:** do storms and winds change the routes? Is holding the button intuitive?
+- [x] Storms that can bring a player down, depending on the wings; hull, crash, warnings; areas that open with better wings
+- [ ] **The owner plays:** are storms now a reason to go around? Is holding the button intuitive?
 
 ### Step 5: daily contract
 
@@ -347,7 +348,8 @@ Idea and suggestions in [Courier-Game-Idea.md](Courier-Game-Idea.md), "The daily
 
 ### Step 8: progress
 
-- [ ] Upgrades on the board
+- [x] Wings on the board
+- [ ] Tank and diving gear on the board
 
 ### Step 9: mood
 

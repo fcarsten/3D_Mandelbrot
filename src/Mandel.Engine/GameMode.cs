@@ -37,8 +37,8 @@ public abstract class GameMode
     /// <summary>The craft everyone flies, or null if each pilot chooses.</summary>
     public virtual byte? FixedCraft => Craft.Small;
 
-    /// <summary>Wind that carries a player along, in units per second of their own scale: x, and z.</summary>
-    public virtual Vector2 Wind(World world, Player player) => Vector2.Zero;
+    /// <summary>Wind that carries a player along, in units per second of their own scale.</summary>
+    public virtual Vector3 Wind(World world, Player player) => Vector3.Zero;
 
     /// <summary>View widths a player may zoom to now.</summary>
     public virtual ZoomRange ZoomRange(World world, Player player) => Engine.ZoomRange.Free;

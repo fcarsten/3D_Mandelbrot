@@ -10,7 +10,7 @@ public class CourierTests
 
     private sealed class Session
     {
-        public readonly World World = new(new Courier(settlements: 3)) { Rules = Rules };
+        public readonly World World;
         public readonly Player Me;
         private readonly ComputedGround _ground;
         public readonly List<WorldEvent> Events = [];
@@ -18,8 +18,9 @@ public class CourierTests
         public Carrier Carrier => ((Courier)World.Game).Find(1)!;
         public Zone Zone => Courier.ZoneOf(Me.State);
 
-        public Session()
+        public Session(int seed = 1)
         {
+            World = new World(new Courier(seed, settlements: 3)) { Rules = Rules };
             Game.Weather.Given = ([], []); // calm, unless a test wants something else
             _ground = new ComputedGround(Settlement.First[0].View, () => World.Rules);
             Me = World.Add(1, "Player", _ground);
@@ -447,6 +448,74 @@ public class CourierTests
         Assert.InRange(calm, 8, 20);
         Assert.InRange(Used(true, -1) / calm, 1.9, 2.4);
         Assert.Equal(0, Used(true, 0));
+    }
+
+    /// <summary>Flies towards the middle of a storm, and through it if possible.</summary>
+    /// <param name="react">What to do from the first warning inside the storm on, given the input for flying on.</param>
+    private static (int Crashes, double Hull) Through(byte wings, Func<PilotInput, PilotInput> react)
+    {
+        const int flights = 12;
+        var results = new (bool Crashed, float Hull)[flights];
+        Parallel.For(0, flights, n =>
+        {
+            var s = new Session(seed: n + 1);
+            s.Carrier.Wings = wings;
+            s.Jump(-4000, (n - 6) * 100);
+            s.Run(5, zoom: -1);
+            s.Carrier.Energy = Courier.Tank;
+            s.Game.Weather.Given = ([new Storm(Courier.PlaceOf(s.Me.State.View.Point) + new Complex(0, -700), 0, 500, 1)], []);
+            double inside = 0;
+            for (int i = 0; i < 40 * World.TicksPerSecond && !s.Carrier.Broken; i++)
+            {
+                if (inside > 0 || s.Game.StormAt(s.Me.State) > 0.1) inside += World.TickSeconds;
+                if (inside > 3 && s.Game.StormAt(s.Me.State) < 0.02) break;
+                var on = new PilotInput(1, 0, 0, -1, 0, 0);
+                s.Step(inside > 1 ? react(on) : on);
+            }
+            results[n] = (s.Carrier.Broken, s.Carrier.Hull);
+            Assert.Equal(s.Carrier.Broken, s.Events.OfType<Crashed>().Any());
+        });
+        return (results.Count(r => r.Crashed), results.Average(r => r.Hull));
+    }
+
+    [Fact]
+    public void StormsAreDeadlyForTheFirstWingsAndHarmlessForTheBest()
+    {
+        PilotInput On(PilotInput i) => i;
+        PilotInput Climb(PilotInput i) => i with { Climb = 1 };
+        Assert.Equal(12, Through(0, On).Crashes);
+        Assert.InRange(Through(0, Climb).Crashes, 6, 12); // even at full power
+        Assert.InRange(Through(0, i => i with { Zoom = 1 }).Crashes, 0, 1); // who reacts at once, gets away
+        Assert.InRange(Through(0, i => i with { Heading = MathF.PI, Climb = 1 }).Crashes, 0, 1);
+        var better = Through(1, On);
+        Assert.InRange(better.Crashes, 0, 2);
+        Assert.InRange(better.Hull, 0.2, 0.9);
+        Assert.Equal(0, Through(1, Climb).Crashes);
+        Assert.True(Through(2, On) is { Crashes: 0, Hull: > 0.95 });
+    }
+
+    [Fact]
+    public void AfterACrashOnlyTheRescueHelps()
+    {
+        var s = new Session();
+        s.Carrier.Wings = 0;
+        s.Carrier.Credits = 100;
+        s.Carrier.Parcels.Add(new Parcel(Job.Between(s.Game.Settlements, Cargo.Fragile, 0, 0, 1)));
+        s.Jump(-4000, 0);
+        s.Run(5, zoom: -1);
+        s.Game.Weather.Given = ([new Storm(Courier.PlaceOf(s.Me.State.View.Point), 0, 3000, 1)], []);
+        for (int i = 0; i < 20 * World.TicksPerSecond && !s.Carrier.Broken; i++) s.Step(climb: -1);
+        Assert.Single(s.Events.OfType<Crashed>());
+        Assert.InRange(s.Carrier.Parcels[0].Condition, Courier.WorstCondition, 0.4f);
+        s.Run(6);
+        Assert.Equal(Zone.Home, s.Zone);
+        var lies = s.Me.State.View;
+        s.Run(2, zoom: -1, climb: 1, forward: 1);
+        Assert.InRange(lies.OffsetTo(s.Me.State.View.Point).Magnitude, 0, 1);
+        s.Step(buttons: Buttons.Action);
+        s.Run(0.5);
+        Assert.True(s.Carrier is { OnPad: true, Broken: false, Hull: 1 });
+        Assert.Equal(100 - Courier.RescuePrice - Courier.RepairPrice, s.Carrier.Credits, 0.01f);
     }
 
     [Theory]

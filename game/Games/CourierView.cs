@@ -17,6 +17,7 @@ public partial class CourierView : GameView
     private readonly CourierMap _map = new();
     private readonly WeatherView _weather = new();
     private bool _inStorm;
+    private double _nextAlarm;
     private bool _showMap = true, _stood;
     private (int Count, int Pay, bool Late) _delivered; // in this frame
     private double _time;
@@ -96,20 +97,14 @@ public partial class CourierView : GameView
             Zone.Dive => $"Dive, {1 / scale:0.0} times in",
             _ => distance < Courier.NoDiving ? Game.Settlements[near].Name : "Home scale",
         };
-        string advice = zone != Zone.Home ? carrier.Energy <= 0 ? "The tank is empty. Back to home scale." : $"{Game.CostOf(me, carrier):0.0} energy per second{Air(me)}"
+        string advice = carrier.Broken ? "The craft is broken"
+            : zone != Zone.Home ? carrier.Energy <= 0 ? "The tank is empty. Back to home scale." : $"{Game.CostOf(me, carrier):0.0} energy per second{Air(me)}"
             : pad && me.Phase == FlightPhase.Landed ? carrier.Energy >= Courier.Tank ? "The tank is full" : carrier.Credits > 0 ? "Filling the tank" : "No money to fill the tank"
             : pad ? "Keep going down to land" : low ? "Land at a settlement to fill the tank" : "";
         Host.Hud.SetGameText($"{where}      {Money(carrier)}\n{advice}");
         Host.Hud.SetHint(carrier.OnPad ? "" : "Y / Space: map of the world\nLB / Z: fast travel, hold to pass over settlements      RB / X: dive      Back / Enter: call the rescue");
 
-        float storm = Game.StormAt(me);
-        if (storm > 0.15f && !_inStorm)
-        {
-            _inStorm = true;
-            Host.Tones.Play(330, 220, 0.6f, -12);
-            Host.Hud.Say("Storm! It drains the tank. Fly around it, or zoom in below it", 4);
-        }
-        else if (storm < 0.02f) _inStorm = false;
+        WarnOfStorms(me, carrier);
 
         if (Host.Me.State.ZoomStop == ZoomStop.NotAllowed) Host.Hud.Say(Reason(zone), 0.7); // instead of the general message
         if (carrier.Energy is > 0 and < 20 && zone != Zone.Home)
@@ -118,6 +113,40 @@ public partial class CourierView : GameView
             _warned = true;
         }
         else if (carrier.Energy > 30) _warned = false;
+    }
+
+    private void WarnOfStorms(in DroneState me, Carrier carrier)
+    {
+        Host.Map.Dangers.Clear();
+        var here = Courier.PlaceOf(me.View.Point);
+        float ratio = (float)(me.View.Width / Courier.HomeWidth);
+        foreach (var s in Game.Weather.Storms)
+            Host.Map.Dangers.Add(new Vector4((float)(s.Middle.Real - here.Real) / ratio, (float)(s.Middle.Imaginary - here.Imaginary) / ratio, s.Radius / ratio, s.Strength));
+
+        bool inside = Game.StormAt(me) > 0.1f;
+        if (carrier.Broken)
+        {
+            Host.Hud.Warn($"Crashed! Back / Enter: call the rescue, {Courier.RescuePrice + Courier.RepairPrice:0} credits", true);
+            _inStorm = false;
+            return;
+        }
+        string hull = carrier.Hull < 1 ? $"   Hull {carrier.Hull * 100:0}%" : "";
+        if (inside)
+            Host.Hud.Warn((Courier.Reach[carrier.Wings].Storm > 0.3f ? "STORM! Turn away and climb, or zoom in" : "Storm") + hull, true);
+        else if (Game.StormAhead(me, 7) is not null)
+        {
+            float way = Game.Weather.Storms.Min(s => (float)(s.Middle - here).Magnitude - s.Radius);
+            Host.Hud.Warn($"Storm ahead{(way > 20 ? $", {way:0} m" : "")}{hull}", false);
+        }
+        else if (Courier.ZoneOf(me) == Zone.Home && !carrier.OnPad && Game.Weather.StormAt(here) > 0.1f) Host.Hud.Warn("Storm above. Do not zoom out here" + hull, false);
+        else if (hull != "") Host.Hud.Warn(hull.Trim() + ". Any landing pad repairs it", false);
+        if (inside && _time > _nextAlarm)
+        {
+            Host.Tones.Play(620, 460, 0.28f, -13);
+            _nextAlarm = _time + 1.1;
+        }
+        if (inside != _inStorm && inside) _nextAlarm = Math.Min(_nextAlarm, _time);
+        _inStorm = inside;
     }
 
     /// <summary>What the air does to the player, in words.</summary>
@@ -195,9 +224,9 @@ public partial class CourierView : GameView
         if (open && carrier.Wings + 1 < Courier.Reach.Length)
         {
             if (carrier.Choice == Courier.Offers) selected = _offers.Count;
-            var (zoom, _, price) = Courier.Reach[carrier.Wings + 1];
+            var (zoom, _, price, _) = Courier.Reach[carrier.Wings + 1];
             int places = Enumerable.Range(0, Game.Settlements.Count).Count(i => Game.AreaOf(i) == carrier.Wings + 1);
-            _offers.Add(new Choice($"Better wings: {zoom:0} times out", $"{price} credits", $"Now {Courier.Reach[carrier.Wings].Zoom:0} times. Opens an area with {places} more settlements",
+            _offers.Add(new Choice($"Better wings: {zoom:0} times out", $"{price} credits", $"Now {Courier.Reach[carrier.Wings].Zoom:0} times. Opens an area with {places} more settlements. Steadier in storms",
                 carrier.Credits >= price ? CourierMap.Gold : new Color("7f8a93")));
         }
         string hold = $"Hold: {carrier.Load} of {Courier.HoldSize} places";
@@ -259,6 +288,10 @@ public partial class CourierView : GameView
             case NoMoney:
                 Host.Tones.Play(220, 180, 0.25f, -12);
                 Host.Hud.Say("Not enough money", 2);
+                break;
+            case Crashed:
+                Host.Tones.Play(180, 40, 1.6f, -5);
+                Host.Hud.Say("The storm has thrown you to the ground", 5);
                 break;
             case NewWings w:
                 Host.Tones.Play(392, 1175, 1.4f, -8);

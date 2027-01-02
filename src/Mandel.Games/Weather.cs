@@ -54,6 +54,7 @@ public sealed class Weather(int seed, IReadOnlyList<Settlement> settlements)
     private const double StormLife = 420, StreamLife = 660, Change = 45; // seconds; the last one for growing and fading
 
     private int _tick = -1;
+    private double _time;
     private Storm[] _storms = [];
     private readonly (int Round, AirStream? Stream)[] _streams = new (int, AirStream?)[StreamSlots];
     private AirStream[] _blowing = [];
@@ -69,7 +70,7 @@ public sealed class Weather(int seed, IReadOnlyList<Settlement> settlements)
     {
         if (tick == _tick || settlements.Count < 2) return;
         _tick = tick;
-        double time = (double)tick / Engine.World.TicksPerSecond;
+        double time = _time = (double)tick / Engine.World.TicksPerSecond;
         _storms = [.. Enumerable.Range(0, StormSlots).Select(i => StormIn(i, time)).Where(s => s.Strength > 0)];
         _blowing = [.. Enumerable.Range(0, StreamSlots).Select(i => StreamIn(i, time)).Where(s => s.Strength > 0)];
     }
@@ -90,6 +91,18 @@ public sealed class Weather(int seed, IReadOnlyList<Settlement> settlements)
         foreach (var s in Storms)
             if (s.At(place) is > 0 and var k && (place - s.Middle) is { Magnitude: > 1 } o) sum += o / o.Magnitude * Complex.ImaginaryOne * (0.6 * k);
         return sum;
+    }
+
+    /// <summary>Gusts inside storms, at full strength: about -1 to 1 to the sides, and mostly downwards. They change within a second or two.</summary>
+    public Vector3 Gust => new(Noise(1, 1.3), -0.62f + 0.6f * Noise(2, 1.7), Noise(3, 1.3));
+
+    /// <summary>A number from -1 to 1 that changes smoothly with time.</summary>
+    private float Noise(int channel, double period)
+    {
+        double at = _time / period;
+        int i = (int)Math.Floor(at);
+        float Value(int k) => new Random(unchecked(seed * 92821 + channel * 15485863 + k * 32452843)).NextSingle() * 2 - 1;
+        return float.Lerp(Value(i), Value(i + 1), Storm.Smooth((float)(at - i)));
     }
 
     private (int Round, double Age, Random Random) Slot(int i, int slots, double life, double time, int kind)

@@ -17,6 +17,7 @@ internal sealed class CourierRun(Main main, string folder) : AutoTest(main)
         new("2", 2, 48, 9, -0.2f), new("2-evening", 2, 32, 7, -0.15f, 18.6), new("0-out3", 0, 48, 20, -0.35f, Scale: 3), new("0-out10", 0, 48, 25, -0.4f, Scale: 10), new("0-in", 0, 200, 9, -0.1f, Scale: 0.6),
         .. Enumerable.Range(3, 13).Select(i => new Shot($"{i}", i, 48, 9, -0.2f)),
         new("storm", 0, 60, 16, -0.05f, Scale: 8, Weather: "storm"), new("storm-in", 0, 60, 16, -0.05f, Scale: 8, Weather: "in"),
+        new("storm-ahead", 0, 250, 14, -0.1f, Scale: 4, Weather: "ahead"), new("storm-crash", 0, 250, 14, -0.1f, Scale: 4, Weather: "in"),
         new("storm-night", 0, 60, 16, -0.05f, 22, Scale: 8, Weather: "storm"), new("storm-above", 0, 300, 9, 0.15f, Weather: "above"), new("wind", 0, 60, 18, -0.2f, Scale: 8, Weather: "wind"),
         new("map", 0, 600, 12, -0.1f, Scale: 6, Weather: "real"), new("map-start", 0, 600, 12, -0.1f, Scale: 3, Weather: "real"), new("map-far", 0, 600, 12, -0.1f, Scale: 30, Weather: "real"), new("map-calm", 0, 600, 12, -0.1f, Scale: 6, Weather: "calm"),
     ];
@@ -42,7 +43,7 @@ internal sealed class CourierRun(Main main, string folder) : AutoTest(main)
 
     public override PilotInput NextInput()
     {
-        if (!Flying) return base.NextInput();
+        if (!Flying) return base.NextInput() with { Forward = _index >= 0 && Shots[_index].Weather == "ahead" ? 1 : 0 };
         if (Carrier.Parcels.Count == 0 && _time is < 1.5 or > 3) return base.NextInput(); // looks at the board, or fills the tank
         var input = CourierBot.Work(Main.World, Main.Me, 0, true);
         Main.Pilot.Face(input.Heading, input.Pitch);
@@ -67,12 +68,20 @@ internal sealed class CourierRun(Main main, string folder) : AutoTest(main)
             Save($"{folder}/start.png");
             _standing = true;
             SetWeather("", 0, 1);
+            Carrier.Choice = Courier.Offers; // the line for better wings
+            _time = 0;
+            return;
+        }
+        if (_index < 0)
+        {
+            if (_time < 0.5) return;
+            Save($"{folder}/board-wings.png");
         }
         if (_index >= 0)
         {
             bool weather = Shots[_index].Weather != "";
             if (_time > 1.2) _shotTimes.Add(delta * 1000);
-            if (Main.Terrain.Busy || _time < (weather ? 2.4 : 0.8)) return;
+            if (Main.Terrain.Busy || _time < (Shots[_index].Name == "storm-crash" ? 9 : weather ? 2.4 : 0.8)) return;
             Save($"{folder}/{Shots[_index].Name}.png");
             _shotTimes.Sort();
             if (weather) GD.Print($"{Shots[_index].Name}: median {_shotTimes[_shotTimes.Count / 2]:0.0} ms per frame");
@@ -98,7 +107,8 @@ internal sealed class CourierRun(Main main, string folder) : AutoTest(main)
         double share = 1 - shot.Distance * shot.Scale / away.Magnitude; // of the way from the start to the pad
         var view = start.View.Move(away.Real * share, away.Imaginary * share);
         SetWeather(shot.Weather, Courier.PlaceOf(view.Point), Courier.PlaceOf(s.Pad));
-        Carrier.Wings = (byte)(shot.Name == "map-far" ? 2 : shot.Name == "map-start" ? 0 : 1);
+        (Carrier.Broken, Carrier.Hull, Carrier.Energy) = (false, 1, Courier.Tank);
+        Carrier.Wings = (byte)(shot.Name == "map-far" ? 2 : shot.Name is "map-start" or "storm-ahead" or "storm-crash" ? 0 : 1);
         Main.World.Place(Main.Me, start with { View = view with { Width = view.Width * shot.Scale }, Height = shot.Height, Pitch = shot.Pitch });
         Main.Pilot.Cockpit = true;
         if (shot.Name.StartsWith("map") && Carrier.Parcels.Count == 0)
@@ -121,6 +131,7 @@ internal sealed class CourierRun(Main main, string folder) : AutoTest(main)
         {
             "real" => null,
             "storm" => ([new Storm(here + way * 2100 + side * 500, 0, 800, 1), new Storm(here + way * 4500 - side * 1900, 0, 900, 1)], []),
+            "ahead" => ([new Storm(here + way * 700, 0, 500, 1), new Storm(here - way * 2000, 0, 500, 1)], []),
             "in" => ([new Storm(here + way * 200, 0, 800, 1)], []),
             "above" => ([new Storm(here + way * 500, 0, 700, 1)], []),
             "wind" => ([], [new AirStream(here - way * 1000 - side * 900, here + way * 1000 - side * 600, here + way * 2600 + side * 2500, 1)]),

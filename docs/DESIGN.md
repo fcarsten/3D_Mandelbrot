@@ -162,7 +162,8 @@ Besides `Step`, a `GameMode` can limit the scales a player may zoom to (`ZoomRan
 for example for an automatic dive, and let a wind carry players along (`Wind`). All three run where the drone is flown.
 
 Other features for games: a start standing on the ground (`StartPoint.Standing`), a scale that can always be returned to (`ZoomRange.Open`), a fixed shape of the
-land (`Tuning.LockLand`), areas without plants (`Scatter.Clearings`), things on the land in its mist and light (`GameView.Materials`), and a list of choices (`ChoicePanel`).
+land (`Tuning.LockLand`), areas without plants (`Scatter.Clearings`), things on the land in its mist and light (`GameView.Materials`), a list of choices
+(`ChoicePanel`), and warnings (`Hud.Warn`) and dangerous areas on the round map (`MapView.Dangers`).
 Whatever a game searches for by calculation, such as places for settlements, is found by the host alone and kept as state, as the last digit may differ between
 computers.
 

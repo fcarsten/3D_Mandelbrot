@@ -15,7 +15,7 @@ public static partial class Flight
     /// <param name="range">Scales allowed by the rules of the game.</param>
     /// <param name="impact">Speed of a collision in this tick, otherwise 0.</param>
     /// <param name="wind">Carries the drone along, in units per second.</param>
-    public static DroneState Step(DroneState s, in PilotInput input, IGround ground, in Rules rules, ZoomRange range, out float impact, Vector2 wind = default)
+    public static DroneState Step(DroneState s, in PilotInput input, IGround ground, in Rules rules, ZoomRange range, out float impact, Vector3 wind = default)
     {
         const float dt = World.TickSeconds;
         var style = FlightStyle.All[input.Style];
@@ -39,14 +39,15 @@ public static partial class Flight
         s.Tilt = Vector2.Lerp(s.Tilt, stick, Follow(style.TiltRate * craft.Agility));
         float speed = style.Speed * (1 + s.Chosen / 30) * ((input.Buttons & Buttons.Boost) != 0 ? 2.5f : 1);
         var level = (s.Right * s.Tilt.X + s.Forward * s.Tilt.Y) * speed;
-        if (!settling) level += wind;
+        if (settling) wind = Vector3.Zero;
+        level += new Vector2(wind.X, wind.Z);
         // Grip turns the path along with the nose, without losing speed. A flick of the mouse cannot turn it faster
         // than the stick could.
         float carve = Math.Clamp(turned, -style.TurnSpeed, style.TurnSpeed) * style.Grip * dt;
         var path = Vector2.Transform(new Vector2(s.Velocity.X, s.Velocity.Z), Matrix3x2.CreateRotation(-carve));
         var flat = Vector2.Lerp(path, level, Follow(settling ? 8 : style.Drag * craft.Agility));
         if (s.Phase == FlightPhase.Landed) flat = Vector2.Zero;
-        s.Velocity = new Vector3(flat.X, s.Velocity.Y + ((style.Hover > 0 ? 0 : input.Climb) * 0.7f * speed - s.Velocity.Y) * Follow(5), flat.Y);
+        s.Velocity = new Vector3(flat.X, s.Velocity.Y + ((style.Hover > 0 ? 0 : input.Climb * 0.7f * speed + wind.Y) - s.Velocity.Y) * Follow(5), flat.Y);
 
         // Leans into turns, more with speed. Flying backwards, the same turn needs the opposite lean.
         // The whole speed counts, as a coasting drone drifts sideways in a turn; from half speed on the lean is full.

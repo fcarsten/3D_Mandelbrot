@@ -22,6 +22,12 @@ public partial class MapView : Control
     /// <summary>Distances, marks and the drone.</summary>
     public Control Signs { get; } = new() { MouseFilter = MouseFilterEnum.Ignore };
     private readonly List<(Vector2 At, Color Color)> _marks = [];
+
+    /// <summary>Dangerous areas, set by the game in each frame: x and z of the middle in the scene, radius, strength from 0 to 1.</summary>
+    public List<Vector4> Dangers { get; } = [];
+    private const int MostDangers = 8; // as in map.gdshader
+    private readonly Vector4[] _dangers = new Vector4[MostDangers];
+    private readonly List<(Vector2 At, float Strength)> _signs = [];
     private const float Middle = 0.05f; // radius within which the scale of the lens is even
     private float _reach = 1, _magnify = 1, _heading;
 
@@ -54,6 +60,11 @@ public partial class MapView : Control
         _material.SetParameter("middle", Middle);
         _material.SetParameter("heading", heading);
         _material.SetParameter("diameter", diameter);
+        for (int i = 0; i < MostDangers; i++) _dangers[i] = i < Dangers.Count ? Dangers[i] : Vector4.Zero;
+        _material.SetParameter("dangers", _dangers);
+        _signs.Clear();
+        foreach (var d in Dangers)
+            if (MathF.Sqrt(d.X * d.X + d.Y * d.Y) - d.Z < _reach * 1.3f) _signs.Add((ToMap(d.X, d.Y), d.W)); // at the rim if the middle is further away
         _marks.Clear();
         _marks.AddRange(marks.Select(m => (ToMap(m.At.X, m.At.Z), m.Color)));
         Signs.QueueRedraw();
@@ -113,6 +124,7 @@ public partial class MapView : Control
             Signs.DrawString(font, at, text, HorizontalAlignment.Left, -1, 12);
         }
         Signs.DrawArc(middle, radius - 1, 0, MathF.Tau, 128, new Color(0, 0, 0, 0.7f), 3, true);
+        foreach (var (at, strength) in _signs) Hud.DrawDanger(Signs, middle + at * radius * 0.95f, 9, false, strength);
         foreach (var (at, color) in _marks)
         {
             Signs.DrawCircle(middle + at * radius, 6, new Color(0, 0, 0, 0.7f));

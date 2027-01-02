@@ -11,11 +11,10 @@ All tasks are in [COURIER-PROTOTYPE.md](COURIER-PROTOTYPE.md), section 6.
 - [ ] In a small window the list of controls covers the lower part of the map
 - [ ] To judge by playing step 3: does planning a route make a difference? Pay of long ways, size of the hold, time limits
 - [ ] A new world with another seed on request (`Courier(seed)`); where to choose it
-- [ ] **To decide: the deeper world with areas and wings** on `feature/courier-deeper`, or the smaller one on `feature/courier`. If the deeper one stays: prices of
-      wings, how near storms come to the start, and the values in section 4 of COURIER-PROTOTYPE.md brought in line
+- [ ] Deeper world: prices of wings; storms can hang over the first settlement right at the start
 - [ ] In a small window, messages can cover the list of parcels
-- [ ] To judge by playing step 4: strength and number of storms and winds; is holding LB an intuitive way to pass over a settlement?
-- [ ] Storms: rain can only be seen and not heard; thunder is a simple tone
+- [ ] To judge by playing step 4: how dangerous storms are with each kind of wings; is holding LB an intuitive way to pass over a settlement?
+- [ ] Storms: rain can only be seen and not heard; thunder is a simple tone. The view does not shake, only the craft is pushed
 - [ ] To decide: details of the daily contract, and whether it comes before the emergencies. See "The daily contract" in
       [Courier-Game-Idea.md](Courier-Game-Idea.md)
 - [ ] Step 5: daily contract, time of day in the rules, saved game
