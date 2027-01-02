@@ -16,6 +16,9 @@ public sealed class Tuning
         public double Default { get; private set; } = normal;
         public double Value { get; set; } = normal;
 
+        /// <summary>Keeps its default, and is not shown.</summary>
+        public bool Locked { get; set; }
+
         public void SetDefault(double value) => Default = Value = value;
     }
 
@@ -55,6 +58,15 @@ public sealed class Tuning
 
     public bool Ridge { get; set; }
 
+    /// <summary>Set by games whose places were chosen for one shape of the land: nothing that changes it can be adjusted.</summary>
+    public bool LandLocked { get; private set; }
+
+    public void LockLand()
+    {
+        LandLocked = true;
+        foreach (var s in (Slider[])[Steepness, Flatten, Plateau, Cave, TunnelWidth, Solid, Crags, Terraces, Period, Water]) s.Locked = true;
+    }
+
     /// <summary>Mist of the orientation that is not shown. In ridge mode it hides the land below the ridges, so it starts at 0 there.</summary>
     private double _otherMist;
 
@@ -84,8 +96,8 @@ public sealed class Tuning
     {
         var f = new ConfigFile();
         if (f.Load(File) != Error.Ok) return;
-        foreach (var s in Sliders) s.Value = Math.Clamp(f.GetValue("terrain", s.Name, s.Default).AsDouble(), s.Min, s.Max);
-        Ridge = f.GetValue("terrain", "Ridge", false).AsBool();
+        foreach (var s in Sliders.Where(s => !s.Locked)) s.Value = Math.Clamp(f.GetValue("terrain", s.Name, s.Default).AsDouble(), s.Min, s.Max);
+        Ridge = !LandLocked && f.GetValue("terrain", "Ridge", false).AsBool();
         const string other = "Mist, other orientation";
         if (f.HasSectionKey("terrain", other)) _otherMist = Math.Clamp(f.GetValue("terrain", other).AsDouble(), Mist.Min, Mist.Max);
         else if (Ridge) (Mist.Value, _otherMist) = (0, Mist.Value); // saved by a version with the same mist for both

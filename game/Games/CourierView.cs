@@ -58,7 +58,7 @@ public partial class CourierView : GameView
             : pad && me.Phase == FlightPhase.Landed ? carrier.Energy < Courier.Tank ? "Filling the tank" : "The tank is full"
             : pad ? "Keep going down to land" : low ? "Land at a settlement to fill the tank" : "";
         Host.Hud.SetGameText($"{where}\n{advice}");
-        Host.Hud.SetHint("LB / Z: fast travel      RB / X: dive      Land between the lamps of a settlement to fill the tank");
+        Host.Hud.SetHint("Names and arrows show the way to the other settlements\nLB / Z: fast travel      RB / X: dive      Land between the lamps of a settlement to fill the tank");
 
         if (Host.Me.State.ZoomStop == ZoomStop.NotAllowed) Host.Hud.Say(Reason(zone), 0.7); // instead of the general message
         if (carrier.Energy is > 0 and < 20 && zone != Zone.Home)

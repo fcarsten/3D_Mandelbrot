@@ -53,6 +53,9 @@ public partial class Hud : Control
     /// <summary>For games in which the pilot chooses the craft.</summary>
     public void HelpForCraft() => _help.Text = _help.Text.Replace("Y            Space   special, see top", "Y            V       small / large dragonfly");
 
+    /// <summary>For games in which the shape of the land is fixed.</summary>
+    public void HelpForLockedLand() => _help.Text = string.Join('\n', _help.Text.Split('\n').Where(l => !l.Contains("ridge / valley")));
+
     /// <summary>Leaves out controls that have no use on the ground.</summary>
     public void HelpForGround() => _help.Text = string.Join('\n',
         _help.Text.Split('\n').Where(l => !l.StartsWith("LT RT") && !l.StartsWith("A ") && !l.StartsWith("Y "))).Replace("   fly", "   move");

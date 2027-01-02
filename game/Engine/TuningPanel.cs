@@ -28,7 +28,7 @@ public partial class TuningPanel : PanelContainer
         margin.AddChild(box);
         box.AddChild(_scroll);
         _scroll.AddChild(_sliders);
-        foreach (var s in _tuning.Sliders) _sliders.AddChild(Row(s, _changed, _values));
+        foreach (var s in _tuning.Sliders.Where(s => !s.Locked)) _sliders.AddChild(Row(s, _changed, _values));
 
         var look = new OptionButton { FocusMode = FocusModeEnum.None };
         foreach (var l in Look.All) look.AddItem(l.Name);
@@ -48,7 +48,7 @@ public partial class TuningPanel : PanelContainer
         box.AddChild(quality);
         box.MoveChild(quality, 0); // within reach in small windows, too
 
-        var ridge = new CheckBox { Text = "Ridge mode", FocusMode = FocusModeEnum.None };
+        var ridge = new CheckBox { Text = "Ridge mode", Visible = !_tuning.LandLocked, FocusMode = FocusModeEnum.None };
         ridge.Toggled += _ => { _tuning.SwitchRidge(); _changed(); };
         _refresh.Add(() => ridge.SetPressedNoSignal(_tuning.Ridge));
         box.AddChild(ridge);

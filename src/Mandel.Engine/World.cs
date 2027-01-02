@@ -77,6 +77,7 @@ public sealed class World(GameMode game, bool isHost = true)
         p.State = p.Previous = new DroneState
         {
             View = start.View, Y = start.Height, Chosen = start.Height, Heading = start.Heading, Pitch = start.Pitch,
+            Phase = start.Standing ? FlightPhase.Landing : FlightPhase.Flying,
             Land = float.NaN, Style = Game.FixedStyle ?? p.State.Style, CraftId = Game.FixedCraft ?? p.State.CraftId, Jumps = p.State.Jumps + 1,
         };
     }

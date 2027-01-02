@@ -25,6 +25,7 @@ internal sealed class CourierRun(Main main, string folder) : AutoTest(main)
 
     public override string Game => "courier";
 
+    private bool _standing; // the start was captured
     private bool Flying => _index >= Shots.Length;
     private Carrier Carrier => ((Courier)Main.World.Game).Find(Main.Me.Id)!;
     private int Goal => (_leg + 1) % Settlement.All.Count;
@@ -46,6 +47,15 @@ internal sealed class CourierRun(Main main, string folder) : AutoTest(main)
 
     private void Look()
     {
+        if (!_standing) // the start, as a player sees it, with the locked settings
+        {
+            if (Main.Terrain.Busy || _time < 1.5) return;
+            bool ok = Main.Me.State.Phase == FlightPhase.Landed && Main.Tuning.LandLocked;
+            GD.Print($"{(ok ? "ok  " : "FAIL")} starts on the pad");
+            _bad = !ok;
+            Save($"{folder}/start.png");
+            _standing = true;
+        }
         if (_index >= 0)
         {
             if (Main.Terrain.Busy || _time < 0.8) return;

@@ -4,7 +4,8 @@ Fly a dragonfly through the Mandelbrot set as a landscape with forests, rivers, 
 without end, up to 3·10^29 times. All land is computed while you fly. Two craft, calm or sport handling, views from behind and from the
 cockpit, landing, a map, pictures and videos.
 
-The program starts in **free flight**. A first small game, **Descent**, and the experiments Roam and Tunnels are in a menu for development.
+The program starts with **Courier**, a game in the making: fly between settlements, and soon deliver parcels and dive for treasures. Free
+flight, the small game **Descent**, and the experiments Roam and Tunnels are in a menu for development (`menu`).
 
 ![Small dragonfly: in flight with the map, standing, and at night](docs/dragonfly.jpg)
 ![Large dragonfly: standing, in flight, at night, and the view from its cockpit with instruments and map](docs/large-dragonfly.jpg)
@@ -13,7 +14,7 @@ The program starts in **free flight**. A first small game, **Descent**, and the 
 |---|---|
 | [docs/DESIGN.md](docs/DESIGN.md) | How it works and why, roadmap |
 | [docs/TODO.md](docs/TODO.md) | Open work and parked ideas |
-| [docs/Courier-Game-Idea.md](docs/Courier-Game-Idea.md), [docs/COURIER-PROTOTYPE.md](docs/COURIER-PROTOTYPE.md) | The next game: idea, design and plan |
+| [docs/Courier-Game-Idea.md](docs/Courier-Game-Idea.md), [docs/COURIER-PROTOTYPE.md](docs/COURIER-PROTOTYPE.md) | Courier: idea, design and plan |
 | [docs/GAME-IDEAS.md](docs/GAME-IDEAS.md), [docs/DESCENT-NEXT.md](docs/DESCENT-NEXT.md) | Where the games might go |
 | [docs/VEHICLES.md](docs/VEHICLES.md) | Designs of the craft |
 | [docs/MEASUREMENTS.md](docs/MEASUREMENTS.md) | Speed of the graphics card |
@@ -36,14 +37,14 @@ A gamepad, or keyboard and mouse. H shows this list in the program.
 | L3 | Shift | Boost |
 | A | F | Calm or sport handling |
 | B | C | View from behind or from the cockpit |
-| Y | V | Small or large dragonfly |
-| D-pad left / right, Back | , / . and Enter | Choose a destination, jump there |
+| Y | V | Small or large dragonfly (free flight) |
+| D-pad left / right, Back | , / . and Enter | Choose a destination, jump there (free flight) |
 | D-pad up / down | N / L | Map / colours |
 | X | Tab | Settings, for the mouse |
 | R3, hold R3 | F12, F11 | Picture, video |
 | Start | H | Show or hide the controls |
 | | T (hold) | Time flies |
-| | R / M / U / F3 | Ridge or valley / sound / hide all displays / debug display, with the version |
+| | R / M / U / F3 | Ridge or valley (not in Courier) / sound / hide all displays / debug display, with the version |
 | | F4 | Fit the cockpit of the large dragonfly: seat, view and instruments |
 | | Alt+Enter | Full screen or window |
 | | Esc twice | Quit |
@@ -81,9 +82,9 @@ dotnet test src/Mandel.Core.Tests          # maths tests
 dotnet test src/Mandel.Engine.Tests        # flight, world state and game rules
 dotnet build game                          # build the game code
 & $godot --path game --headless --import   # once, and after shader changes
-& $godot --path game                       # free flight; controls are shown on screen
+& $godot --path game                       # Courier; controls are shown on screen
 & $godot --path game -- menu               # menu with all games
-& $godot --path game -- game=descent       # one of them directly; also game=courier, game=explore, game=roam,
+& $godot --path game -- game=explore       # one of them directly, here free flight; also game=courier, game=descent, game=roam,
                                            # game=tunnels, game=tunnelflight
                                            # "quiet": no sound and no rumble; tests always run that way
 & $godot --path game -- bench              # GPU speed and accuracy tables

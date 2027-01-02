@@ -8,7 +8,7 @@ using MandelbrotFlyer.Testing;
 namespace MandelbrotFlyer;
 
 /// <summary>
-/// Starts free flight. Arguments after "--": "menu" shows the menu with all games, "game=&lt;id&gt;" starts one directly, others select a
+/// Starts Courier, tests mostly free flight. Arguments after "--": "menu" shows the menu with all games, "game=&lt;id&gt;" starts one directly, others select a
 /// test, see <see cref="AutoTest"/>; "large" runs it with the large dragonfly.
 /// "quality=&lt;0 to 4&gt;" draws with that level, otherwise tests use the highest one.
 /// </summary>
@@ -28,6 +28,7 @@ public partial class Main : GameHost
     private static void CourierTerrain(Tuning t)
     {
         t.Profile = "courier"; // settlements were chosen for this land
+        t.LockLand();
         t.Map.SetDefault(MapView.Small);
     }
 
@@ -88,7 +89,7 @@ public partial class Main : GameHost
                 _menu.AddChild(new GameMenu(Games, Choose));
                 return;
             }
-            id ??= _test?.Game ?? "explore";
+            id ??= _test?.Game ?? "courier";
             var game = Games.FirstOrDefault(g => g.Rules().Id == id)
                 ?? throw new ArgumentException($"Unknown game {id}. Available: {string.Join(", ", Games.Select(g => g.Rules().Id))}");
             Run(game, _test == null);

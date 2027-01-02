@@ -123,6 +123,23 @@ public class CourierTests
         Assert.Equal(Courier.HomeWidth, s.Me.State.View.Width);
     }
 
+    [Fact]
+    public void StartsStandingOnThePadFacingTheNextSettlement()
+    {
+        var s = new Session();
+        s.Run(0.5);
+        Assert.Equal(FlightPhase.Landed, s.Me.State.Phase);
+        Assert.Contains(s.Events, e => e is Visited { Settlement: 0 });
+        var standing = s.Me.State;
+        s.Run(1);
+        Assert.Equal(standing.Y, s.Me.State.Y, 0.02f); // no settling to be seen
+        double before = Settlement.All[1].Distance(standing.View);
+        s.Run(1, climb: 1);
+        s.Run(5, forward: 1);
+        Assert.Equal(FlightPhase.Flying, s.Me.State.Phase);
+        Assert.InRange(before - Settlement.All[1].Distance(s.Me.State.View), 60, 200);
+    }
+
     /// <summary>Releasing at the moment of arrival must not let the remaining speed carry on.</summary>
     [Fact]
     public void DoesNotCoastPastHomeScale()
@@ -180,6 +197,7 @@ public class CourierTests
     public void LimitsOfTheZones()
     {
         var s = new Session();
+        s.Jump(20, 0);
         s.Run(2, zoom: 1);
         Assert.Equal(Zone.Home, s.Zone); // no dives at a settlement
         Assert.Equal(Hold.Settlement, ((Courier)s.World.Game).HoldOf(s.Me, true));

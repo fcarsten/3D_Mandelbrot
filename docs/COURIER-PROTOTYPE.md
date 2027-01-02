@@ -1,7 +1,7 @@
 # Courier: prototype
 
 Solution design, plan and task list for the first playable version of [Courier](Courier-Game-Idea.md). Work happens on the branch
-`feature/courier`. **Status: step 1 is built.** Start it with `game=courier`.
+`feature/courier`. **Status: step 1 is built.** The program starts with it.
 
 ## 1. What the prototype must show
 
@@ -91,6 +91,8 @@ no energy for a dive of that length.
   `home unit / view unit`. From 90 m on, a beam of light with name and distance
   marks them; in a dive they sink away. Houses stand where the land is dry and gentle (`Settlement.Houses`), and nothing but grass and
   flowers grows among them (`Scatter.Clearings`).
+- Players start standing on the pad of Seahorse Landing, facing Fernhook.
+- The shape of the land and the water level are locked (`Tuning.LockLand`), as the places were chosen for them.
 - Nothing collides with houses, as with trees today.
 
 ### Jobs and cargo

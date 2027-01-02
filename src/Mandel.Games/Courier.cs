@@ -68,7 +68,7 @@ public sealed class Courier : GameMode
     public override void Joined(World world, Player player)
     {
         _carriers[player.Id] = new Carrier();
-        world.Place(player, Settlement.All[0].Approach(world.Rules));
+        world.Place(player, Settlement.All[0].OnPad(Settlement.All[1]));
     }
 
     public override void Left(World world, Player player) => _carriers.Remove(player.Id);

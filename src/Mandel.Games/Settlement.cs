@@ -52,6 +52,13 @@ public sealed record Settlement(string Name, BigComplex Pad)
         return [.. houses];
     }
 
+    /// <summary>Standing on the pad, looking towards another settlement.</summary>
+    public StartPoint OnPad(Settlement towards)
+    {
+        var way = View.OffsetTo(towards.Pad);
+        return new StartPoint(View, 1, MathF.Atan2(-(float)way.Real, -(float)way.Imaginary), -0.15f, Standing: true);
+    }
+
     /// <summary>A start from which the settlement is in sight.</summary>
     public StartPoint Approach(Rules rules)
     {

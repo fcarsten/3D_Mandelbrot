@@ -143,6 +143,7 @@ public abstract partial class GameHost : Node3D
             Hud.HelpForCraft();
             for (byte i = 0; i < Craft.All.Length; i++) DragonflyShape.Of(i); // not while flying, as it takes a moment
         }
+        if (Tuning.LandLocked) Hud.HelpForLockedLand();
         if (World.Rules.Cave > 0) Hud.HelpForTunnels();
         if (World.Game.FixedStyle == FlightStyle.Ground) Hud.HelpForGround();
         ApplyQuality();
@@ -436,6 +437,7 @@ public abstract partial class GameHost : Node3D
                 Pilot.Ghost = !Pilot.Ghost;
                 Hud.Say(Pilot.Ghost ? "Walls off" : "Walls on");
                 break;
+            case (Key.R, _) when Tuning.LandLocked: Hud.Say("The land stays as it is in this game"); break;
             case (Key.R, _): Tuning.SwitchRidge(); ApplyTuning(); break;
             case (Key.Tab, _) or (_, JoyButton.X):
                 _panel.Visible = !_panel.Visible;

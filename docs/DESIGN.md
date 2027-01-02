@@ -12,7 +12,7 @@ How the program works and why. Setup and commands are in the [README](../README.
 | Height | Distance estimate × iteration-count modulation (section 2) |
 | Orientation | Valley: the set is the sea, land rises around it. Ridge is available as an option. Each keeps its own mist, off for ridges at first, as it hides the land below them |
 | Look | Natural by default, others as presets |
-| Start | Straight into free flight, the best part to show. The menu with all games is for development (`menu`) |
+| Start | Straight into Courier, the main game, standing on the pad of a settlement. The menu with all games is for development (`menu`) |
 | Zoom | Direct control, separate from flying and from height (section 3) |
 | Depth | View width 4 to 10^-29, a magnification of 3·10^29 |
 | Players | Single player first. Multiplayer must stay possible |

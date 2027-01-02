@@ -4,7 +4,8 @@ using Mandel.Core;
 namespace Mandel.Engine;
 
 /// <summary>Where a drone appears. The height is above the land.</summary>
-public readonly record struct StartPoint(Viewpoint View, float Height, float Heading, float Pitch)
+/// <param name="Standing">Starts on the ground, if it is fit for landing.</param>
+public readonly record struct StartPoint(Viewpoint View, float Height, float Heading, float Pitch, bool Standing = false)
 {
     /// <summary>Finds a start from which the view of a place is clearest.</summary>
     public static StartPoint Facing(Place place, Rules rules)

@@ -68,7 +68,10 @@ public static partial class Flight
             s.Phase = FlightPhase.Flying;
             return false;
         }
-        float before = s.Y, target = spot.Support + craft.Stand, gap = s.Y + growth - target;
+        float target = spot.Support + craft.Stand;
+        if (float.IsNaN(s.Land)) // starts standing
+            (s.Land, s.Y, s.Slope) = (rules.Surface(ground.Land(s.View, 0, 0)), target - growth, spot.Slope);
+        float before = s.Y, gap = s.Y + growth - target;
         gap = s.Phase == FlightPhase.Landed || gap < 0 ? gap * (1 - Follow(12)) : Math.Max(0, gap - Math.Clamp(4 * gap, 0.15f, 1.5f) * dt);
         if (s.Phase == FlightPhase.Landing && Math.Abs(gap) < 0.004f) s.Phase = FlightPhase.Landed;
         s.Y = target + gap;
