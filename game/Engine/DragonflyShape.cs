@@ -19,8 +19,9 @@ public abstract class DragonflyShape
     /// <param name="Reach">Of the light inside.</param>
     /// <param name="Stick">Where the stick turns. Its mesh is <see cref="DragonflyShape.Stick"/>.</param>
     /// <param name="Panel">Middle of the instruments, which face along z.</param>
+    /// <param name="Pitch">Where the pilot looks when sitting down, in radians.</param>
     /// <param name="Foot">Lower end of the stalk that carries them.</param>
-    public sealed record Seat(Vector3 Eye, Vector3 Light, float Reach, Vector3 Stick, Transform3D Panel, Vector3 Foot);
+    public sealed record Seat(Vector3 Eye, Vector3 Light, float Reach, Vector3 Stick, Transform3D Panel, Vector3 Foot, float Pitch);
 
     /// <param name="Half">Half the length.</param>
     /// <param name="Chord">Half the depth, roughly.</param>

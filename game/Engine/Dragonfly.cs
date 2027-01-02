@@ -25,6 +25,9 @@ public partial class Dragonfly : Node3D
 
     public bool HasCockpit => _shape.Cockpit != null;
 
+    /// <summary>Where the pilot looks when sitting down, in radians.</summary>
+    public float SeatPitch => _shape.Cockpit?.Pitch ?? 0;
+
     /// <summary>Only for the craft of the local player, whose instruments work.</summary>
     public CockpitFit? Fit { get; init; }
 

@@ -20,7 +20,7 @@ internal sealed class CockpitRun : AutoTest
     private int _index = -1;
     private double _time;
     private float _start;
-    private bool _ok = true;
+    private bool _ok = true, _sat = true;
     private Vector3 _eye;
 
     public CockpitRun(Main main, string folder) : base(main) => (_folder, CraftId) = (folder, Craft.Large);
@@ -50,6 +50,14 @@ internal sealed class CockpitRun : AutoTest
         else
         {
             var v = Views[_index];
+            if (_sat)
+            {
+                bool usual = Math.Abs(Main.Pilot.Pitch - Model.SeatPitch) < 1e-4f && Main.Pilot.Pitch < -0.4f;
+                _ok &= usual;
+                _sat = false;
+                GD.Print($"{(usual ? "ok  " : "FAIL")} looks {Mathf.RadToDeg(Main.Pilot.Pitch):0} degrees up after sitting down");
+            }
+            Main.Pilot.Face(_start + v.Turn, v.Pitch);
             if (v.Above > 0) // the shadow on the ground must be the same with and without the pilot's view
             {
                 var at = new Vector3(0, Main.Shown.Y, 0);
@@ -70,6 +78,10 @@ internal sealed class CockpitRun : AutoTest
         {
             // One frame later without the shift, before the craft has swayed
             _eye = Model.Eye!.Value;
+            var (sliders, debug) = (Main.FindChildren("*", "PanelContainer", true, false).OfType<FittingPanel>().First(), Main.FindChildren("*", "Label", true, false).OfType<DebugDisplay>().First());
+            bool apart = sliders.Visible && debug.Visible && !sliders.GetGlobalRect().Intersects(debug.GetGlobalRect());
+            _ok &= apart;
+            GD.Print($"{(apart ? "ok  " : "FAIL")} debug display beside the sliders");
             Main.Fit.EyeUp.Value = 0;
             _index++;
             return;
@@ -88,6 +100,7 @@ internal sealed class CockpitRun : AutoTest
         (Main.Fit.PanelRight.Value, Main.Fit.PanelUp.Value, Main.Fit.PanelBack.Value, Main.Fit.PanelSize.Value) = (-5, 5, 10, 80);
         Main.ShowOverlay(true);
         Main.ShowFitting(true);
+        Main.Tuning.Debug.Value = 1;
     }
 
     private Dragonfly Model => Main.GetChildren().OfType<Dragonfly>().First();
@@ -95,8 +108,9 @@ internal sealed class CockpitRun : AutoTest
     private void Fitted()
     {
         float rise = _eye.Y - Model.Eye!.Value.Y;
-        _ok = Math.Abs(rise - 0.1f) < 0.01f && Main.Camera.Fov == 75;
-        GD.Print($"{(_ok ? "ok  " : "FAIL")} eyes moved up by {rise:0.00} m, view {Main.Camera.Fov} degrees");
+        bool moved = Math.Abs(rise - 0.1f) < 0.01f && Main.Camera.Fov == 75;
+        _ok &= moved;
+        GD.Print($"{(moved ? "ok  " : "FAIL")} eyes moved up by {rise:0.00} m, view {Main.Camera.Fov} degrees");
 
         // Saved and read again
         var fit = Main.Fit;

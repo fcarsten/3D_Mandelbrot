@@ -41,6 +41,8 @@ public abstract partial class GameHost : Node3D
     private readonly DebugDisplay _debug = new();
     public CockpitFit Fit { get; } = new();
     private FittingPanel _fitting = null!;
+    private bool _seated;      // in a cockpit
+    private float _outerPitch; // where the pilot looked before sitting down
     public Tones Tones { get; } = new();
     public Capture Capture { get; } = new();
     public Quality Quality { get; private set; } = null!;
@@ -313,6 +315,7 @@ public abstract partial class GameHost : Node3D
         _jumps = Me.State.Jumps;
         Terrain.Reset(Me.State.View);
         Pilot.Face(Me.State.Heading, Me.State.Pitch);
+        _seated = false; // sits down again, with the usual view
     }
 
     protected void Advance(double delta)
@@ -338,6 +341,12 @@ public abstract partial class GameHost : Node3D
         ShowDrones(delta);
         var model = _models[Me.Id];
         bool seated = Pilot.Cockpit && model.HasCockpit;
+        if (seated != _seated)
+        {
+            if (seated) _outerPitch = Pilot.Pitch;
+            Pilot.Face(Pilot.Heading, seated ? model.SeatPitch : _outerPitch);
+            _seated = seated;
+        }
         if (!seated) _fitting.Visible = false;
         Camera.Fov = seated ? (float)Fit.Angle.Value : 65;
         float turned = seated ? Mathf.DegToRad((float)Fit.Turn.Value) : 0, raised = seated ? Mathf.DegToRad((float)Fit.Pitch.Value) : 0;
@@ -354,7 +363,7 @@ public abstract partial class GameHost : Node3D
         }
         Hud.Begin(s, _surface, Ghost, delta);
         Quality.Measure(GetViewport(), Terrain.HasGround && !Capture.Busy, delta);
-        _debug.Show(Tuning.Debug.Value > 0, s, _surface, Terrain.Busy, _panel, _work, Quality, delta);
+        _debug.Show(Tuning.Debug.Value > 0, s, _surface, Terrain.Busy, _fitting.Visible ? _fitting : _panel, _work, Quality, delta);
         foreach (var e in World.TakeEvents())
         {
             if (e is Bumped b && b.Player == Me.Id && !_quiet)

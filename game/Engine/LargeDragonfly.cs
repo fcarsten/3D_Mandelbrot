@@ -28,7 +28,7 @@ public sealed class LargeDragonfly : DragonflyShape
     public override float HeadTurn => 0.35f;
     public override float HeadNod => 0.4f;
     public override Seat Cockpit { get; } = new(new Vector3(-0.140f, 0.128f, -0.225f) - Neck, new Vector3(0, 0.12f, -0.20f) - Neck, 0.55f, StickFoot - Neck,
-        new Transform3D(Basis.FromEuler(new Vector3(-0.60f, -0.10f, 0)) * new Basis(Vector3.Right, 0.1745f) * Basis.FromScale(Vector3.One * 0.5f), new Vector3(-0.066f, 0.048f, -0.304f) - Neck), StalkFoot - Neck);
+        new Transform3D(Basis.FromEuler(new Vector3(-0.60f, -0.10f, 0)) * new Basis(Vector3.Right, 0.1745f) * Basis.FromScale(Vector3.One * 0.5f), new Vector3(-0.066f, 0.048f, -0.304f) - Neck), StalkFoot - Neck, -0.47f);
 
     public override LegPair[] Legs { get; } =
     [

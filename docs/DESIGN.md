@@ -231,7 +231,8 @@ to a larger one near the ground raises it smoothly.
 - **Instruments** (`Instruments.cs`): speed, attitude, height above the ground, zoom, heading, time, and whether the craft lands or why it
   cannot. They are drawn into a picture of their own at 30 Hz, only while the pilot sits in front of it. The dials spread small
   values, as heights and speeds reach from a few metres to hundreds. The stick follows the tilt.
-- **Fitting the cockpit:** sliders behind F4 (`CockpitFit.cs`) move eyes, view and panel. The built-in places were found with them by the owner.
+- **Fitting the cockpit:** sliders behind F4 (`CockpitFit.cs`) move eyes, view and panel. The built-in places were found with them by the owner. Sitting
+  down, and after a jump, the pilot looks 27 degrees down, so that the instruments are in sight; outside, the earlier angle returns.
 - **Shadows of the wings** made the whole cockpit flicker in its view. There, invisible copies cast them instead, moved 3.5 m along the
   light past the craft: as sunlight is parallel, the shadow on the ground is the same. It is missing only on ground nearer than that.
 
