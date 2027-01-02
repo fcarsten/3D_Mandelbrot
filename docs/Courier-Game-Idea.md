@@ -75,11 +75,11 @@
 
 ## Emergency missions
 
-Deliveries or rescues, offered by radio at any time. The player may refuse. The idea is accepted; the details are a first version.
+Deliveries or rescues, offered by radio at any time. The player may refuse. Built; details in [COURIER-PROTOTYPE.md](COURIER-PROTOTYPE.md), "Emergencies and reputation".
 
 - They interrupt a plan, which makes planning interesting: room in the hold, energy and time limits suddenly compete with something more important.
 - Only calls that the player can manage with their energy, or with one stop on the way. At most one every few minutes, and never two at once.
-- **Reputation** per settlement: better and better-paid offers, cheaper energy. Helping gains a lot, refusing costs little, and accepting and then failing costs the most.
+- **Reputation** per settlement: better-paid offers, cheaper energy. Helping gains a lot, refusing costs little, and accepting and then failing costs the most.
   A punishment for a call at a bad moment would feel unfair.
 - An emergency needs room in the hold, so parcels must be possible to drop, at a price.
 - **Rescue:** a stranded pilot at home scale first. A lost diver needs the sonar, so it comes after the treasures. The rescued person travels as living cargo.

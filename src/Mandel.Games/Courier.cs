@@ -66,6 +66,15 @@ public sealed class Carrier
     /// <summary>With the franchise, 0 to 100. Decides how well it pays.</summary>
     public float Reputation = Courier.FirstReputation;
 
+    /// <summary>With each settlement, see <see cref="Courier.StandingOf"/>.</summary>
+    public readonly List<byte> Standing = [];
+
+    /// <summary>The emergency that the player is asked to help with, or helps with.</summary>
+    public Call? Call;
+
+    /// <summary>Seconds until the radio may call.</summary>
+    public float Quiet = Courier.FirstQuiet;
+
     /// <summary>Waits for the next morning.</summary>
     public bool Resting;
 
@@ -78,7 +87,7 @@ public sealed class Carrier
     /// <summary>Places taken in the hold, of <see cref="Courier.HoldSize"/>.</summary>
     public int Load => Parcels.Sum(p => p.Job.Size);
 
-    /// <summary>Seconds in which pressing Action again calls the rescue, or on a pad, rests although deliveries are missing.</summary>
+    /// <summary>Seconds in which pressing Action again calls the rescue, or on a pad, rests although deliveries are missing, or leaves parcels behind for an emergency.</summary>
     public float Asking;
 
     /// <summary>False from arriving at home scale until the zoom is released, so that nobody slips from travel into a dive.</summary>
@@ -397,6 +406,7 @@ public sealed partial class Courier(int seed = 1, int settlements = 16) : GameMo
             Burn(world, p, c, zone);
             Carry(p, c);
             Crash(world, p, c);
+            Radio(world, p, c);
             if (!c.OnPad || p.State.Phase != FlightPhase.Landed) c.Resting = false;
             if (c.Broken)
             {
@@ -407,6 +417,12 @@ public sealed partial class Courier(int seed = 1, int settlements = 16) : GameMo
             if (zone != Zone.Home || p.State.Phase != FlightPhase.Landed || distance > PadRadius)
             {
                 if (c.OnPad) (c.OnPad, c.Asking) = (false, 0);
+                if (AtPerson(p.State, c))
+                {
+                    c.Asking = Math.Max(0, c.Asking - World.TickSeconds);
+                    Board(world, p, c);
+                    continue;
+                }
                 CallRescue(world, p, c);
                 continue;
             }
@@ -474,7 +490,14 @@ public sealed partial class Courier(int seed = 1, int settlements = 16) : GameMo
             int pay = parcel.Worth;
             Earn(c, pay);
             c.Parcels.Remove(parcel);
-            world.Raise(new Delivered(p.Id, parcel.Job, pay, parcel.Duty < 0 && parcel.Left < 0));
+            if (parcel.Duty == Parcel.ForCall)
+            {
+                Help(world, p, c, parcel.Job, pay);
+                continue;
+            }
+            bool late = parcel.Duty < 0 && parcel.Left < 0;
+            Like(c, settlement, late ? LateStanding : DeliveryStanding);
+            world.Raise(new Delivered(p.Id, parcel.Job, pay, late));
             if (parcel.Duty >= 0) DutyDone(world, p, c, parcel.Duty);
         }
         c.Choice = Lines(c)[0];
@@ -487,12 +510,17 @@ public sealed partial class Courier(int seed = 1, int settlements = 16) : GameMo
         var lines = Lines(c);
         int at = lines.IndexOf(c.Choice);
         if (at < 0) c.Choice = lines[at = 0]; // no longer there
-        if (step != 0) c.Choice = lines[(at + step + lines.Count) % lines.Count];
+        if (step != 0) (c.Choice, c.Asking) = (lines[(at + step + lines.Count) % lines.Count], 0);
         if (!p.Pressed(Buttons.Action)) return;
         switch (c.Choice)
         {
             case WingsLine: BuyWings(world, p, c); return;
             case RestLine: Rest(c); return;
+            case CallLine:
+                if (c.Call!.State == CallState.Ringing) Accept(world, p, c.Call);
+                else Board(world, p, c);
+                Follow(c, at);
+                return;
             case >= PlanLines:
                 ChoosePlan(world, p, c, (Plan)(c.Choice - PlanLines));
                 c.Choice = Lines(c)[0];
@@ -502,7 +530,7 @@ public sealed partial class Courier(int seed = 1, int settlements = 16) : GameMo
                 Follow(c, at);
                 return;
         }
-        if (Offer(c.Base, c.Choice) is not { } job) return;
+        if (Offer(c, c.Base, c.Choice) is not { } job) return;
         if (AreaOf(job.To) > c.Wings)
         {
             world.Raise(new TooFar(p.Id));
@@ -541,9 +569,9 @@ public sealed partial class Courier(int seed = 1, int settlements = 16) : GameMo
 
     private static void Fill(World world, Player p, Carrier c)
     {
-        float amount = Math.Min(Math.Min(Tank - c.Energy, Filling * World.TickSeconds), c.Credits / EnergyPrice);
+        float price = EnergyPriceOf(c), amount = Math.Min(Math.Min(Tank - c.Energy, Filling * World.TickSeconds), c.Credits / price);
         if (amount <= 0) return;
-        c.Credits = Math.Max(0, c.Credits - amount * EnergyPrice);
+        c.Credits = Math.Max(0, c.Credits - amount * price);
         c.Energy = Math.Min(Tank, c.Energy + amount);
         if (c.Energy == Tank) world.Raise(new TankFull(p.Id));
     }
@@ -558,6 +586,7 @@ public sealed partial class Courier(int seed = 1, int settlements = 16) : GameMo
             c.Asking = TimeToConfirm;
             return;
         }
+        if (c.Call is { State: CallState.Aboard }) Fail(world, p, c);
         Charge(c, RescuePrice + (c.Broken ? RepairPrice : 0));
         (c.Energy, c.Asking, c.Ready, c.Broken, c.Hull) = (Tank, 0, true, false, 1);
         foreach (var parcel in c.Parcels) parcel.Left = -parcel.Job.Time;
@@ -633,6 +662,7 @@ public sealed partial class Courier(int seed = 1, int settlements = 16) : GameMo
             w.Write((sbyte)parcel.Duty);
         }
         WriteDays(w, c);
+        WriteCalls(w, c);
     }
 
     private static Carrier ReadCarrier(BinaryReader r, int places)
@@ -646,7 +676,8 @@ public sealed partial class Courier(int seed = 1, int settlements = 16) : GameMo
         for (int k = r.ReadByte(); k > 0; k--)
             c.Parcels.Add(new Parcel(Job.Read(r, places)) { Condition = Number(WorstCondition, 1), Left = Number(-1e5f, 1e5f), Duty = r.ReadSByte() });
         ReadDays(r, c, places);
-        if (c.Parcels.Any(x => x.Duty < -1 || x.Duty >= c.Duties.Count)) throw new InvalidDataException("Bad parcel");
+        ReadCalls(r, c, places);
+        if (c.Parcels.Any(x => x.Duty < Parcel.ForCall || x.Duty >= c.Duties.Count)) throw new InvalidDataException("Bad parcel");
         return c;
 
         float Number(float least, float most) => r.ReadSingle() is var v && v >= least && v <= most ? v : throw new InvalidDataException("Bad number");

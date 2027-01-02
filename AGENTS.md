@@ -63,7 +63,8 @@ This is the user's main PC. **Operational stability comes first.**
   zooming out must not sink the drone into the mist.
 - **The perturbation reference must stay near the viewer** (`ReferenceTracker.Update`), or deep terrain loses
   precision.
-- **Keep multiplayer possible** ("Engine and games" in `docs/DESIGN.md`). Game state changes only in `World.Step`;
+- **Keep multiplayer possible** ("Engine and games" in `docs/DESIGN.md`). Single player has priority: several players need not work perfectly yet, as long as
+  nothing gets much harder to fix later and no decision rules them out. Game state changes only in `World.Step`;
   players act only through `PilotInput`; all state that matters is written by `World.Write` or `GameMode.Write`;
   nothing assumes a single player or that all players share a scale. Displays read state, never change it.
 - **The engine must not refer to a game.** What a game needs becomes a general feature of the engine.

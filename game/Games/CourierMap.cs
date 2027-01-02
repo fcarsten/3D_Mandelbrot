@@ -96,6 +96,18 @@ internal sealed partial class CourierMap : Control
         foreach (var p in _me.Parcels) DrawLine(here, At(p.Job.To), new Color(Gold, 0.8f), 2 * k, true);
         foreach (var d in _me.Duties)
             if (d.State == DutyState.Waiting) DrawLine(At(d.Job.From), At(d.Job.To), new Color(CourierView.Duty, 0.55f), 2 * k, true);
+        if (_me.Call is { } call)
+        {
+            Vector2 place = At(Km(call.Place.Point)), home = At(call.Job.To);
+            if (call.State != CallState.Aboard)
+            {
+                DrawDashedLine(here, place, CourierView.Alarm, 2 * k, 6 * k);
+                DrawCircle(place, 8 * k, new Color(0, 0, 0, 0.7f));
+                DrawArc(place, 8 * k, 0, Mathf.Tau, 24, CourierView.Alarm, 2.5f * k, true);
+            }
+            DrawLine(call.State == CallState.Aboard ? here : place, home, CourierView.Alarm, 2.5f * k, true);
+            DrawArc(home, 12 * k, 0, Mathf.Tau, 32, CourierView.Alarm, 2.5f * k, true);
+        }
         if (_read.Count > 1)
         {
             foreach (var j in _read)
@@ -110,7 +122,7 @@ internal sealed partial class CourierMap : Control
             var goal = At(read.To);
             for (int i = 0; i < Courier.Offers; i++)
             {
-                if (!Known(read.To) || _game.Offer(read.To, i) is not { } next || !Known(next.To)) continue;
+                if (!Known(read.To) || _game.Offer(_me, read.To, i) is not { } next || !Known(next.To)) continue;
                 var end = At(next.To);
                 DrawLine(goal, end, new Color(Kinds[(int)next.Kind], 0.55f), 1.5f * k, true);
                 Write($"{next.Pay}", goal.Lerp(end, 0.55f), 12 * k, Kinds[(int)next.Kind]);

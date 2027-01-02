@@ -216,6 +216,31 @@ A day takes 24 minutes, from 7:00 to 7:00. The time is part of the rules (`GameM
 - **Rest until morning** is the last line on every board. With deliveries missing it asks twice. Time jumps ahead, other parcels age, and all offers are renewed. With several players it needs everybody.
 - Days off may follow each other. Fees or quotas that make this less attractive are an open idea.
 
+### Emergencies and reputation
+
+`Courier.Calls.cs`. Settlements call for help by radio, 2.5 minutes after the start of a game and then every 4 to 7 minutes, never two at once, not in a storm, without a contract, or in the last 5
+minutes of a day. In the air, D-pad right (period) accepts and D-pad left (comma) refuses; on a pad, the call is the first line of the board. No answer within 30 s counts as refusing.
+
+| Call | What to do |
+|---|---|
+| Illness, fire, roofs torn by a storm | Fetch serum (1 place), a fire engine (3) or tarpaulins (2) from another settlement |
+| Lost hiker, stranded pilot | Find them 500 to 1200 m from the settlement, where a beam, a tent and somebody waving mark the place. Land within 25 m, and bring them back. They take 2 places and, as living cargo, suffer in fast travel |
+
+- **Only what the player can manage:** both ways fit the energy on board, or a full tank after the stop on the way, and take at most 150 s of flying. The time limit is 2.2 times what the flight needs with
+  stops. Measured with a bot: it needs 17% to 57% of the limit with any wings. Pay is about 100 to 220 credits with the first wings.
+- **Storms as the cause:** a settlement that a storm from level 3 on has left within two minutes is the one to call in 3 of 4 cases. Nobody calls from below such a storm.
+- **No room in the hold:** pressing twice leaves behind what is worth least. It costs 30% of the pay of each parcel; those of the contract are free and wait again where they came from. Passengers are never left behind.
+- **Too late,** or brought back by the rescue: the call has failed. What is on board becomes an ordinary, late parcel.
+
+**Reputation at each settlement,** 0 to 100, starts at 50, apart from that with the franchise. It decides about the pay of its offers (75% to 125%) and the price of its energy (150% to 50%).
+
+| Event | Change |
+|---|---|
+| Helped | +15 |
+| Delivery there, late | +2, -1 |
+| Refused, or no answer | -1 |
+| Accepted and failed | -15 |
+
 ### Saved games
 
 - **Three places**, chosen at the start, where free flight can be chosen, too. Esc twice leads back there. X or Delete, pressed twice, starts one anew.
@@ -252,7 +277,7 @@ no energy, so there is always a way out of debt.
 
 | Part | Place | Content |
 |---|---|---|
-| Rules | `src/Mandel.Games/Courier.cs`, `CourierJobs.cs`, `Settlement.cs`, `SettlementFinder.cs`, `Weather.cs`, `Courier.Days.cs`, `CourierContract.cs`; planned: `CourierTreasures.cs` | Zones, energy, jobs, treasures, upgrades, `Write` / `Read` |
+| Rules | `src/Mandel.Games/Courier.cs`, `CourierJobs.cs`, `Settlement.cs`, `SettlementFinder.cs`, `Weather.cs`, `Courier.Days.cs`, `CourierContract.cs`, `Courier.Calls.cs`; planned: `CourierTreasures.cs` | Zones, energy, jobs, treasures, upgrades, `Write` / `Read` |
 | Bot | `src/Mandel.Games/CourierBot.cs` | Plays through the normal controls, for tests |
 | Display | `game/Games/CourierView.cs`, `CourierMap.cs`, `WeatherView.cs`, `SettlementView.cs`, `DomeView.cs`, `SettlementShape.cs`, `PadPaint.cs` | Board, map, houses, parcel, treasure, texts, sounds |
 | Entry | `game/Main.cs` | `game=courier`, with its own file for sliders (`Tuning.Profile`) |
@@ -384,11 +409,12 @@ Idea and decisions in [Courier-Game-Idea.md](Courier-Game-Idea.md), "The daily c
 
 ### Step 6: emergencies
 
-- [ ] Radio: calls with a time limit to answer; only ones that can be managed, never two at once
-- [ ] Emergency deliveries, stranded pilots at home scale
-- [ ] Dropping a parcel, at a price
-- [ ] Reputation per settlement: offers, pay, price of energy; shown on the board
-- [ ] Storms as the cause of calls
+- [x] Radio: calls with a time limit to answer; only ones that can be managed, never two at once
+- [x] Emergency deliveries, stranded pilots at home scale
+- [x] Leaving parcels behind, at a price
+- [x] Reputation per settlement: pay, price of energy; shown above the board
+- [x] Storms as the cause of calls
+- [ ] **The owner plays:** do calls come too often or too rarely? Are they worth interrupting a plan?
 
 ### Step 7: treasures
 

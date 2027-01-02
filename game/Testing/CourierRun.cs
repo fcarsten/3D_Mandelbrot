@@ -22,6 +22,8 @@ internal sealed class CourierRun(Main main, string folder) : AutoTest(main)
         new("storm-home", 0, 300, 9, 0.05f, Weather: "home"), new("storm-dome", 0, 20, 5, 0.05f, Weather: "over"), new("storm-pad", 0, 0, 0, 0.05f, Weather: "over"),
         new("dome", 0, 130, 14, -0.1f, Scale: 4), new("dome-rim", 0, 50, 10, -0.1f, Scale: 4), new("dome-above", 0, 35, 25, -0.6f, Scale: 4), new("dome-far", 0, 110, 14, -0.1f, Scale: 12), new("dome-home", 0, 80, 9, -0.1f), new("dome-night", 0, 90, 12, -0.1f, 22, Scale: 4),
         new("contract", 0, 0, 0, -0.1f, Weather: "calm"), new("contract-map", 0, 600, 12, -0.1f, Scale: 4, Weather: "calm"),
+        new("call", 0, 300, 12, -0.1f, Scale: 3, Weather: "calm"), new("call-map", 0, 600, 12, -0.1f, Scale: 3, Weather: "calm"), new("call-board", 0, 0, 0, -0.1f, Weather: "calm"), new("call-load", 0, 0, 0, -0.1f, Weather: "calm"),
+        new("camp", 0, 16, 3, -0.12f, Weather: "calm"), new("camp-evening", 0, 24, 5, -0.15f, 19.2, Weather: "calm"), new("camp-far", 0, 250, 12, -0.1f, Scale: 2, Weather: "calm"), new("camp-full", 0, 0, 0, -0.15f, Weather: "calm"),
         new("wind", 0, 60, 18, -0.2f, Scale: 8, Weather: "wind"),
         new("map", 0, 600, 12, -0.1f, Scale: 6, Weather: "real"), new("map-start", 0, 600, 12, -0.1f, Scale: 3, Weather: "real"), new("map-far", 0, 600, 12, -0.1f, Scale: 30, Weather: "real"), new("map-storms", 0, 600, 12, -0.1f, Scale: 6, Weather: "ahead"), new("map-calm", 0, 600, 12, -0.1f, Scale: 6, Weather: "calm"),
     ];
@@ -117,6 +119,7 @@ internal sealed class CourierRun(Main main, string folder) : AutoTest(main)
         if (shot.Name is "storm-pad" or "contract") Main.World.Place(Main.Me, s.OnPad(Settlements[1]));
         else Main.World.Place(Main.Me, start with { View = view with { Width = view.Width * shot.Scale }, Height = shot.Height, Pitch = shot.Pitch });
         Main.Pilot.Cockpit = true;
+        SetCall(shot);
         if (shot.Name.StartsWith("contract") && Carrier.Duties.Count == 0)
         {
             Carrier.Plan = Plan.Demanding;
@@ -132,6 +135,22 @@ internal sealed class CourierRun(Main main, string folder) : AutoTest(main)
         }
         Main.Tuning.Time.Value = shot.Time;
         Main.ApplyTuning();
+    }
+
+    /// <summary>An emergency, for the pictures that show one.</summary>
+    private void SetCall(Shot shot)
+    {
+        Carrier.Call = null;
+        bool camp = shot.Name.StartsWith("camp");
+        if (!camp && !shot.Name.StartsWith("call")) return;
+        Carrier.Parcels.Clear();
+        var job = new Job(camp ? Cargo.Living : Cargo.Urgent, camp ? Job.Pilot : Job.FireEngine, (byte)(camp ? 1 : shot.Name == "call-load" ? 0 : 3), (byte)(camp ? 1 : 2), 160, 260);
+        var place = camp ? ((Courier)Main.World.Game).Wilds(1, Main.World.Rules)!.Value : Settlements[job.From].View;
+        Carrier.Call = new Call(job, place, camp ? 200 : 27) { State = camp || shot.Name is "call-load" or "call-map" ? CallState.Accepted : CallState.Ringing };
+        if (shot.Name is "call-load" or "camp-full") foreach (int i in (int[])[0, 3, 4]) Carrier.Parcels.Add(new Parcel(Job.Between(Settlements, Cargo.Ordinary, i == 4 ? 2 : i == 3 ? 0 : 1, 0, 4)));
+        if (shot.Name is "call-load" or "call-board") Main.World.Place(Main.Me, Settlements[0].OnPad(Settlements[1]));
+        if (camp) Main.World.Place(Main.Me, new StartPoint(place.Move(0, shot.Distance) with { Width = place.Width * shot.Scale }, shot.Height, 0, shot.Pitch, Standing: shot.Name == "camp-full"));
+        if (shot.Name == "call-map") Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = Key.Space, Pressed = true });
     }
 
     /// <summary>Calm, except in the pictures that show weather.</summary>

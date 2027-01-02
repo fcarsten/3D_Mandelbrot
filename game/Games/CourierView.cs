@@ -14,11 +14,16 @@ public partial class CourierView : GameView
     /// <summary>For everything about the contract.</summary>
     public static readonly Color Duty = new("62b6ff");
 
+    /// <summary>For emergencies.</summary>
+    public static readonly Color Alarm = new("ff7d70");
+
     private readonly ShaderMaterial _material = new() { Shader = GD.Load<Shader>("res://shaders/building.gdshader") };
     private readonly SettlementKit?[] _kits = new SettlementKit?[Roofs.Length];
     private readonly List<SettlementView> _settlements = [];
     private readonly CourierMap _map = new();
     private readonly WeatherView _weather = new();
+    private CampView? _camp;
+    private double _nextRing;
     private bool _inStorm;
     private double _nextAlarm;
     private bool _showMap = true, _stood;
@@ -50,17 +55,59 @@ public partial class CourierView : GameView
             bool close = s == near[0] || s == near[1];
             s.Visible = Game.AreaOf(i) <= carrier.Wings || s.Place.Distance(Host.Me.State.View) < 3000; // others are still to be discovered
             if (!s.Visible) continue;
-            s.Show(Host, me, carrier.Parcels.Any(p => p.Job.To == i) ? Mark.Goal : carrier.Duties.Any(d => d.State == DutyState.Waiting && d.Job.From == i) ? Mark.Fetch : !close ? Mark.BeamOnly : carrier.Parcels.Count > 0 ? Mark.Minor : Mark.Normal, delta);
+            s.Show(Host, me, CallsFrom(i, carrier) ? Mark.Help : carrier.Parcels.Any(p => p.Job.To == i) ? Mark.Goal : carrier.Duties.Any(d => d.State == DutyState.Waiting && d.Job.From == i) ? Mark.Fetch : !close ? Mark.BeamOnly : carrier.Parcels.Count > 0 ? Mark.Minor : Mark.Normal, delta);
         }
+        if (_camp == null) AddChild(_camp = new CampView(_material));
+        _camp.Show(Host, me, carrier.Call, delta);
         _weather.Show(Host, Game, me, delta);
         Host.Scatter.Clearings.Clear();
         Host.Scatter.Clearings.AddRange(near.Select(s => s.Clearing));
         ShowTexts(me, carrier);
         ShowParcels(me, carrier);
+        ShowCall(me, carrier);
         ShowBoard(me, carrier);
         if (_delivered.Count > 0)
             Host.Hud.Say($"Delivered{(_delivered.Count > 1 ? $" {_delivered.Count} parcels" : "")}{(_delivered.Late ? " late" : "")}: {_delivered.Pay} credits", 5);
         _delivered = default;
+    }
+
+    /// <summary>Whether a settlement is the next goal of an emergency.</summary>
+    private static bool CallsFrom(int settlement, Carrier c) => c.Call is { } call
+        && (call.State == CallState.Aboard ? call.Job.To == settlement : call is { State: CallState.Accepted, Person: false } && call.Job.From == settlement);
+
+    /// <summary>What a settlement says when it calls: what has happened, and what to do.</summary>
+    private (string News, string Task) Story(Job job)
+    {
+        string at = Game.Settlements[job.To].Name, from = Game.Settlements[job.From].Name;
+        return job.Kind == Cargo.Living ? (job.Name == Job.Pilot ? $"A pilot has come down near {at}" : $"A hiker is lost near {at}", $"Find them and bring them to {at}")
+            : (job.Name switch { Job.FireEngine => $"Fire in {at}!", Job.Tarpaulins => $"A storm has torn the roofs of {at}", _ => $"People are ill in {at}" }, $"Fetch {job.What.ToLowerInvariant()} from {from}");
+    }
+
+    private static string Leaving(List<Parcel> parcels) =>
+        $"{string.Join(", ", parcels.Select(x => x.Job.What))}{(parcels.Sum(Courier.LeaveCost) is > 0 and var cost ? $" (-{cost} credits)" : "")}";
+
+    /// <summary>The radio, and help on the spot. On a pad, the board shows the call.</summary>
+    private void ShowCall(in DroneState me, Carrier c)
+    {
+        if (c.Call is not { } call) return;
+        if (call.State == CallState.Ringing)
+        {
+            if (_time > _nextRing)
+            {
+                Host.Tones.Play(1320, 1320, 0.12f, -16);
+                Host.Tones.Play(990, 990, 0.25f, -16);
+                _nextRing = _time + 2.5;
+            }
+            if (c.OnPad) return;
+            var (news, task) = Story(call.Job);
+            double way = call.Place.OffsetTo(me.View.Point).Magnitude * call.Place.Unit / Settlement.Unit, rest = call.Place.OffsetTo(Game.Settlements[call.Job.To].Pad).Magnitude;
+            Host.Hud.Say($"Radio: {news}\n{task}\n{way / 1000:0.0} km, then {rest / 1000:0.0} km, in {Clock(call.Job.Time)} min for {call.Job.Pay} credits\nD-pad right / period: help      D-pad left / comma: refuse      {call.Left:0} s", 0.1);
+        }
+        else if (Courier.AtPerson(me, c))
+        {
+            var leaving = Courier.ToLeave(c, call.Job.Size);
+            Host.Hud.Say(leaving == null ? "No room in the hold" : (c.Asking > 0 ? "Sure? " : "No room in the hold. ") + $"Back / Enter{(c.Asking > 0 ? " again" : "")}: leave behind {Leaving(leaving)}", 0.1);
+        }
     }
 
     /// <summary>Settlements may be added at any time.</summary>
@@ -103,7 +150,7 @@ public partial class CourierView : GameView
         };
         string advice = carrier.Broken ? "The craft is broken"
             : zone != Zone.Home ? carrier.Energy <= 0 ? "The tank is empty. Back to home scale." : $"{Game.CostOf(me, carrier):0.0} energy per second{Air(me)}"
-            : pad && me.Phase == FlightPhase.Landed ? carrier.Energy >= Courier.Tank ? "The tank is full" : carrier.Credits > 0 ? "Filling the tank" : "No money to fill the tank"
+            : pad && me.Phase == FlightPhase.Landed ? carrier.Energy >= Courier.Tank ? $"The tank is full{Standing(carrier)}" : carrier.Credits > 0 ? $"Filling the tank{Standing(carrier)}" : "No money to fill the tank"
             : pad ? "Keep going down to land" : low ? "Land at a settlement to fill the tank" : "";
         Host.Hud.SetGameText($"Day {Game.Day + 1}      {where}      {Money(carrier)}\n{advice}");
         Host.Hud.SetHint(carrier.OnPad ? "" : "Domes lead to settlements: fly in to arrive, above to pass over\nY / Space: map of the world   LB / Z: fast travel      RB / X: dive      Back / Enter: call the rescue");
@@ -181,13 +228,15 @@ public partial class CourierView : GameView
         return along > 0.5f ? ", tailwind" : along < -0.5f ? ", headwind" : ", wind from the side";
     }
 
+    private static string Standing(Carrier c) => $"      Reputation here: {Courier.StandingOf(c, c.Base):0} of {Courier.MostStanding:0}, energy for {Courier.EnergyPriceOf(c):0.00} credits";
+
     private static string Money(Carrier c) => $"{c.Credits:0} credits" + (c.Debt >= 0.5f ? $", {c.Debt:0} debt" : "");
 
     public static string Clock(float seconds) => $"{(int)seconds / 60}:{(int)seconds % 60:00}";
 
     private void ShowParcels(in DroneState me, Carrier carrier)
     {
-        if (carrier.Asking > 0)
+        if (carrier.Asking > 0 && !carrier.OnPad && !Courier.AtPerson(me, carrier))
         {
             Host.Hud.Say($"Call the rescue? Back / Enter again\nFull tank at {Game.Settlements[carrier.Base].Name} for {Courier.RescuePrice:0} credits"
                 + (carrier.Parcels.Count > 0 ? ", and your parcels will be very late" : ""), 0.1);
@@ -198,14 +247,16 @@ public partial class CourierView : GameView
             return;
         }
         string text = "", warning = "";
+        if (carrier.Call is { State: CallState.Accepted } call)
+            text = $"Emergency: {Story(call.Job).Task}   {Clock(call.Left)} left\n";
         foreach (var p in carrier.Parcels)
         {
             string left = p.Duty >= 0 ? "contract" : p.Left < 0 ? $"late by {Clock(-p.Left)}" : $"{Clock(p.Left)} left";
             string state = p.Job.Kind is Cargo.Living or Cargo.Fragile ? $"   condition {p.Condition * 100:0}%" : "";
-            text += $"{p.Job.What} for {Game.Settlements[p.Job.To].Name}   {left}{state}   {p.Worth} credits\n";
+            text += $"{(p.Duty == Parcel.ForCall ? "Emergency: " : "")}{p.Job.What} for {Game.Settlements[p.Job.To].Name}   {left}{state}   {p.Worth} credits\n";
             if (Game.Harm(p.Job.Kind, me) <= 0.002f) continue;
             warning = p.Job.Kind == Cargo.Fragile && Game.StormAt(me) > 0.05f ? $"The storm shakes the {p.Job.What.ToLowerInvariant()}"
-                : p.Job.Kind == Cargo.Living ? $"{p.Job.What} suffer up here. Zoom in!" : $"Too fast for {p.Job.What.ToLowerInvariant()}. Stay below {Courier.FragileSpeed:0} m/s";
+                : p.Job.Kind == Cargo.Living ? p.Job.Person ? "Your passenger feels ill up here. Zoom in!" : $"{p.Job.What} suffer up here. Zoom in!" : $"Too fast for {p.Job.What.ToLowerInvariant()}. Stay below {Courier.FragileSpeed:0} m/s";
         }
         int missing = Courier.Missing(carrier);
         bool hurry = missing > 0 && Game.DayLeft < 180;
@@ -225,7 +276,7 @@ public partial class CourierView : GameView
     {
         bool open = Host.Pilot.Choosing = carrier.OnPad;
         if (open != _stood) _showMap = _stood = open; // opens with the board, and is out of the way after taking off
-        Host.Hud.PlaceMessages(open ? 0.85f : 0.5f, open ? 0 : -190);
+        Host.Hud.PlaceMessages(open ? 0.85f : 0.5f, open ? 0 : carrier.Call is { State: CallState.Ringing } || Courier.AtPerson(me, carrier) ? -80 : -190); // longer texts go below the list of parcels
         Host.Hud.LowWarning = open;
         bool map = _showMap && Host.Terrain.HasGround;
         Host.Map.Replaced = map;
@@ -259,7 +310,7 @@ public partial class CourierView : GameView
                 fits ? duty ? Duty : Kinds[(int)job.Kind] : new Color("7f8a93")));
         }
         string hold = $"Hold: {carrier.Load} of {Courier.HoldSize} places";
-        if (carrier.Parcels.Count > 0) hold += $" ({string.Join(", ", carrier.Parcels.Select(p => $"{p.Job.What} to {Game.Settlements[p.Job.To].Name}"))})";
+        if (carrier.Parcels.Count > 0) hold += $" ({string.Join(", ", carrier.Parcels.Select(p => p.Job.What))})";
         bool morning = open && carrier.Plan == Plan.None;
         if (morning) hold = Yesterday(carrier);
         Host.Choices.Beside = map ? side + gap : 0;
@@ -275,7 +326,7 @@ public partial class CourierView : GameView
         _map.Show(Game, carrier, me, Host.Pilot.Heading, Reading(open, carrier), new Rect2(at, new Vector2(side, side)));
     }
 
-    private Job? JobOf(int line, Carrier c) => line < Courier.Offers ? Game.Offer(c.Base, line)
+    private Job? JobOf(int line, Carrier c) => line < Courier.Offers ? Game.Offer(c, c.Base, line)
         : line >= Courier.DutyLines && line - Courier.DutyLines < c.Duties.Count ? c.Duties[line - Courier.DutyLines].Job : null;
 
     /// <summary>What the map shows for the selected line.</summary>
@@ -294,6 +345,16 @@ public partial class CourierView : GameView
     /// <summary>A line of the board that is not about a single job.</summary>
     private Choice? Other(int line, Carrier c)
     {
+        if (line == Courier.CallLine)
+        {
+            var call = c.Call!;
+            var (news, task) = Story(call.Job);
+            if (call.State == CallState.Ringing) return new Choice($"Radio: {news}", $"{call.Job.Pay} credits", $"{task}, {Clock(call.Job.Time)} min   Answer within {call.Left:0} s", Alarm);
+            var leaving = Courier.ToLeave(c, call.Job.Size);
+            return new Choice($"Emergency: {call.Job.What} for {Game.Settlements[call.Job.To].Name}", leaving == null ? "no room" : $"{call.Job.Pay} credits",
+                leaving == null ? "The hold is full of passengers" : leaving.Count == 0 ? $"{Clock(call.Left)} min left   {call.Job.Size} place{(call.Job.Size > 1 ? "s" : "")}"
+                : $"{(c.Asking > 0 ? "Sure? Once more leaves" : "No room. Leaves")} behind: {Leaving(leaving)}", Alarm);
+        }
         if (line == Courier.WingsLine)
         {
             var (zoom, _, price, _) = Courier.Reach[c.Wings + 1];
@@ -343,7 +404,7 @@ public partial class CourierView : GameView
     {
         if (e.Player != Host.Me.Id) return;
         // At each landing on a pad, and after everything done there. So a flight that is cut short starts again from the last pad.
-        if (e is Visited || Game.Find(e.Player) is { OnPad: true } && e is PlanChosen or Accepted or NewWings or NewDay || e is TookOff && _stood) Host.Save();
+        if (e is Visited || Game.Find(e.Player) is { OnPad: true } && e is PlanChosen or CallAccepted or Boarded or Accepted or NewWings or NewDay || e is TookOff && _stood) Host.Save();
         switch (e)
         {
             case Visited v:
@@ -357,6 +418,26 @@ public partial class CourierView : GameView
             case Delivered d:
                 Host.Tones.Play(523, 1047, 0.9f, -8);
                 _delivered = (_delivered.Count + 1, _delivered.Pay + d.Pay, _delivered.Late || d.Late);
+                break;
+            case CallAccepted a:
+                Host.Tones.Play(660, 990, 0.3f, -12);
+                Host.Hud.Say($"{Game.Settlements[a.Job.To].Name}: Thank you! {Story(a.Job).Task}", 5);
+                break;
+            case CallRefused r:
+                Host.Tones.Play(330, 262, 0.3f, -16);
+                Host.Hud.Say($"{Game.Settlements[r.Job.To].Name}: {(r.Said ? "Understood. We will ask somebody else" : "No answer? We will ask somebody else")}", 3);
+                break;
+            case Boarded b:
+                Host.Tones.Play(440, 880, 0.4f, -12);
+                Host.Hud.Say($"{b.Job.What} on board. To {Game.Settlements[b.Job.To].Name}, quickly!", 4);
+                break;
+            case Helped h:
+                Host.Tones.Play(523, 1568, 1.4f, -8);
+                Host.Hud.Say($"{Game.Settlements[h.Job.To].Name}: {(h.Job.Person ? "You brought them back!" : "You saved us!")} {h.Pay} credits\nReputation here: {Courier.StandingOf(Game.Find(e.Player)!, h.Job.To):0}", 6);
+                break;
+            case CallFailed f:
+                Host.Tones.Play(220, 110, 1, -10);
+                Host.Hud.Say($"{Game.Settlements[f.Job.To].Name}: Help comes too late.\nReputation there: {Courier.StandingOf(Game.Find(e.Player)!, f.Job.To):0}", 5);
                 break;
             case NoRoom:
                 Host.Tones.Play(220, 180, 0.25f, -12);

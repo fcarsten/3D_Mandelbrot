@@ -59,6 +59,7 @@ public sealed partial class Courier
     private void Lapse(Carrier c, int player)
     {
         c.Parcels.RemoveAll(x => x.Duty >= 0);
+        EndCall(c);
         (c.Bonus, c.Report) = (0, default);
         Morning(c, player);
     }
@@ -137,13 +138,14 @@ public sealed partial class Courier
     }
 
     // Lines of the board besides the offers, as values of Carrier.Choice
-    public const int WingsLine = Offers, RestLine = Offers + 1, DutyLines = Offers + 2, PlanLines = DutyLines + Contract.MostDuties;
-    private const int LineCount = PlanLines + Contract.Lists + 1;
+    public const int WingsLine = Offers, RestLine = Offers + 1, DutyLines = Offers + 2, PlanLines = DutyLines + Contract.MostDuties, CallLine = PlanLines + Contract.Lists + 1;
+    private const int LineCount = CallLine + 1;
 
     /// <summary>The lines on the board where a player stands, in the order in which they are shown. In the morning these are the lists to choose from.</summary>
     public List<byte> Lines(Carrier c)
     {
         var lines = new List<byte>();
+        if (c.Call is { } call && (call.State == CallState.Ringing || call is { State: CallState.Accepted, Person: false } && call.Job.From == c.Base)) lines.Add(CallLine);
         if (c.Plan == Plan.None)
         {
             for (int i = 0; i <= Contract.Lists; i++) lines.Add((byte)(PlanLines + i));

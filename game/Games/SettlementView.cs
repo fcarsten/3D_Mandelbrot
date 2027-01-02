@@ -5,8 +5,8 @@ using MandelbrotFlyer.Engine;
 
 namespace MandelbrotFlyer.Games;
 
-/// <summary>How a settlement is marked from afar: as a destination, as a place to fetch a parcel of the contract, or weaker, or only by its beam.</summary>
-internal enum Mark { Normal, Goal, Fetch, Minor, BeamOnly }
+/// <summary>How a settlement is marked from afar: as a destination, as a place to fetch a parcel of the contract, for an emergency, or weaker, or only by its beam.</summary>
+internal enum Mark { Normal, Goal, Fetch, Help, Minor, BeamOnly }
 
 /// <summary>
 /// A settlement in the scene. It has a fixed size in the plane, so it shrinks when zooming out, where a beam of light stands for it. In a
@@ -91,7 +91,7 @@ internal sealed partial class SettlementView : Node3D
 
         double way = _place.Distance(me.View);
         bool home = Courier.ZoneOf(me) == Zone.Home;
-        Color? special = mark switch { Mark.Goal => Gold, Mark.Fetch => CourierView.Duty, _ => null };
+        Color? special = mark switch { Mark.Goal => Gold, Mark.Fetch => CourierView.Duty, Mark.Help => CourierView.Alarm, _ => null };
         float clear = !ground || dive || distance > Near ? 0 : (1 - Mathf.SmoothStep(Near * 0.6f, Near, distance)) * (home ? Mathf.Lerp(0.12f, 0.5f, Mathf.SmoothStep(30, 60, distance)) : 1);
         _dome.Show(clear > 0 ? middle with { Y = host.Surface(middle.X, middle.Z) } : middle, Settlement.Radius, Courier.DomeHeight,
             new Color(special ?? _color.Lightened(0.45f), clear));

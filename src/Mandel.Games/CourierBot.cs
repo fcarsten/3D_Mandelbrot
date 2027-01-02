@@ -1,4 +1,5 @@
 using System.Numerics;
+using Mandel.Core;
 using Mandel.Engine;
 
 namespace Mandel.Games;
@@ -45,12 +46,29 @@ public static class CourierBot
         return Play(world, p, to, c.Parcels.All(x => x.Job.Kind != Cargo.Living));
     }
 
+    /// <summary>Accepts a call and brings help, leaving other parcels behind if necessary. Without a call, it waits.</summary>
+    public static PilotInput Help(World world, Player p)
+    {
+        var game = (Courier)world.Game;
+        var c = game.Find(p.Id)!;
+        PilotInput Press(Buttons b) => new(0, 0, 0, 0, p.State.Heading, p.State.Pitch, Buttons: world.Tick % 2 == 0 ? b : Buttons.None);
+        if (c.Call is not { } call) return Press(Buttons.None);
+        if (c.OnPad && game.Lines(c).Contains(Courier.CallLine)) return Press(c.Choice == Courier.CallLine ? Buttons.Action : Buttons.Next);
+        if (call.State == CallState.Ringing) return Press(Buttons.Next);
+        if (c.OnPad && c.Energy < Courier.Tank && c.Credits > 0) return Press(Buttons.None);
+        if (Courier.AtPerson(p.State, c)) return Press(Buttons.Action);
+        return call.State == CallState.Aboard ? Play(world, p, call.Job.To, !call.Person) : Play(world, p, call.Place, true);
+    }
+
     /// <summary>Flies to a settlement and lands on its pad.</summary>
     /// <param name="travel">Zooms out on the way.</param>
-    public static PilotInput Play(World world, Player p, int to, bool travel, byte style = 0)
+    public static PilotInput Play(World world, Player p, int to, bool travel, byte style = 0) =>
+        Play(world, p, ((Courier)world.Game).Settlements[to].View, travel, style);
+
+    private static PilotInput Play(World world, Player p, Viewpoint to, bool travel, byte style = 0)
     {
         var s = p.State;
-        var o = s.View.OffsetTo(((Courier)world.Game).Settlements[to].Pad);
+        var o = s.View.OffsetTo(to.Point);
         double ratio = s.View.Width / Courier.HomeWidth;
         var c = ((Courier)world.Game).Find(p.Id)!;
         bool ready = c.Ready;

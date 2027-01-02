@@ -12,18 +12,29 @@ public readonly record struct Job(Cargo Kind, byte Name, byte From, byte To, sho
     private static readonly (string What, int Size)[][] Goods =
     [
         [("Letters", 1), ("Rope", 1), ("Tools", 2), ("Books", 2), ("Flour", 3)],
-        [("Medicine", 1), ("Ice", 2), ("A pump for the well", 3)],
-        [("Bees", 1), ("Seedlings", 2), ("Chicks", 2)],
+        [("Medicine", 1), ("Ice", 2), ("A pump for the well", 3), ("Serum", 1), ("A fire engine", 3), ("Tarpaulins", 2)],
+        [("Bees", 1), ("Seedlings", 2), ("Chicks", 2), ("A lost hiker", 2), ("A stranded pilot", 2)],
         [("Eggs", 1), ("Glassware", 2), ("A grandfather clock", 3)],
     ];
+    private static readonly int[] Usual = [5, 3, 3, 3]; // goods of each kind that boards offer; the others belong to emergencies
     private const int SmallOrdinary = 4; // so many of the ordinary goods have a size of 2 or less
     private const double Farthest = 12000, LongHaul = 40000, Suffering = 6000; // the last one for living cargo, which has to go at home scale
     private const float HomeSpeed = 21; // of calm flight 10 m above the land, in units per second
 
-    /// <summary>How many goods there are of a kind.</summary>
-    public static int Names(Cargo kind) => Goods[(int)kind].Length;
+    /// <summary>How many goods of a kind are on offer.</summary>
+    public static int Names(Cargo kind) => Usual[(int)kind];
+
+    // Names for emergencies
+    public const byte Serum = 3, FireEngine = 4, Tarpaulins = 5, Hiker = 3, Pilot = 4;
+
+    /// <param name="storm">Whether a storm is the cause.</param>
+    public static byte NameForCall(bool person, bool storm, Random random) =>
+        person ? storm ? Pilot : random.Next(2) == 0 ? Hiker : Pilot : storm ? Tarpaulins : random.Next(2) == 0 ? Serum : FireEngine;
 
     public string What => Goods[(int)Kind][Name].What;
+
+    /// <summary>Somebody who was rescued from the wilds near the settlement.</summary>
+    public bool Person => From == To;
 
     /// <summary>Places it takes in the hold, 1 to 3.</summary>
     public int Size => Goods[(int)Kind][Name].Size;
@@ -50,7 +61,7 @@ public readonly record struct Job(Cargo Kind, byte Name, byte From, byte To, sho
         int to = slot == 0 ? random.Next(Math.Min(3, others.Length)) : (int)(others.Length * Math.Pow(random.NextDouble(), 1.4));
         var kind = slot == 0 ? Cargo.Ordinary : (Cargo)random.Next(slot < 3 ? 1 : 0, 4);
         if (kind == Cargo.Living && all[from].Distance(all[others[to]].View) > Suffering) kind = Cargo.Fragile;
-        return Between(all, kind, random.Next(slot == 0 ? SmallOrdinary : Goods[(int)kind].Length), from, others[to]);
+        return Between(all, kind, random.Next(slot == 0 ? SmallOrdinary : Names(kind)), from, others[to]);
     }
 
     public void Write(BinaryWriter w)
@@ -79,6 +90,9 @@ public sealed class Parcel(Job job)
 
     /// <summary>From 1 down to <see cref="Courier.WorstCondition"/>.</summary>
     public float Condition = 1;
+
+    /// <summary>As <see cref="Duty"/>, for an emergency.</summary>
+    public const int ForCall = -2;
 
     /// <summary>Index of the delivery of the contract that this is, or -1 for a job from a board. The former have time until the next morning.</summary>
     public int Duty = -1;

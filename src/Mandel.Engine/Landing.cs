@@ -40,6 +40,9 @@ public static partial class Flight
             Water ? LandingStop.Water : Slope.Length() > steepest ? LandingStop.TooSteep : LandingStop.None;
     }
 
+    /// <summary>Whether a craft can land at a place without trouble.</summary>
+    public static bool CanLand(Viewpoint view, Craft craft, IGround ground, in Rules rules) => Spot.At(view, craft, ground, rules).Problem(0.5f * SteepestLanding) == LandingStop.None;
+
     private static bool WantsOff(in PilotInput input, Vector2 stick, FlightStyle style) =>
         input.Climb > 0.1f || stick.Length() > TakeOffStick || style.Hover > 0;
 

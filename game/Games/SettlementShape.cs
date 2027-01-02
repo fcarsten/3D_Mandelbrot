@@ -97,6 +97,28 @@ internal sealed class SettlementShape
     public static Mesh Kerb(float length) => new SettlementShape()
         .Add(new BoxMesh { Size = new Vector3(length, 1.3f, 0.55f) }, new Vector3(0, -0.42f, 0), Stone).Done();
 
+    /// <summary>A tent, with a small fire in front of it.</summary>
+    public static Mesh Tent() => new SettlementShape()
+        .Add(new PrismMesh { Size = new Vector3(2.6f, 1.7f, 3.2f) }, new Vector3(0, 0.75f, 0), new Color("e8742c"))
+        .Box(0, 1.56f, 0.5f, new Vector3(0.8f, 1, 0.1f), new Color("5a2c12"))
+        .Add(new SphereMesh { Radius = 0.45f, Height = 0.4f, RadialSegments = 10, Rings = 4 }, new Vector3(0, 0.02f, 3.4f), Stone)
+        .Add(new CylinderMesh { TopRadius = 0, BottomRadius = 0.24f, Height = 0.7f, RadialSegments = 8 }, new Vector3(0, 0.45f, 3.4f), Lamp).Done();
+
+    /// <summary>Somebody who stands and looks along +z. The left arm is <see cref="Arm"/>.</summary>
+    public static Mesh Person()
+    {
+        Color jacket = new("d8402f"), trousers = new("2f3f58"), skin = new("d9a679");
+        return new SettlementShape().Pillar(-0.1f, 0, 0.09f, -0.2f, 0.85f, trousers).Pillar(0.1f, 0, 0.09f, -0.2f, 0.85f, trousers)
+            .Add(new CapsuleMesh { Radius = 0.2f, Height = 0.75f, RadialSegments = 14, Rings = 4 }, new Vector3(0, 1.13f, 0), jacket)
+            .Add(new CapsuleMesh { Radius = 0.065f, Height = 0.65f, RadialSegments = 8, Rings = 3 }, new Vector3(-0.25f, 1.1f, 0), jacket)
+            .Add(new SphereMesh { Radius = 0.14f, Height = 0.3f, RadialSegments = 14, Rings = 8 }, new Vector3(0, 1.66f, 0), skin)
+            .Add(new SphereMesh { Radius = 0.155f, Height = 0.16f, IsHemisphere = true, RadialSegments = 14, Rings = 4 }, new Vector3(0, 1.69f, 0), trousers).Done();
+    }
+
+    /// <summary>A raised arm, from the shoulder at the origin.</summary>
+    public static Mesh Arm() => new SettlementShape()
+        .Add(new CapsuleMesh { Radius = 0.065f, Height = 0.7f, RadialSegments = 8, Rings = 3 }, new Vector3(0, 0.3f, 0), new Color("d8402f")).Done();
+
     private SettlementShape Pillar(float x, float z, float radius, float from, float to, Color color) =>
         Add(new CylinderMesh { TopRadius = radius, BottomRadius = radius, Height = to - from, RadialSegments = 28 }, new Vector3(x, (from + to) / 2, z), color);
 

@@ -38,7 +38,7 @@ A gamepad, or keyboard and mouse. H shows this list in the program.
 | A | F | Calm or sport handling. Courier: A or Enter takes a job on a landing pad, D-pad or arrows up and down choose |
 | B | C | View from behind or from the cockpit |
 | Y | V | Small or large dragonfly (free flight). Courier: Y or Space shows the map of the world |
-| D-pad left / right, Back | , / . and Enter | Choose a destination, jump there (free flight). Courier: Back or Enter twice calls the rescue |
+| D-pad left / right, Back | , / . and Enter | Choose a destination, jump there (free flight). Courier: answer a call by radio with help or refuse; Back or Enter twice calls the rescue |
 | D-pad up / down | N / L | Map / colours |
 | X | Tab | Settings, for the mouse |
 | R3, hold R3 | F12, F11 | Picture, video |

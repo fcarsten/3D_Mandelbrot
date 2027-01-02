@@ -22,7 +22,10 @@ All tasks are in [COURIER-PROTOTYPE.md](COURIER-PROTOTYPE.md), section 6.
       key presses that are set for one tick need a reliable way to the other side
 - [ ] Several players: who joins has to send their `Player.Key` to the host, and only to the host. The host has to refuse a key that is already in the game
 - [ ] To judge by the owner: a contract ends without costs when its owner leaves and comes back on another day, so leaving avoids the penalty
-- [ ] Step 6: emergencies by radio, reputation, dropping parcels
+- [ ] To judge by playing step 6: number, time limits and pay of emergencies; weight of the reputation at settlements
+- [ ] Emergencies: should helping excuse a missing delivery of the contract on that day? Should a good reputation also bring better offers, not only better pay?
+- [ ] Emergencies: there are five kinds of calls; more kinds and words later, with step 9
+- [ ] Parcels can only be left behind for an emergency, not at any time
 - [ ] Step 7: treasures and sonar, rescue of lost divers
 - [ ] Step 8 to 10: progress, mood, balance
 
