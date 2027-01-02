@@ -17,7 +17,11 @@ public abstract class DragonflyShape
 
     /// <summary>Seat of the pilot, in the frame of the head.</summary>
     /// <param name="Reach">Of the light inside.</param>
-    public sealed record Seat(Vector3 Eye, Vector3 Light, float Reach);
+    /// <param name="Stick">Where the stick turns. Its mesh is <see cref="DragonflyShape.Stick"/>.</param>
+    /// <param name="Panel">Middle of the instruments, which face along z.</param>
+    /// <param name="Pitch">Where the pilot looks when sitting down, in radians.</param>
+    /// <param name="Foot">Lower end of the stalk that carries them.</param>
+    public sealed record Seat(Vector3 Eye, Vector3 Light, float Reach, Vector3 Stick, Transform3D Panel, Vector3 Foot, float Pitch);
 
     /// <param name="Half">Half the length.</param>
     /// <param name="Chord">Half the depth, roughly.</param>
@@ -53,7 +57,10 @@ public abstract class DragonflyShape
 
     public virtual Seat? Cockpit => null;
 
-    public readonly ArrayMesh Body = new(), Head = new(), Bulbs = new(), Dishes = new(), Glass = new(), Fin = new(), Pilot = new();
+    public readonly ArrayMesh Body = new(), Head = new(), Bulbs = new(), Dishes = new(), Glass = new(), Fin = new(), Pilot = new(), Stick = new(), Panel = new(), Console = new(), Stalk = new();
+
+    /// <summary>Frames of the windows and the post between them: strong ones to be seen from outside, together with the feelers, slim ones to look through.</summary>
+    public readonly ArrayMesh Frames = new(), SlimFrames = new();
     public readonly ArrayMesh[] Wings = new ArrayMesh[4], Thighs = new ArrayMesh[3], Shins = new ArrayMesh[3], Feet = new ArrayMesh[3];
     public ArrayMesh[] Tail { get; private set; } = [];
 
@@ -75,7 +82,8 @@ public abstract class DragonflyShape
     /// <summary>Two headlights: oval housings with reflector, bulb, ring of light and glass lens.</summary>
     /// <param name="place">Of the right one.</param>
     /// <param name="outwards">Angle by which it looks to the side.</param>
-    protected void MakeLamps(Vector3 place, float r, float outwards)
+    /// <param name="depth">Of the housing, compared with r.</param>
+    protected void MakeLamps(Vector3 place, float r, float outwards, float depth = 2.3f)
     {
         MeshMaker white = new(), wood = new(), dark = new(), bulb = new(), dish = new(), glass = new();
         foreach (int side in (int[])[1, -1])
@@ -88,7 +96,7 @@ public abstract class DragonflyShape
                     var (s, c) = MathF.SinCos(Mathf.Pi * Mathf.Lerp(from, to, v));
                     return at * (center + radii * new Vector3(s * MathF.Cos(u * Mathf.Tau), s * MathF.Sin(u * Mathf.Tau), -c));
                 }, _ => at * center, inside);
-            Part(white, Vector3.Zero, new Vector3(r * 0.99f, r * 1.14f, r * 2.3f), 0.5f, 1);
+            Part(white, Vector3.Zero, new Vector3(r * 0.99f, r * 1.14f, r * depth), 0.5f, 1);
             Part(dish, Vector3.Zero, new Vector3(r * 0.93f, r * 1.08f, r * 0.95f), 0.5f, 1, inside: true);
             wood.Ring(at, new Vector2(r * 0.99f, r * 1.15f), 0.0078f);
             Part(bulb, new Vector3(0, 0, r * 0.45f), Vector3.One * (r * 0.30f), 0, 1);

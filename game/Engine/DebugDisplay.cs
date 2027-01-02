@@ -58,7 +58,7 @@ public partial class DebugDisplay : Label
         const float degrees = 180 / MathF.PI;
         Text = _speed + Plain($"Re {re}\nIm {im}\nWidth {s.View.Width:0.000e+0}\n")
             + Plain($"Height {s.Y:0.0}, above ground {s.Y - surface:0.0}\n")
-            + Plain($"Heading {Mathf.PosMod(Mathf.RoundToInt(s.Heading * degrees), 360)}°, pitch {s.Pitch * degrees:0}°, speed {s.Velocity.Length():0.0}")
+            + Plain($"Heading {Mathf.PosMod(Mathf.RoundToInt(-s.Heading * degrees), 360)}°, pitch {s.Pitch * degrees:0}°, speed {s.Velocity.Length():0.0}")
             + (loading ? "\nLoading land" : "");
         Size = Vector2.Zero; // as small as the text allows
         Position = new Vector2(beside.Visible ? beside.Position.X + beside.Size.X + 14 : 14, 14);

@@ -14,7 +14,12 @@ $template = Join-Path $Templates 'windows_release_x86_64.exe'
 $engine = (& $godot --version).Trim()
 $version = (Get-Content (Join-Path $Templates 'version.txt')).Trim()
 if (-not $engine.StartsWith("$version.")) { throw "The templates are for $version, Godot is $engine" }
-if (Test-Path $build) { Remove-Item -Recurse -Force $build }
+if (Test-Path -LiteralPath $build) {
+    # Only a real folder without links, so that nothing outside the project can be deleted
+    $links = @(Get-Item -LiteralPath $build -Force) + @(Get-ChildItem -LiteralPath $build -Recurse -Force) | Where-Object LinkType -in 'Junction', 'SymbolicLink'
+    if ($links) { throw "Not deleted, as it contains links: $($links.FullName -join ', ')" }
+    Remove-Item -LiteralPath $build -Recurse -Force
+}
 New-Item -ItemType Directory $app, "$build/feed" | Out-Null
 
 # The installed runtime as a package

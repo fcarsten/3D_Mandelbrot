@@ -27,6 +27,7 @@ public partial class Hud : Control
         hold R3      F11     video: start, end
                      U       hide all displays
                      F3      debug display
+                     F4      fit the cockpit
                      Alt Enter  full screen / window
                      Esc     menu
         """;

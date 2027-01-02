@@ -25,6 +25,24 @@ public partial class Dragonfly : Node3D
 
     public bool HasCockpit => _shape.Cockpit != null;
 
+    /// <summary>Where the pilot looks when sitting down, in radians.</summary>
+    public float SeatPitch => _shape.Cockpit?.Pitch ?? 0;
+
+    /// <summary>Only for the craft of the local player, whose instruments work.</summary>
+    public CockpitFit? Fit { get; init; }
+
+    /// <summary>Direction in which the light of sun or moon travels.</summary>
+    public Vector3 Light { get; set; } = Vector3.Down;
+
+    private readonly MeshInstance3D[] _wingShadows = new MeshInstance3D[4];
+    private bool _shifted;
+    private Node3D? _console, _stalk;
+
+    private MeshInstance3D? _frames, _slimFrames;
+    private Node3D? _stick;
+    private Instruments? _instruments;
+    private StandardMaterial3D? _panel;
+
     private DragonflyShape _shape = null!;
     private MeshInstance3D _bulbs = null!;
     private MeshInstance3D? _pilot;
@@ -66,6 +84,24 @@ public partial class Dragonfly : Node3D
             _pilot = Add(_head, parts.Pilot);
             _cabin = new OmniLight3D { Position = cockpit.Light, OmniRange = cockpit.Reach * parts.Size, LightColor = new Color("ffcf94"), Visible = false };
             _head.AddChild(_cabin);
+            _frames = Add(_head, parts.Frames);
+            _slimFrames = Add(_head, parts.SlimFrames);
+            _slimFrames.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off; // seen from so close, soft shadows show as a fine pattern
+            _stick = Add(_head, parts.Stick);
+            _stick.Position = cockpit.Stick;
+            _console = Add(_head, parts.Console);
+            _stalk = Add(_head, parts.Stalk);
+            PlaceConsole(cockpit);
+            var panel = Add(_console, parts.Panel);
+            if (Fit != null)
+            {
+                AddChild(_instruments = new Instruments());
+                // Like a lit screen: the same in sun and shade, but darker at night.
+                panel.MaterialOverride = _panel = new StandardMaterial3D
+                {
+                    ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoTexture = _instruments.GetTexture(), DisableFog = true,
+                };
+            }
         }
 
         Node3D before = _craft;
@@ -90,12 +126,24 @@ public partial class Dragonfly : Node3D
             var node = Add(_craft, parts.Wings[i]);
             node.Position = parts.WingRoots[i / 2] * new Vector3(side, 1, 1);
             _wings[i] = new Wing(node, side, i / 2 == 1);
+            _wingShadows[i] = Add(_craft, parts.Wings[i]);
+            _wingShadows[i].CastShadow = GeometryInstance3D.ShadowCastingSetting.ShadowsOnly;
+            _wingShadows[i].Visible = false;
         }
         for (int i = 0; i < 6; i++)
         {
             int side = i % 2 == 0 ? 1 : -1, pair = i / 2;
             _legs[i] = new Leg(parts.Legs[pair], parts.Hang, parts.Ankle, side, pair, Add(_craft, parts.Thighs[pair]), Add(_craft, parts.Shins[pair]), Add(_craft, parts.Feet[pair]));
         }
+    }
+
+    private void PlaceConsole(DragonflyShape.Seat seat)
+    {
+        var at = Fit?.Panel(seat.Panel, _shape.Size) ?? seat.Panel;
+        _console!.Transform = at;
+        var top = at * new Vector3(0, 0, -0.03f);
+        var way = seat.Foot - top;
+        _stalk!.Transform = new Transform3D(Basis.LookingAt(way, Vector3.Forward) * Basis.FromScale(new Vector3(1, 1, way.Length())), top);
     }
 
     private static MeshInstance3D Add(Node3D parent, Mesh mesh)
@@ -108,7 +156,8 @@ public partial class Dragonfly : Node3D
     /// <summary>Moves all parts the way the drone flies or stands.</summary>
     /// <param name="ground">Surface around the drone, in the units and around the origin of <paramref name="s"/>; null for a drone far away.</param>
     /// <param name="lamps">Brightness of the headlights, 0 to 1.</param>
-    public void Pose(in DroneState s, Func<float, float, float>? ground, float lamps, double delta)
+    /// <param name="clock">Time of day for the instruments.</param>
+    public void Pose(in DroneState s, Func<float, float, float>? ground, float lamps, string clock, double delta)
     {
         float dt = (float)Math.Min(delta, 0.05);
         float Follow(float rate) => 1 - MathF.Exp(-rate * dt);
@@ -148,10 +197,20 @@ public partial class Dragonfly : Node3D
         _dish.EmissionEnergyMultiplier = 0.05f + 1.6f * lamps;
         if (_shape.Cockpit is { } cockpit)
         {
-            Eye = Position + _craft.Transform * (_head.Transform * cockpit.Eye);
-            _pilot!.Visible = _bulbs.Visible = !Inside; // the position lamps would dazzle the pilot
+            Eye = Position + _craft.Transform * (_head.Transform * (cockpit.Eye + (Fit?.EyeShift ?? Vector3.Zero) / _shape.Size));
+            _pilot!.Visible = _bulbs.Visible = _frames!.Visible = !Inside; // the position lamps would dazzle the pilot
+            _slimFrames!.Visible = Inside;
             _cabin!.Visible = lamps > 0.001f;
             _cabin.LightEnergy = (Inside ? 0.15f : 0.7f) * lamps; // from inside, a bright frame would hide the night
+            // From outside, the stick stays in the hand of the pilot.
+            var held = s.Phase == FlightPhase.Landed ? Vector2.Zero : new Vector2(s.Tilt.Y, s.Lean) * (Inside ? 0.16f : 0.03f);
+            _stick!.Rotation = new Vector3(-held.X, 0, -held.Y);
+            if (Inside && _instruments != null)
+            {
+                PlaceConsole(cockpit);
+                _panel!.AlbedoColor = Colors.White.Darkened(Mathf.Lerp(0.15f, 0.5f, lamps));
+                _instruments.Show(s, s.Y - (ground?.Invoke(0, 0) ?? 0), new Vector2(-s.Tilt.Y, s.Lean) * tilt, clock, delta);
+            }
         }
 
         // The tail bends against turns and lags behind when climbing. Resting, it points up.
@@ -163,6 +222,7 @@ public partial class Dragonfly : Node3D
         }
 
         MoveWings(s, down, still, speed, dt);
+        ShiftWingShadows();
 
         // Legs: folded in flight, half out when slow and close to the ground.
         float below = ground?.Invoke(0, 0) ?? s.Y - s.Craft.Clearance + s.Sunk;
@@ -180,6 +240,28 @@ public partial class Dragonfly : Node3D
             float gap = leg.Move(at, up, yaw, inverse, _unfold);
             if (still) FootGap = Math.Max(FootGap, gap * _shape.Size);
         }
+    }
+
+    /// <summary>
+    /// Shadows of the beating wings would flicker on the whole cockpit. Seen from inside, copies of the wings cast them instead, which are
+    /// moved along the light until they are past the craft: the shadow on the ground stays the same, and none falls on the craft.
+    /// </summary>
+    private void ShiftWingShadows()
+    {
+        const float past = 3.5f;
+        bool shift = Inside && _stroke > 0.05f;
+        for (int i = 0; i < _wings.Length; i++)
+        {
+            if (shift != _shifted)
+            {
+                _wings[i].Node.CastShadow = shift ? GeometryInstance3D.ShadowCastingSetting.Off : GeometryInstance3D.ShadowCastingSetting.On;
+                _wingShadows[i].Visible = shift;
+            }
+            if (!shift) continue;
+            var at = _wings[i].Node.GlobalTransform;
+            _wingShadows[i].GlobalTransform = at with { Origin = at.Origin + Light * past };
+        }
+        _shifted = shift;
     }
 
     private void MoveWings(in DroneState s, float down, bool still, float speed, float dt)
@@ -201,7 +283,7 @@ public partial class Dragonfly : Node3D
         }
     }
 
-    private readonly record struct Wing(Node3D Node, int Side, bool Hind);
+    private readonly record struct Wing(MeshInstance3D Node, int Side, bool Hind);
 
     /// <summary>
     /// One leg with three parts, like those of a real dragonfly. All hips sit close together behind the head. In flight the
