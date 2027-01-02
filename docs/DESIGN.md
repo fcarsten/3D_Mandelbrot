@@ -85,7 +85,8 @@ minutes by default; the sun sets at about 19:10. The moon is always full, opposi
 any time. One light serves both, as its shadows are expensive: it changes over at dusk, when neither shines. Clouds catch the sun
 longer than the land. At night, light of a fixed blue colour replaces most of the light from the sky, as the land would be black
 otherwise, and the eyes of the dragonfly are headlights. Stars turn with the sky. Looks with a light of their own (Neon night, Relief model) have no
-time of day. Nothing in the rules depends on the time, so it is not part of the world state. Tests stop the clock.
+time of day. Nothing in the rules depends on the time, so it is not part of the world state; the daily contract
+planned for Courier will change that. Tests stop the clock.
 
 **Mist and haze** (`mist.gdshaderinc`) are the same for land and plants. Whatever stands on the land needs them, or it seems to float.
 
@@ -159,6 +160,11 @@ checks both.
 
 Besides `Step`, a `GameMode` can limit the scales a player may zoom to (`ZoomRange`) and take over the controls (`Steer`),
 for example for an automatic dive. Both run where the drone is flown.
+
+Other features for games: a start standing on the ground (`StartPoint.Standing`), a scale that can always be returned to (`ZoomRange.Open`), a fixed shape of the
+land (`Tuning.LockLand`), areas without plants (`Scatter.Clearings`), things on the land in its mist and light (`GameView.Materials`), and a list of choices (`ChoicePanel`).
+Whatever a game searches for by calculation, such as places for settlements, is found by the host alone and kept as state, as the last digit may differ between
+computers.
 
 - **Fixed ticks.** The world advances 60 times per second, whatever the display does. The display blends
   between the last two ticks; only the view direction is newer, so that turning feels immediate.
@@ -376,7 +382,7 @@ screen; with a fixed limit, screens with 60 Hz would always get the slowest.
 |---|---|---|
 | M0 to M2 | Technology, look, endless zoom | Done |
 | M3 | Drone, cameras, HUD, engine for games | Done |
-| Courier | Main game: deliveries, treasures, one tank ([prototype](COURIER-PROTOTYPE.md)) | Step 1 built: settlements, zones, tank |
+| Courier | Main game: deliveries, daily contract, emergencies, treasures, one tank ([idea](Courier-Game-Idea.md), [prototype](COURIER-PROTOTYPE.md)) | Steps 1 to 3 built: ten settlements, tank, several parcels, map of the world |
 | Descent | First step: energy, gates, sonar | Built, parked; replaced by Courier as the main game |
 | Roam | Ground-bound, zoom as fast travel | Experiment, to be judged by playing |
 | Tunnels | Below an upside-down landscape | Experiment, to be judged by playing |

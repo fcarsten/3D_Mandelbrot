@@ -11,13 +11,14 @@ All tasks are in [COURIER-PROTOTYPE.md](COURIER-PROTOTYPE.md), section 6.
 - [ ] Passing over a settlement: an intuitive way to stay zoomed out. Idea: whoever holds LB or climbs passes over, whoever lets go is taken in
 - [ ] In a small window the list of controls covers the lower part of the map
 - [ ] To judge by playing step 3: does planning a route make a difference? Pay of long ways, size of the hold, time limits
-- [ ] Parcels cannot be given back or thrown away. Needed?
 - [ ] A new world with another seed on request (`Courier(seed)`); where to choose it
 - [ ] Step 4: storms and winds at travel scale
-- [ ] To decide: faster time when zoomed out; emergency missions by radio, with reputation. See "Ideas to consider" in
+- [ ] To decide: details of the daily contract, and whether it comes before the emergencies. See "The daily contract" in
       [Courier-Game-Idea.md](Courier-Game-Idea.md)
-- [ ] Step 5: treasures and sonar
-- [ ] Step 6 to 8: progress, mood, balance
+- [ ] Step 5: daily contract, time of day in the rules, saved game
+- [ ] Step 6: emergencies by radio, reputation, dropping parcels
+- [ ] Step 7: treasures and sonar, rescue of lost divers
+- [ ] Step 8 to 10: progress, mood, balance
 
 ## Waiting for the owner
 
@@ -48,7 +49,7 @@ To judge by playing:
 Later:
 
 - [ ] Phases of the moon, shooting stars, fireflies, crickets at night; glowing plants or windows
-- [ ] Each player has a clock of their own. With several players, the time of day must become part of the world
+- [ ] Each player has a clock of their own. With several players, the time of day must become part of the world. Courier needs this for the daily contract
 - [ ] Flying above or through clouds. They keep a height of 300 m above the drone now
 - [ ] The drone gets no mist, unlike land and plants
 - [ ] Once, a frame of 137 ms was seen in a dive. The usual hitches of about 20 ms were memory clean-ups and are gone; watch

@@ -10,9 +10,12 @@ One question: **is it fun to decide, with a parcel on board, whether to dive for
 - sometimes takes a detour for a treasure during a delivery, and sometimes decides against it,
 - wants "just one more delivery" after the third one.
 
+After step 2 the owner found that the loop works but offers few choices, which make little difference. So a second question comes before the
+treasures: **does planning a route make a difference?** The steps 3 to 6 are about that.
+
 | In | Not in |
 |---|---|
-| Ten settlements made of simple shapes | Shops, museum, characters, story, communities that grow |
+| Ten settlements made of simple shapes | Shops, museum, characters besides voices on the radio, story, communities that grow |
 | Four kinds of cargo, several parcels in a small hold | Combat, pirates, monsters |
 | One energy tank for travel, dives and boost | The large dragonfly (the next step after the prototype) |
 | Sonar and one kind of treasure | Maps to treasures, museum pieces |
@@ -20,7 +23,7 @@ One question: **is it fun to decide, with a parcel on board, whether to dive for
 
 ## 2. How it plays
 
-1. Standing on the pad of a settlement, the player sees a board with three jobs, chooses one and takes off.
+1. Standing on the pad of a settlement, the player sees a board with four jobs and a map of the world, takes as many as fit into the hold, and plans a route.
 2. They fly slowly for free, or zoom out to travel fast, which drains the tank.
 3. On the way the sonar chimes: a treasure lies nearby. Following it costs time, diving costs energy that fast travel would need.
 4. They land on the pad of the destination. Pay depends on the distance, the time and the state of the cargo.
@@ -83,8 +86,8 @@ Starting values, to be tuned by playing. A doubling is a factor of 2 in scale: 1
 | Dive | 0.3 per doubling and second. About 50 for a dive of half a minute to 50× |
 | Tank | 100, filled at settlements for 0.2 credits per unit, by itself while standing there, as far as the money lasts |
 
-So one trip of 1 to 3 km and one dive just fit into a tank, but not two dives. That is the intended choice. The longest way, 4.3 km, leaves
-no energy for a dive of that length.
+So one trip of 1 to 3 km and one dive just fit into a tank, but not two dives. That is the intended choice. A full tank lasts for about
+6.4 km at 10×, so longer ways need a stop or a part at home scale, and leave nothing for a dive.
 
 ### Settlements
 
@@ -95,7 +98,8 @@ no energy for a dive of that length.
   sight. The seed chooses among the cells in rings from 2 to 14 km around the first settlement, at least 1.3 km apart, and also name and size. Ten take 0.1 to 0.4 s.
 - **They are state**, written by `Courier.Write`. Only the host searches, as the last digit of the results might differ between computers.
   `SettlementFinder.Find` also works during a game, so founding a settlement only means adding one to the list.
-- Everybody gets the same seed for now, so that players can talk about places.
+- Everybody gets the same seed for now, so that players can talk about places. Another one for a new world on request is planned.
+- The first three stay chosen by hand, as rules can check that a place is flat, but not that it is beautiful.
 - Only the destinations and the two nearest settlements are marked with their names; all have a beam.
 - Display: a landing pad, up to 10 simple houses, a mast with a light and a wind wheel. Each stands on the drawn land (`Host.Surface`) and is scaled by
   `home unit / view unit`. From 90 m on, a beam of light with name and distance
@@ -126,9 +130,10 @@ travel, a living one on the same flight cannot stand it.
 - Diving is allowed with every cargo. The game never forbids a bad idea; it only costs money.
 - **Pay** = 20 + 25 per km, times the factor of the kind (2 for urgent ones), times the state of the cargo (1 down to 0.2). Late parcels lose pay
   gradually, down to half, which they reach when they are late by the whole time allowed.
-- **Time:** 60 s plus twice the calm flight; for urgent ones 30 s plus a third of it. That is 3 to 8 minutes, and 53 to 102 s. The bot needs 22 to 34 s with fast travel.
+- **Time:** 60 s plus twice the calm flight; for urgent ones 30 s plus a third of it. For 1.4 km that is 3:11 minutes, or 53 s;
+  for 12 km about 20 minutes, or 230 s. The bot needs 22 s for 1.4 km and 34 s for 4.3 km with fast travel.
 - **Delivery** is landing within 15 m of the pad. Landing exists in the engine already.
-- **Board:** opens by itself on the pad when no parcel is on board. D-pad or arrows up and down choose, A or Enter accepts (Next, Previous and Action in the rules).
+- **Board:** opens by itself on the pad. D-pad or arrows up and down choose, A or Enter accepts (Next, Previous and Action in the rules).
 - **Map of the world** (`CourierMap`): beside the board, and in flight with Y or Space. Shows settlements, parcels on board with the time left, the circle that
   the energy allows at 10×, and for the offer being read the way to it, and the jobs that wait there with their pay.
 - The destination is marked in gold, the other settlements faintly.
@@ -160,9 +165,9 @@ no energy, so there is always a way out of debt.
 
 | Part | Place | Content |
 |---|---|---|
-| Rules | `src/Mandel.Games/Courier.cs`, `CourierJobs.cs`, `CourierTreasures.cs`, `Settlement.cs` | Zones, energy, jobs, treasures, upgrades, `Write` / `Read` |
+| Rules | `src/Mandel.Games/Courier.cs`, `CourierJobs.cs`, `Settlement.cs`, `SettlementFinder.cs`; planned: `CourierTreasures.cs` | Zones, energy, jobs, treasures, upgrades, `Write` / `Read` |
 | Bot | `src/Mandel.Games/CourierBot.cs` | Plays through the normal controls, for tests |
-| Display | `game/Games/CourierView.cs`, `SettlementView.cs` | Houses, parcel, treasure, texts, sounds |
+| Display | `game/Games/CourierView.cs`, `CourierMap.cs`, `SettlementView.cs`, `SettlementShape.cs`, `PadPaint.cs` | Board, map, houses, parcel, treasure, texts, sounds |
 | Entry | `game/Main.cs` | `game=courier`, with its own file for sliders (`Tuning.Profile`) |
 
 **State**
@@ -170,7 +175,7 @@ no energy, so there is always a way out of debt.
 - *Per player:* energy, whether the zoom has been released at home scale, credits, debt, parcels with their state and deadline, treasures on board, upgrades, last settlement.
 - *Shared:* settlements, offers of each settlement, treasures found near players, cells already emptied.
 
-All of it is written by `Courier.Write`. Rules run on the host, and each player has a job of their own, so several players stay possible. They share the offers.
+All of it is written by `Courier.Write`. Rules run on the host, and each player has parcels of their own, so several players stay possible. They share the offers.
 
 **What the existing hooks do**
 
@@ -179,7 +184,7 @@ All of it is written by `Courier.Write`. Rules run on the host, and each player 
 | `ZoomRange` | Limits by zone, upgrades and nearness of settlements |
 | `Steer` | Zooms back with an empty tank, keeps height below 30 m, removes boost without energy |
 | `Place` | Rescue, and loading a game |
-| `Bumped`, `TouchedDown` | Fragile cargo, delivery |
+| `Player.Impact`, `DroneState.Phase` | Fragile cargo, delivery. The impact is known only where the drone is flown; over a network it would have to be sent along |
 
 **New in the engine,** all without knowledge of the game:
 
@@ -209,17 +214,22 @@ Each step ends with something to play. Size is relative.
 | 2. Deliveries | Board, cargo, pay, filling the tank, rescue | Medium |
 | 3. Routes | Ten settlements from a seed, several parcels, map of the world | Large |
 | 4. Travel | Storms and winds when zoomed out, seen on the map | Medium |
-| 5. Treasures | Sonar, dive, take, sell | Medium |
+| 5. Daily contract | Lists of mandatory deliveries, time of day as part of the rules, saved game | Large |
+| 6. Emergencies | Calls by radio, deliveries, stranded pilots, reputation, dropping parcels | Medium |
+| 7. Treasures | Sonar, dive, take, sell; rescue of lost divers | Medium |
 | **Decision** | **The owner plays. Is the choice between parcel and treasure fun?** If not, change the rules before building more | |
-| 6. Progress | Upgrades, saved game | Medium |
-| 7. Mood | Looks of the zones, sounds, parcel between the legs | Medium |
-| 8. Balance | Values tuned by playing, merge into `main` decided | Small |
+| 8. Progress | Upgrades | Medium |
+| 9. Mood | Looks of the zones, sounds, parcel between the legs | Medium |
+| 10. Balance | Values tuned by playing, merge into `main` decided | Small |
+
+The order of travel, emergencies, treasures and lost divers is decided. The place of the daily contract is a suggestion: before the emergencies, as
+these are meant to upset a plan, and the contract gives the player one.
 
 **Risks**
 
 | Risk | How it is met |
 |---|---|
-| Flying between settlements is dull | Seen in step 2: the loop works, but there were few choices. Hence steps 3 and 4. Cargo that changes the flying, a way along the coast |
+| Flying between settlements is dull | Seen in step 2: the loop works, but there were few choices. Hence steps 3 to 6. Cargo that changes the flying, a way along the coast |
 | The tank does not force a choice | All values in one place, and a bot that reports pay and energy per minute for different ways of playing |
 | Players cannot find the treasure in a dive | The sonar goes on in the dive; the direction can be bought |
 | Houses float or sink on uneven land | Choose flat places; foundations reach into the ground |
@@ -266,32 +276,51 @@ Dangers come from the world itself, and the map warns of them. Monsters later, i
 - [ ] An intuitive way to pass over a settlement without being taken in
 - [ ] Bot and tests
 
-### Step 5: treasures
+### Step 5: daily contract
+
+Idea and suggestions in [Courier-Game-Idea.md](Courier-Game-Idea.md), "The daily contract". The details are still to be decided.
+
+- [ ] Time of day as state of the world; slider and key for it locked in Courier
+- [ ] Lists to choose from in the morning, checked for being possible; unit tests, also by bot
+- [ ] Parcels that wait at settlements, apart from the offers; marked on the map
+- [ ] Reckoning at the end of the day: pay, bonus, penalty within the limit of debt; rest until morning
+- [ ] Engine: saving and loading; Courier saves at each landing in a settlement. Test: damaged file, file of an older version
+
+### Step 6: emergencies
+
+- [ ] Radio: calls with a time limit to answer; only ones that can be managed, never two at once
+- [ ] Emergency deliveries, stranded pilots at home scale
+- [ ] Dropping a parcel, at a price
+- [ ] Reputation per settlement: offers, pay, price of energy; shown on the board
+- [ ] Storms as the cause of calls
+
+### Step 7: treasures
 
 - [ ] `CourierTreasures.cs`: cells, search in the background, the same result for everyone; unit tests
 - [ ] Sonar with direction for energy; other sound for too deep ones
 - [ ] Display at depth, taking, selling
 - [ ] Measure the frame time near a treasure, where the land needs more iterations
 - [ ] Bot dives during a delivery; report of pay and energy per minute with and without dives
+- [ ] Rescue of lost divers, found by sonar
 - [ ] **The owner plays and decides**
 
-### Step 6: progress
+### Step 8: progress
 
 - [ ] Upgrades on the board
-- [ ] Engine: saving and loading; Courier saves at each landing in a settlement. Test: damaged file, file of an older version
 
-### Step 7: mood
+### Step 9: mood
 
 - [ ] Engine: mixing looks, factor for plants; looks of the three zones
 - [ ] Parcel between the legs, sounds for job, delivery, sonar and warnings
 
-### Step 8: balance
+### Step 10: balance
 
 - [ ] Tune the values; update this document with the final ones
-- [ ] Rows for Courier in the test table of `AGENTS.md`, commands in `README.md`, section in `DESIGN.md`
+- [ ] Section in `DESIGN.md`
 - [ ] Full checks, and the decision about `main`
 
 ## 7. After the prototype
 
 The large dragonfly with a cargo hold as an upgrade (the craft is fixed per game today and must become a choice per player), more
-settlements, communities that grow and turn the desert around them green, characters on the radio, museum, special missions.
+settlements, communities that grow and turn the desert around them green, characters, museum. Settlements founded during the game
+are possible already (`SettlementFinder.Find`).
