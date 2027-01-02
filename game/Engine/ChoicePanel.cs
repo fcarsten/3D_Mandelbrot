@@ -24,6 +24,12 @@ public partial class ChoicePanel : Control
         Visible = false;
     }
 
+    /// <summary>Width that something at the right of the panel needs, so that both together are in the middle.</summary>
+    public float Beside { get; set; }
+
+    /// <summary>The panel on the screen.</summary>
+    public Rect2 Area => new(Position, Size * Scale);
+
     /// <summary>Call in each frame in which it is needed; an empty list hides it.</summary>
     /// <param name="foot">Below the lines.</param>
     public void Show(string title, ReadOnlySpan<Choice> lines, int selected, string foot, string keys)
@@ -34,7 +40,7 @@ public partial class ChoicePanel : Control
         var screen = GetViewportRect().Size;
         float scale = Math.Clamp(screen.Y / 900, 0.8f, 2);
         Scale = Vector2.One * scale;
-        Position = new Vector2((screen.X - size.X * scale) / 2, Math.Max(150, screen.Y * 0.2f));
+        Position = new Vector2((screen.X - size.X * scale - Beside) / 2, Math.Max(150, screen.Y * 0.2f));
         if (size == Size && title == _title && foot == _foot && keys == _keys && selected == _selected && lines.SequenceEqual(_lines)) return;
         (Size, _title, _foot, _keys, _selected, _lines) = (size, title, foot, keys, selected, lines.ToArray());
         QueueRedraw();

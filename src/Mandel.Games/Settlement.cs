@@ -11,12 +11,13 @@ namespace Mandel.Games;
 public readonly record struct House(float X, float Z, float Lift, float Turn, int Kind);
 
 /// <summary>A place where people live, with a pad to land on. Fixed in the plane, and made for one scale, <see cref="Courier.HomeWidth"/>.</summary>
-public sealed record Settlement(string Name, BigComplex Pad)
+/// <param name="Size">Most houses it may have.</param>
+public sealed record Settlement(string Name, BigComplex Pad, byte Size = 10)
 {
     public const float Radius = 45; // up to where houses stand
-    private const int MostHouses = 10;
 
-    public static IReadOnlyList<Settlement> All { get; } =
+    /// <summary>Chosen by hand, around the place where players start. All others come from <see cref="SettlementFinder"/>.</summary>
+    public static IReadOnlyList<Settlement> First { get; } =
         [At("Seahorse Landing", -242, 198), At("Fernhook", 139, 1521), At("Spiral Reach", -59, -2745)];
 
     /// <param name="x">In units at home scale, relative to the middle of the region.</param>
@@ -29,13 +30,26 @@ public sealed record Settlement(string Name, BigComplex Pad)
     /// <summary>Distance from a viewpoint in units at home scale, whatever its own scale.</summary>
     public double Distance(Viewpoint from) => View.OffsetTo(from.Point).Magnitude;
 
+    public void Write(BinaryWriter w)
+    {
+        w.Write(Name);
+        View.Write(w);
+        w.Write(Size);
+    }
+
+    public static Settlement Read(BinaryReader r)
+    {
+        string name = r.ReadString();
+        return name.Length is > 0 and < 40 ? new Settlement(name, Viewpoint.Read(r).Point, r.ReadByte()) : throw new InvalidDataException("Bad name");
+    }
+
     /// <summary>Places for houses on dry and gentle land. The same for everyone with the same rules.</summary>
     public House[] Houses(Rules rules)
     {
         const float apart = 11, corner = 2.5f;
         var (ground, view) = (new ComputedGround(View, () => rules), View);
         var houses = new List<House>();
-        for (int i = 0; i < 90 && houses.Count < MostHouses; i++)
+        for (int i = 0; i < 90 && houses.Count < Size; i++)
         {
             float away = 13 + (Radius - 13) * MathF.Sqrt(i / 90f), angle = i * 2.4f;
             var at = new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * away;

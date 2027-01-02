@@ -16,6 +16,9 @@ public partial class MapView : Control
     private readonly ShaderMaterial _material = new();
     private readonly ColorRect _land = new() { MouseFilter = MouseFilterEnum.Ignore };
 
+    /// <summary>While the game shows a map of its own.</summary>
+    public bool Replaced { get; set; }
+
     /// <summary>Distances, marks and the drone.</summary>
     public Control Signs { get; } = new() { MouseFilter = MouseFilterEnum.Ignore };
     private readonly List<(Vector2 At, Color Color)> _marks = [];
@@ -36,7 +39,7 @@ public partial class MapView : Control
     public void Show(in DroneState s, float heading, Terrain terrain, Tuning tuning, IEnumerable<(Vector3 At, Color Color)> marks)
     {
         int size = (int)tuning.Map.Value;
-        Visible = size != Off && terrain.HasGround;
+        Visible = size != Off && !Replaced && terrain.HasGround;
         if (!Visible) return;
         var screen = GetViewportRect().Size;
         float diameter = size == Small ? Math.Min(300, screen.Y * 0.42f) : screen.Y * 0.86f;

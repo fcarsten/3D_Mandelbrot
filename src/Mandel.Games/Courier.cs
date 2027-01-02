@@ -10,6 +10,8 @@ public sealed record Accepted(int Player, Job Job) : WorldEvent(Player);
 
 /// <param name="Pay">What the player got, before paying back debts.</param>
 public sealed record Delivered(int Player, Job Job, int Pay, bool Late) : WorldEvent(Player);
+/// <summary>The chosen parcel does not fit into the hold.</summary>
+public sealed record NoRoom(int Player) : WorldEvent(Player);
 public sealed record Rescued(int Player) : WorldEvent(Player);
 
 /// <summary>Where a player is, by scale.</summary>
@@ -34,9 +36,10 @@ public sealed class Carrier
 
     public float Credits = Courier.FirstCredits, Debt;
 
-    /// <summary>The parcel on board, its state from 1 down to <see cref="Courier.WorstCondition"/>, and the seconds left, negative when late.</summary>
-    public Job? Job;
-    public float Condition = 1, Left;
+    public readonly List<Parcel> Parcels = [];
+
+    /// <summary>Places taken in the hold, of <see cref="Courier.HoldSize"/>.</summary>
+    public int Load => Parcels.Sum(p => p.Job.Size);
 
     /// <summary>Seconds in which pressing Action again calls the rescue.</summary>
     public float Asking;
@@ -51,7 +54,9 @@ public sealed class Carrier
 /// Standing on a pad, Next and Previous choose a job and Action takes it; elsewhere, Action pressed twice calls the rescue.
 /// See docs/COURIER-PROTOTYPE.md.
 /// </summary>
-public sealed class Courier : GameMode
+/// <param name="seed">Decides where settlements are, and which jobs they offer.</param>
+/// <param name="settlements">How many there are at the start.</param>
+public sealed class Courier(int seed = 1, int settlements = 10) : GameMode
 {
     public const double HomeWidth = 1e-2;
     public const float Tank = 100;
@@ -67,13 +72,21 @@ public sealed class Courier : GameMode
     public const float FirstCredits = 20, EnergyPrice = 0.2f, RescuePrice = 40, MostDebt = 100;
     public const float WorstCondition = 0.2f;
     public const float FragileSpeed = 25;     // above which fragile cargo suffers
+    public const int HoldSize = 4;               // places for parcels
+    public const int Offers = 4;              // at each settlement
     private const float TimeToConfirm = 5;
+    private const int MostSettlements = 250;
 
     private readonly SortedDictionary<int, Carrier> _carriers = [];
-    private readonly int[] _rounds = new int[Settlement.All.Count]; // decides about the offers of each settlement
+    private readonly List<Settlement> _settlements = [];
+    private readonly List<Offer[]> _offers = []; // of each settlement
+    private readonly Random _random = new(seed);
+    private int _now; // tick
 
-    /// <summary>The offers of a settlement.</summary>
-    public Job Offer(int settlement, int slot) => Job.Offer(settlement, _rounds[settlement], slot);
+    public IReadOnlyList<Settlement> Settlements => _settlements;
+
+    /// <summary>A job waiting at a settlement, or null if that line of the board is empty now.</summary>
+    public Job? Offer(int settlement, int slot) => _offers[settlement][slot] is var o && o.From <= _now ? o.Job : null;
 
     public override string Id => "courier";
 
@@ -89,18 +102,38 @@ public sealed class Courier : GameMode
     }
 
     /// <summary>The nearest settlement and its distance in units at home scale.</summary>
-    public static (int Index, double Distance) Nearest(in DroneState s)
+    public (int Index, double Distance) Nearest(in DroneState s)
     {
         var (best, distance) = (0, double.MaxValue);
-        for (int i = 0; i < Settlement.All.Count; i++)
-            if (Settlement.All[i].Distance(s.View) is var d && d < distance) (best, distance) = (i, d);
+        for (int i = 0; i < _settlements.Count; i++)
+            if (_settlements[i].Distance(s.View) is var d && d < distance) (best, distance) = (i, d);
         return (best, distance);
     }
 
     public override void Joined(World world, Player player)
     {
+        if (_settlements.Count == 0) foreach (var s in new SettlementFinder(world.Rules, seed).World(settlements)) _settlements.Add(s);
+        while (_offers.Count < _settlements.Count)
+        {
+            int at = _offers.Count;
+            _offers.Add([.. Enumerable.Range(0, Offers).Select(slot => NewOffer(at, slot, 0))]);
+        }
         _carriers[player.Id] = new Carrier();
-        world.Place(player, Settlement.All[0].OnPad(Settlement.All[1]));
+        world.Place(player, _settlements[0].OnPad(_settlements[1]));
+    }
+
+    private Offer NewOffer(int at, int slot, int from) =>
+        new() { Job = Job.Random(_settlements, at, slot, _random), From = from, Until = from + _random.Next(180, 480) * World.TicksPerSecond };
+
+    /// <summary>Replaces old offers, but not before the eyes of someone who reads them.</summary>
+    private void RenewOffers()
+    {
+        for (int i = 0; i < _offers.Count; i++)
+        {
+            var board = _offers[i];
+            if (!board.Any(o => o.Until <= _now) || _carriers.Values.Any(c => c.OnPad && c.Base == i)) continue;
+            for (int k = 0; k < board.Length; k++) if (board[k].Until <= _now) board[k] = NewOffer(i, k, _now);
+        }
     }
 
     public override void Left(World world, Player player) => _carriers.Remove(player.Id);
@@ -138,7 +171,7 @@ public sealed class Courier : GameMode
     /// Brings everyone who approaches a settlement to home scale, gradually. Zoomed out, a player never sees it closer than its own radius:
     /// the scale shrinks with the distance, and may grow with it again when leaving. Who is too fast for that is slowed down.
     /// </summary>
-    private static PilotInput NearSettlement(in DroneState s, PilotInput input)
+    private PilotInput NearSettlement(in DroneState s, PilotInput input)
     {
         const float firm = 8, leaveDive = -0.6f;
         const float pace = 0.65f, drag = 0.9f; // share of the distance per second that zooming can keep up with; how quickly any craft slows down
@@ -148,7 +181,7 @@ public sealed class Courier : GameMode
             case Zone.Travel:
                 float excess = (float)(s.View.Width / HomeWidth * Settlement.Radius / Math.Max(distance, 1)); // 1 at the largest scale allowed here
                 float speed = MathF.Sqrt(s.Velocity.X * s.Velocity.X + s.Velocity.Z * s.Velocity.Z), slow = 1;
-                var way = s.View.OffsetTo(Settlement.All[index].Pad);
+                var way = s.View.OffsetTo(_settlements[index].Pad);
                 float fastest = pace * Math.Min((float)way.Magnitude, Settlement.Radius);
                 if (speed > fastest && way.Real * s.Velocity.X + way.Imaginary * s.Velocity.Z > 0)
                 {
@@ -165,6 +198,8 @@ public sealed class Courier : GameMode
 
     public override void Step(World world)
     {
+        _now = world.Tick;
+        RenewOffers();
         foreach (var p in world.Players)
         {
             var c = _carriers[p.Id];
@@ -181,7 +216,7 @@ public sealed class Courier : GameMode
                 continue;
             }
             if (!c.OnPad) Arrive(world, p, c, near);
-            if (c.Job == null) Choose(world, p, c);
+            Choose(world, p, c);
             Fill(world, p, c);
         }
     }
@@ -203,45 +238,57 @@ public sealed class Courier : GameMode
         _ => 0,
     };
 
-    /// <summary>What a delivery would bring now.</summary>
-    public static int Worth(Carrier c)
-    {
-        if (c.Job is not { } job) return 0;
-        float punctual = 1 - 0.5f * Math.Clamp(-c.Left / job.Time, 0, 1);
-        return (int)MathF.Round(job.Pay * c.Condition * punctual);
-    }
+    /// <summary>How far a player can travel with this much energy at the largest scale, in units at home scale.</summary>
+    public static float Range(float energy) => energy / Cost(Farthest) * 21 * (float)(Farthest / HomeWidth);
 
     private static void Carry(Player p, Carrier c)
     {
-        if (c.Job is not { } job) return;
-        c.Left = Math.Max(c.Left - World.TickSeconds, -job.Time);
-        float harm = Harm(job.Kind, p.State) * World.TickSeconds;
-        if (job.Kind == Cargo.Fragile) harm += Math.Min(0.3f, 0.01f * p.Impact);
-        c.Condition = Math.Max(WorstCondition, c.Condition - harm);
+        foreach (var parcel in c.Parcels)
+        {
+            parcel.Left = Math.Max(parcel.Left - World.TickSeconds, -parcel.Job.Time);
+            float harm = Harm(parcel.Job.Kind, p.State) * World.TickSeconds;
+            if (parcel.Job.Kind == Cargo.Fragile) harm += Math.Min(0.3f, 0.01f * p.Impact);
+            parcel.Condition = Math.Max(WorstCondition, parcel.Condition - harm);
+        }
     }
 
     private static void Arrive(World world, Player p, Carrier c, int settlement)
     {
         (c.OnPad, c.Base, c.Choice, c.Asking) = (true, settlement, 0, 0);
         world.Raise(new Visited(p.Id, settlement));
-        if (c.Job is not { } job || job.To != settlement) return;
-        int pay = Worth(c);
-        float back = Math.Min(c.Debt, pay / 2f);
-        c.Debt -= back;
-        c.Credits += pay - back;
-        c.Job = null;
-        world.Raise(new Delivered(p.Id, job, pay, c.Left < 0));
+        foreach (var parcel in c.Parcels.Where(x => x.Job.To == settlement).ToArray())
+        {
+            int pay = parcel.Worth;
+            float back = Math.Min(c.Debt, pay / 2f);
+            c.Debt -= back;
+            c.Credits += pay - back;
+            c.Parcels.Remove(parcel);
+            world.Raise(new Delivered(p.Id, parcel.Job, pay, parcel.Left < 0));
+        }
     }
 
     private void Choose(World world, Player p, Carrier c)
     {
         int step = (p.Pressed(Buttons.Next) ? 1 : 0) - (p.Pressed(Buttons.Previous) ? 1 : 0);
-        c.Choice = (byte)((c.Choice + step + Job.Offers) % Job.Offers);
-        if (!p.Pressed(Buttons.Action)) return;
-        var job = Offer(c.Base, c.Choice);
-        (c.Job, c.Condition, c.Left) = (job, 1, job.Time);
-        _rounds[c.Base]++;
+        c.Choice = Waiting(c.Base, c.Choice + step, step < 0 ? -1 : 1);
+        if (!p.Pressed(Buttons.Action) || Offer(c.Base, c.Choice) is not { } job) return;
+        if (c.Load + job.Size > HoldSize)
+        {
+            world.Raise(new NoRoom(p.Id));
+            return;
+        }
+        c.Parcels.Add(new Parcel(job));
+        _offers[c.Base][c.Choice] = NewOffer(c.Base, c.Choice, _now + _random.Next(60, 150) * World.TicksPerSecond);
+        c.Choice = Waiting(c.Base, c.Choice, 1);
         world.Raise(new Accepted(p.Id, job));
+    }
+
+    /// <summary>The next line with a job, starting with this one.</summary>
+    private byte Waiting(int settlement, int slot, int step)
+    {
+        for (int i = 0; i < Offers; i++)
+            if ((slot + i * step + 2 * Offers) % Offers is var k && Offer(settlement, k) != null) return (byte)k;
+        return 0;
     }
 
     private static void Fill(World world, Player p, Carrier c)
@@ -253,8 +300,8 @@ public sealed class Courier : GameMode
         if (c.Energy == Tank) world.Raise(new TankFull(p.Id));
     }
 
-    /// <summary>Back to the last settlement with a full tank, but the parcel counts as very late. What the player cannot pay becomes debt.</summary>
-    private static void CallRescue(World world, Player p, Carrier c)
+    /// <summary>Back to the last settlement with a full tank, but all parcels count as very late. What the player cannot pay becomes debt.</summary>
+    private void CallRescue(World world, Player p, Carrier c)
     {
         c.Asking = Math.Max(0, c.Asking - World.TickSeconds);
         if (!p.Pressed(Buttons.Action)) return;
@@ -267,33 +314,56 @@ public sealed class Courier : GameMode
         c.Credits -= paid;
         c.Debt = Math.Min(MostDebt, c.Debt + RescuePrice - paid);
         (c.Energy, c.Asking, c.Ready) = (Tank, 0, true);
-        if (c.Job is { } job) c.Left = -job.Time;
-        world.Place(p, Settlement.All[c.Base].OnPad(Settlement.All[c.Job?.To ?? (c.Base + 1) % Settlement.All.Count]));
+        foreach (var parcel in c.Parcels) parcel.Left = -parcel.Job.Time;
+        world.Place(p, _settlements[c.Base].OnPad(_settlements[c.Parcels.Count > 0 ? c.Parcels[0].Job.To : (c.Base + 1) % _settlements.Count]));
         world.Raise(new Rescued(p.Id));
     }
 
     public override void Write(BinaryWriter w)
     {
-        foreach (int round in _rounds) w.Write(round);
+        w.Write(_now);
+        w.Write((byte)_settlements.Count);
+        for (int i = 0; i < _settlements.Count; i++)
+        {
+            _settlements[i].Write(w);
+            foreach (var o in _offers[i])
+            {
+                o.Job.Write(w);
+                w.Write(o.From);
+                w.Write(o.Until);
+            }
+        }
         w.Write(_carriers.Count);
         foreach (var (id, c) in _carriers)
         {
             w.Write(id);
             w.Write(c.Energy);
-            w.Write(c.Base);
+            w.Write((byte)c.Base);
             w.Write(c.Ready);
             w.Write(c.OnPad);
             w.Write(c.Choice);
-            foreach (float v in (ReadOnlySpan<float>)[c.Credits, c.Debt, c.Condition, c.Left, c.Asking]) w.Write(v);
-            w.Write(c.Job != null);
-            c.Job?.Write(w);
+            foreach (float v in (ReadOnlySpan<float>)[c.Credits, c.Debt, c.Asking]) w.Write(v);
+            w.Write((byte)c.Parcels.Count);
+            foreach (var parcel in c.Parcels)
+            {
+                parcel.Job.Write(w);
+                w.Write(parcel.Condition);
+                w.Write(parcel.Left);
+            }
         }
     }
 
     public override void Read(BinaryReader r)
     {
-        var rounds = new int[_rounds.Length];
-        for (int i = 0; i < rounds.Length; i++) rounds[i] = r.ReadInt32();
+        int now = r.ReadInt32(), places = r.ReadByte();
+        if (places is < 2 or > MostSettlements) throw new InvalidDataException("Bad number of settlements");
+        var settlements = new List<Settlement>();
+        var offers = new List<Offer[]>();
+        for (int i = 0; i < places; i++)
+        {
+            settlements.Add(Settlement.Read(r));
+            offers.Add([.. Enumerable.Range(0, Offers).Select(_ => new Offer { Job = Job.Read(r, places), From = r.ReadInt32(), Until = r.ReadInt32() })]);
+        }
         int count = r.ReadInt32();
         if (count is < 0 or > 1000) throw new InvalidDataException("Bad count");
         var carriers = new SortedDictionary<int, Carrier>();
@@ -302,14 +372,22 @@ public sealed class Courier : GameMode
             int id = r.ReadInt32();
             var c = new Carrier
             {
-                Energy = Number(0, Tank), Base = r.ReadInt32(), Ready = r.ReadBoolean(), OnPad = r.ReadBoolean(), Choice = r.ReadByte(),
-                Credits = Number(0, 1e9f), Debt = Number(0, MostDebt), Condition = Number(WorstCondition, 1), Left = Number(-1e5f, 1e5f), Asking = Number(0, TimeToConfirm),
-                Job = r.ReadBoolean() ? Job.Read(r) : null,
+                Energy = Number(0, Tank), Base = r.ReadByte(), Ready = r.ReadBoolean(), OnPad = r.ReadBoolean(), Choice = r.ReadByte(),
+                Credits = Number(0, 1e9f), Debt = Number(0, MostDebt), Asking = Number(0, TimeToConfirm),
             };
-            if (c.Base < 0 || c.Base >= Settlement.All.Count || c.Choice >= Job.Offers) throw new InvalidDataException("Bad settlement or choice");
+            if (c.Base >= places || c.Choice >= Offers) throw new InvalidDataException("Bad settlement or choice");
+            for (int k = r.ReadByte(); k > 0; k--)
+                c.Parcels.Add(new Parcel(Job.Read(r, places)) { Condition = Number(WorstCondition, 1), Left = Number(-1e5f, 1e5f) });
             carriers[id] = c;
         }
-        rounds.CopyTo(_rounds, 0);
+        // Keeps known settlements, as the display recognises them by reference.
+        _now = now;
+        for (int i = 0; i < places; i++)
+            if (i >= _settlements.Count) _settlements.Add(settlements[i]);
+            else if (_settlements[i] != settlements[i]) _settlements[i] = settlements[i];
+        _settlements.RemoveRange(places, _settlements.Count - places);
+        _offers.Clear();
+        _offers.AddRange(offers);
         _carriers.Clear();
         foreach (var (id, c) in carriers) _carriers[id] = c;
 

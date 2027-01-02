@@ -9,41 +9,43 @@ public enum Cargo : byte { Ordinary, Urgent, Living, Fragile }
 /// <param name="Time">Seconds from accepting it.</param>
 public readonly record struct Job(Cargo Kind, byte Name, byte From, byte To, short Pay, float Time)
 {
-    /// <summary>At each settlement.</summary>
-    public const int Offers = 3;
-
-    private static readonly string[][] Names =
+    private static readonly (string What, int Size)[][] Goods =
     [
-        ["Letters", "Tools", "Flour", "Books", "Rope"],
-        ["Medicine", "A pump for the well", "Ice"],
-        ["Seedlings", "Bees", "Chicks"],
-        ["Glassware", "Eggs", "A grandfather clock"],
+        [("Letters", 1), ("Rope", 1), ("Tools", 2), ("Books", 2), ("Flour", 3)],
+        [("Medicine", 1), ("Ice", 2), ("A pump for the well", 3)],
+        [("Bees", 1), ("Seedlings", 2), ("Chicks", 2)],
+        [("Eggs", 1), ("Glassware", 2), ("A grandfather clock", 3)],
     ];
+    private const int SmallOrdinary = 4; // so many of the ordinary goods have a size of 2 or less
+    private const double Farthest = 12000;
     private const float HomeSpeed = 21; // of calm flight 10 m above the land, in units per second
 
-    public string What => Names[(int)Kind][Name];
+    public string What => Goods[(int)Kind][Name].What;
 
-    public static double Distance(int from, int to) => Settlement.All[from].Distance(Settlement.All[to].View);
+    /// <summary>Places it takes in the hold, 1 to 3.</summary>
+    public int Size => Goods[(int)Kind][Name].Size;
 
-    /// <summary>
-    /// One of the offers at a settlement. They follow from the number of the round alone, so that they are the same for everybody. The first
-    /// is always an ordinary one, which needs no energy, so that nobody is ever without work.
-    /// </summary>
-    public static Job Offer(int at, int round, int slot)
+    /// <summary>A job with the usual pay and time for its kind, size and distance.</summary>
+    public static Job Between(IReadOnlyList<Settlement> all, Cargo kind, int name, int from, int to)
     {
-        var random = new Random(HashCode(at, round));
-        int others = Settlement.All.Count - 1, first = random.Next(others), twist = random.Next(3);
-        int to = (at + 1 + (first + slot) % others) % Settlement.All.Count;
-        var kind = slot == 0 ? Cargo.Ordinary : (Cargo)(1 + (twist + slot) % 3);
-        int name = 0;
-        for (int i = 0; i <= slot; i++) name = random.Next(Names[(int)kind].Length);
-        double distance = Distance(at, to), way = distance / HomeSpeed;
-        double worth = kind switch { Cargo.Urgent => 2, Cargo.Living => 1.5, Cargo.Fragile => 1.3, _ => 1 };
-        return new Job(kind, (byte)name, (byte)at, (byte)to, (short)Math.Round((20 + 0.025 * distance) * worth),
+        double distance = all[from].Distance(all[to].View), way = distance / HomeSpeed;
+        double worth = kind switch { Cargo.Urgent => 2, Cargo.Living => 1.5, Cargo.Fragile => 1.3, _ => 1 } * (0.65 + 0.35 * Goods[(int)kind][name].Size);
+        return new Job(kind, (byte)name, (byte)from, (byte)to, (short)Math.Round((20 + 0.025 * distance) * worth),
             (float)Math.Round(kind == Cargo.Urgent ? 30 + 0.35 * way : 60 + 2 * way));
     }
 
-    private static int HashCode(int at, int round) => unchecked(at * 7919 + round * 104729 + 17); // System.HashCode differs in each run
+    /// <summary>
+    /// An offer at a settlement. In slot 0 it is always an ordinary, small one to a near settlement, which needs no energy, so that nobody is
+    /// ever without work. Others go anywhere, more often to nearer places.
+    /// </summary>
+    public static Job Random(IReadOnlyList<Settlement> all, int from, int slot, Random random)
+    {
+        var others = Enumerable.Range(0, all.Count).Where(i => i != from).OrderBy(i => all[from].Distance(all[i].View))
+            .Where((i, k) => k < 3 || all[from].Distance(all[i].View) < Farthest).ToArray();
+        int to = slot == 0 ? random.Next(Math.Min(3, others.Length)) : (int)(others.Length * Math.Pow(random.NextDouble(), 1.4));
+        var kind = slot == 0 ? Cargo.Ordinary : (Cargo)random.Next(slot < 3 ? 1 : 0, 4);
+        return Between(all, kind, random.Next(slot == 0 ? SmallOrdinary : Goods[(int)kind].Length), from, others[to]);
+    }
 
     public void Write(BinaryWriter w)
     {
@@ -55,10 +57,35 @@ public readonly record struct Job(Cargo Kind, byte Name, byte From, byte To, sho
         w.Write(Time);
     }
 
-    public static Job Read(BinaryReader r)
+    /// <param name="settlements">How many there are.</param>
+    public static Job Read(BinaryReader r, int settlements)
     {
         var j = new Job((Cargo)r.ReadByte(), r.ReadByte(), r.ReadByte(), r.ReadByte(), r.ReadInt16(), r.ReadSingle());
-        return (int)j.Kind < Names.Length && j.Name < Names[(int)j.Kind].Length && j.From < Settlement.All.Count && j.To < Settlement.All.Count
+        return (int)j.Kind < Goods.Length && j.Name < Goods[(int)j.Kind].Length && j.From < settlements && j.To < settlements
             && j.Pay >= 0 && j.Time is > 0 and < 1e5f ? j : throw new InvalidDataException("Bad job");
     }
+}
+
+/// <summary>A job on board.</summary>
+public sealed class Parcel(Job job)
+{
+    public Job Job { get; } = job;
+
+    /// <summary>From 1 down to <see cref="Courier.WorstCondition"/>.</summary>
+    public float Condition = 1;
+
+    /// <summary>Seconds left, negative when late.</summary>
+    public float Left = job.Time;
+
+    /// <summary>What a delivery would bring now.</summary>
+    public int Worth => (int)MathF.Round(Job.Pay * Condition * (1 - 0.5f * Math.Clamp(-Left / Job.Time, 0, 1)));
+}
+
+/// <summary>One line on the board of a settlement. Jobs wait for some minutes, then others take their place.</summary>
+public sealed class Offer
+{
+    public required Job Job;
+
+    /// <summary>First tick at which it is there, and the one at which it is replaced.</summary>
+    public int From, Until;
 }

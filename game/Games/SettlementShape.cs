@@ -2,6 +2,22 @@ using Godot;
 
 namespace MandelbrotFlyer.Games;
 
+/// <summary>Everything that settlements with roofs of the same colour share.</summary>
+internal sealed class SettlementKit(Color color)
+{
+    public const float PadSize = 7;
+    public const int Stones = 24;
+
+    public Color Color { get; } = color;
+    public Mesh[] Houses { get; } = SettlementShape.Houses(color);
+    public Mesh Post { get; } = SettlementShape.Post();
+    public Mesh Kerb { get; } = SettlementShape.Kerb(Mathf.Tau * PadSize / Stones * 0.94f);
+    public Mesh Mast { get; } = SettlementShape.Mast();
+    public Mesh Wheel { get; } = SettlementShape.Wheel();
+    public (Texture2D Paint, Texture2D Glow) Pad { get; } = PadPaint.For(color);
+    public Texture2D Smooth { get; } = PadPaint.Smooth();
+}
+
 /// <summary>
 /// Simple buildings from basic shapes, in units at home scale. The floor is at y = 0, the front looks along +z, and walls reach into the
 /// ground, as it is not level. Colours are those of the corners; their alpha is light of its own, see building.gdshader.

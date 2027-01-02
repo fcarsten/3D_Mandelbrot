@@ -1,0 +1,179 @@
+using System.Threading.Tasks;
+using Godot;
+using Mandel.Core;
+using Mandel.Engine;
+using Mandel.Games;
+
+namespace MandelbrotFlyer.Games;
+
+/// <summary>
+/// The whole world from above, with north (towards smaller imaginary parts) at the top: settlements, parcels on board, the way to the offer
+/// that is being read, what waits there, and how far the energy lasts for fast travel. Shows the part with all settlements and the player.
+/// </summary>
+internal sealed partial class CourierMap : Control
+{
+    // Part of the plane that is drawn, in km at home scale; 1 in the plane is 10 km.
+    private const float Left = -25, Top = -17, WorldWidth = 34, WorldHeight = 34;
+    private const int Pixels = 56; // per km
+
+    public static readonly Color Gold = new("ffd36b"), Pink = new("ff2ea6");
+    private static readonly Color[] Kinds = CourierView.Kinds;
+
+    private Task<byte[]>? _painting;
+    private ImageTexture? _land;
+    private Courier _game = null!;
+    private Carrier _me = null!;
+    private Vector2 _here;
+    private float _heading, _unit;
+    private Vector2 _from; // upper left corner of the shown part, in km
+    private Job? _read;
+
+    public override void _Ready()
+    {
+        MouseFilter = MouseFilterEnum.Ignore;
+        Visible = false;
+        ClipContents = true;
+        _painting = Task.Run(Paint);
+    }
+
+    /// <param name="read">The offer that is being read on the board.</param>
+    public void Show(Courier game, Carrier me, in DroneState s, float heading, Job? read, Rect2 area)
+    {
+        Visible = true;
+        (Position, Size) = (area.Position, area.Size);
+        (_game, _me, _here, _heading, _read) = (game, me, Km(s.View.Point), heading, read);
+        if (_land == null && _painting is { IsCompleted: true })
+        {
+            if (_painting.IsCompletedSuccessfully)
+            {
+                var image = Image.CreateFromData((int)WorldWidth * Pixels, (int)WorldHeight * Pixels, false, Image.Format.Rgb8, _painting.Result);
+                image.GenerateMipmaps();
+                _land = ImageTexture.CreateFromImage(image);
+            }
+            _painting = null;
+        }
+        var box = new Rect2(_here, Vector2.Zero);
+        foreach (var place in game.Settlements) box = box.Expand(Km(place.Pad));
+        float side = Math.Max(box.Size.X / Size.X, box.Size.Y / Size.Y) * 1.24f; // km per pixel; room for names
+        _unit = 1 / side;
+        _from = box.GetCenter() - Size / 2 * side;
+        QueueRedraw();
+    }
+
+    private static Vector2 Km(BigComplex point)
+    {
+        var p = point.ToComplex() * 10;
+        return new Vector2((float)p.Real, (float)p.Imaginary);
+    }
+
+    private Vector2 At(Vector2 km) => (km - _from) * _unit;
+    private Vector2 At(int settlement) => At(Km(_game.Settlements[settlement].Pad));
+
+    public override void _Draw()
+    {
+        DrawRect(new Rect2(Vector2.Zero, Size), new Color("978d79"));
+        if (_land != null)
+            DrawTextureRect(_land, new Rect2(At(new Vector2(Left, Top)), new Vector2(WorldWidth, WorldHeight) * _unit), false);
+        float k = Math.Clamp(Size.Y / 560, 0.8f, 2);
+        var here = At(_here);
+
+        float range = Courier.Range(_me.Energy) / 1000 * _unit;
+        DrawArc(here, range, 0, Mathf.Tau, 96, new Color(1, 1, 1, 0.55f), 1.5f * k, true);
+
+        foreach (var p in _me.Parcels) DrawLine(here, At(p.Job.To), new Color(Gold, 0.8f), 2 * k, true);
+        if (_read is { } read)
+        {
+            var goal = At(read.To);
+            for (int i = 0; i < Courier.Offers; i++)
+            {
+                if (_game.Offer(read.To, i) is not { } next) continue;
+                var end = At(next.To);
+                DrawLine(goal, end, new Color(Kinds[(int)next.Kind], 0.55f), 1.5f * k, true);
+                Write($"{next.Pay}", goal.Lerp(end, 0.55f), 12 * k, Kinds[(int)next.Kind]);
+            }
+            DrawDashedLine(here, goal, Colors.White, 2.5f * k, 7 * k);
+        }
+
+        var taken = new List<Rect2>();
+        for (int i = 0; i < _game.Settlements.Count; i++) taken.Add(new Rect2(At(i) - Vector2.One * 6 * k, Vector2.One * 12 * k));
+        for (int i = 0; i < _game.Settlements.Count; i++)
+        {
+            bool goal = _me.Parcels.Any(p => p.Job.To == i);
+            var at = At(i);
+            var color = goal ? Gold : Colors.White;
+            DrawCircle(at, 6.5f * k, new Color(0, 0, 0, 0.75f));
+            DrawCircle(at, 4.5f * k, color);
+            if (_read?.To == i) DrawArc(at, 10 * k, 0, Mathf.Tau, 32, Colors.White, 2 * k, true);
+            string name = _game.Settlements[i].Name;
+            if (goal) name += $" ({string.Join(", ", _me.Parcels.Where(p => p.Job.To == i).Select(p => p.Left < 0 ? "late" : CourierView.Clock(p.Left)))})";
+            WriteBeside(name, at, 13 * k, color, taken);
+        }
+
+        var (sin, cos) = MathF.SinCos(_heading);
+        Vector2 forward = new(-sin, -cos), right = new(cos, -sin);
+        Vector2[] arrow = [here + forward * 11 * k, here + (right - forward) * 7 * k, here - forward * 3 * k, here - (right + forward) * 7 * k];
+        DrawColoredPolygon(arrow, Pink);
+        DrawPolyline([.. arrow, arrow[0]], Colors.White, 1.5f * k, true);
+
+        float bar = 2 * _unit;
+        var foot = new Vector2(12 * k, Size.Y - 12 * k);
+        DrawLine(foot, foot + new Vector2(bar, 0), Colors.White, 2 * k);
+        Write("2 km", foot + new Vector2(0, -6 * k), 12 * k, Colors.White);
+        Write("Circle: range of fast travel", foot + new Vector2(bar + 14 * k, 4 * k), 12 * k, Colors.White);
+        DrawRect(new Rect2(Vector2.Zero, Size), new Color(0, 0, 0, 0.8f), false, 3);
+    }
+
+    /// <summary>Writes a name on that side of a point where it covers no other.</summary>
+    private void WriteBeside(string text, Vector2 at, float size, Color color, List<Rect2> taken)
+    {
+        float width = GetThemeDefaultFont().GetStringSize(text, HorizontalAlignment.Left, -1, (int)size).X, gap = size * 0.8f;
+        Vector2[] places = [new(gap, size * 0.35f), new(-gap - width, size * 0.35f), new(-width / 2, -gap), new(-width / 2, gap + size * 0.8f), new(gap, -size * 0.5f), new(gap, size * 1.2f)];
+        var inside = new Rect2(Vector2.Zero, Size);
+        Rect2 Cover(Vector2 p) => new(at + p - new Vector2(0, size * 0.9f), new Vector2(width, size * 1.2f));
+        var best = places.MinBy(p => taken.Count(t => t.Intersects(Cover(p))) + (inside.Encloses(Cover(p)) ? 0 : 3));
+        taken.Add(Cover(best));
+        Write(text, at + best, size, color);
+    }
+
+    private void Write(string text, Vector2 at, float size, Color color)
+    {
+        var font = GetThemeDefaultFont();
+        DrawStringOutline(font, at, text, HorizontalAlignment.Left, -1, (int)size, (int)(size * 0.4f), new Color(0, 0, 0, 0.8f));
+        DrawString(font, at, text, HorizontalAlignment.Left, -1, (int)size, color);
+    }
+
+    /// <summary>Colours the set as a sea and the land by its distance from the shore. Takes a moment, so it runs in the background.</summary>
+    private static byte[] Paint()
+    {
+        const int width = (int)WorldWidth * Pixels, height = (int)WorldHeight * Pixels, most = 400;
+        const double step = 0.1 / Pixels;
+        Color sea = new("2f6f93"), sand = new("d8c48c"), grass = new("6f9150"), rock = new("8d8068"), far = new("a39a86");
+        var picture = new byte[width * height * 3];
+        Parallel.For(0, height, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, System.Environment.ProcessorCount / 2) }, y =>
+        {
+            for (int x = 0; x < width; x++)
+            {
+                double re = Left / 10.0 + x * step, im = Top / 10.0 + y * step, a = 0, b = 0, da = 0, db = 0;
+                double q = (re - 0.25) * (re - 0.25) + im * im;
+                int n = q * (q + re - 0.25) < 0.25 * im * im || (re + 1) * (re + 1) + im * im < 0.0625 ? most : 0;
+                while (n < most && a * a + b * b < 1e4)
+                {
+                    (da, db) = (2 * (a * da - b * db) + 1, 2 * (a * db + b * da));
+                    (a, b) = (a * a - b * b + re, 2 * a * b + im);
+                    n++;
+                }
+                var c = sea;
+                if (n < most)
+                {
+                    double r = Math.Sqrt(a * a + b * b), shore = r * Math.Log(r) / Math.Sqrt(da * da + db * db) / step; // in pixels
+                    float d = (float)shore, nu = n - (float)Math.Log2(Math.Log2(r));
+                    c = sand.Lerp(grass, Mathf.SmoothStep(0.5f, 3, d)).Lerp(rock, Mathf.SmoothStep(8, 45, d)).Lerp(far, Mathf.SmoothStep(60, 300, d));
+                    c = c.Lightened(0.06f * MathF.Sin(nu * 2)).Darkened(0.05f + 0.05f * MathF.Cos(nu * 2)).Lerp(sea.Darkened(0.35f), 1 - Mathf.SmoothStep(0.1f, 0.7f, d));
+                }
+                int i = (y * width + x) * 3;
+                (picture[i], picture[i + 1], picture[i + 2]) = ((byte)c.R8, (byte)c.G8, (byte)c.B8);
+            }
+        });
+        return picture;
+    }
+}

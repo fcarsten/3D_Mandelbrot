@@ -40,6 +40,7 @@ public partial class Hud : Control
     /// <summary>Time of day, empty if it does not matter.</summary>
     public string Clock { get; set; } = "";
 
+    private float _messageOffset;
     private double _messageTime, _helpTime = 20;
 
     /// <summary>Adds what exists only in tunnels.</summary>
@@ -76,8 +77,18 @@ public partial class Hud : Control
         Place(_message, LayoutPreset.Center, HorizontalAlignment.Center);
         Place(_help, LayoutPreset.BottomRight, HorizontalAlignment.Left);
         _help.AddThemeFontOverride("font", new SystemFont { FontNames = ["Consolas", "monospace"] });
-        _message.OffsetTop -= 190;
-        _message.OffsetBottom -= 190;
+        PlaceMessages(0.5f, -190);
+    }
+
+    /// <summary>Moves the messages out of the way of something else.</summary>
+    /// <param name="share">Height in the picture, from 0 at the top to 1.</param>
+    public void PlaceMessages(float share, float offset)
+    {
+        if (_message.AnchorTop == share && _messageOffset == offset) return;
+        _message.AnchorTop = _message.AnchorBottom = share;
+        _message.OffsetTop += offset - _messageOffset;
+        _message.OffsetBottom += offset - _messageOffset;
+        _messageOffset = offset;
     }
 
     private void Place(Label l, LayoutPreset where, HorizontalAlignment align)

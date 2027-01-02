@@ -8,11 +8,15 @@ namespace MandelbrotFlyer.Games;
 /// <summary>Display and sound of <see cref="Courier"/>.</summary>
 public partial class CourierView : GameView
 {
-    private static readonly Color[] Roofs = [new("c4553a"), new("3f8f6b"), new("d09a3c")];
+    private static readonly Color[] Roofs = [new("c4553a"), new("3f8f6b"), new("d09a3c"), new("7a5a8c"), new("a8763e")];
     private static readonly Color Good = new("7dff9a"), Low = new("ffb35c");
 
     private readonly ShaderMaterial _material = new() { Shader = GD.Load<Shader>("res://shaders/building.gdshader") };
-    private SettlementView[] _settlements = [];
+    private readonly SettlementKit?[] _kits = new SettlementKit?[Roofs.Length];
+    private readonly List<SettlementView> _settlements = [];
+    private readonly CourierMap _map = new();
+    private bool _showMap = true, _stood;
+    private (int Count, int Pay, bool Late) _delivered; // in this frame
     private double _time;
     private bool _warned;
 
@@ -24,27 +28,57 @@ public partial class CourierView : GameView
     {
         if (Game.Find(Host.Me.Id) is not { } carrier) return;
         _time += delta;
-        if (_settlements.Length == 0)
+        if (_map.GetParent() == null)
         {
-            _settlements = [.. Settlement.All.Select((s, i) => new SettlementView(s, Host.World.Rules, Roofs[i % Roofs.Length], _material))];
-            foreach (var s in _settlements) AddChild(s);
+            Host.Hud.AddChild(_map);
+            Host.Hud.MoveChild(_map, 0);
         }
+        Build();
         _material.SetParameter("lamps", Host.Lamps);
-        Host.Scatter.Clearings.Clear();
-        foreach (var s in _settlements)
+        var near = _settlements.OrderBy(s => s.Place.Distance(Host.Me.State.View)).Take(4).ToArray();
+        for (int i = 0; i < _settlements.Count; i++)
         {
-            s.Show(Host, me, carrier.Job is not { } job ? Mark.Normal : s == _settlements[job.To] ? Mark.Goal : Mark.Minor, delta);
-            Host.Scatter.Clearings.Add(s.Clearing);
+            var s = _settlements[i];
+            bool close = s == near[0] || s == near[1];
+            s.Show(Host, me, carrier.Parcels.Any(p => p.Job.To == i) ? Mark.Goal : !close ? Mark.BeamOnly : carrier.Parcels.Count > 0 ? Mark.Minor : Mark.Normal, delta);
         }
+        Host.Scatter.Clearings.Clear();
+        Host.Scatter.Clearings.AddRange(near.Select(s => s.Clearing));
         ShowTexts(me, carrier);
-        ShowJob(me, carrier);
-        ShowBoard(carrier);
+        ShowParcels(me, carrier);
+        ShowBoard(me, carrier);
+        if (_delivered.Count > 0)
+            Host.Hud.Say($"Delivered{(_delivered.Count > 1 ? $" {_delivered.Count} parcels" : "")}{(_delivered.Late ? " late" : "")}: {_delivered.Pay} credits", 5);
+        _delivered = default;
+    }
+
+    /// <summary>Settlements may be added at any time.</summary>
+    private void Build()
+    {
+        var all = Game.Settlements;
+        for (int i = 0; i < all.Count; i++)
+        {
+            if (i < _settlements.Count && ReferenceEquals(_settlements[i].Place, all[i])) continue;
+            var view = new SettlementView(all[i], Host.World.Rules, _kits[i % Roofs.Length] ??= new SettlementKit(Roofs[i % Roofs.Length]), _material);
+            AddChild(view);
+            if (i == _settlements.Count) _settlements.Add(view);
+            else
+            {
+                _settlements[i].QueueFree();
+                _settlements[i] = view;
+            }
+        }
+    }
+
+    public override void _UnhandledInput(InputEvent e)
+    {
+        if (e.IsPressed() && !e.IsEcho() && e is InputEventKey { PhysicalKeycode: Key.Space } or InputEventJoypadButton { ButtonIndex: JoyButton.Y }) _showMap = !_showMap;
     }
 
     private void ShowTexts(in DroneState me, Carrier carrier)
     {
         var zone = Courier.ZoneOf(me);
-        var (near, distance) = Courier.Nearest(me);
+        var (near, distance) = Game.Nearest(me);
         bool low = carrier.Energy < 20;
         var bar = low ? _time % 0.6 < 0.3 ? Colors.Red : Low : Good;
         Host.Hud.SetGauge("Energy", carrier.Energy / Courier.Tank, null, bar);
@@ -54,13 +88,13 @@ public partial class CourierView : GameView
         {
             Zone.Travel => $"Fast travel, {scale:0.0} times out",
             Zone.Dive => $"Dive, {1 / scale:0.0} times in",
-            _ => distance < Courier.NoDiving ? Settlement.All[near].Name : "Home scale",
+            _ => distance < Courier.NoDiving ? Game.Settlements[near].Name : "Home scale",
         };
         string advice = zone != Zone.Home ? carrier.Energy <= 0 ? "The tank is empty. Back to home scale." : $"{Courier.Cost(me.View.Width):0.0} energy per second"
             : pad && me.Phase == FlightPhase.Landed ? carrier.Energy >= Courier.Tank ? "The tank is full" : carrier.Credits > 0 ? "Filling the tank" : "No money to fill the tank"
             : pad ? "Keep going down to land" : low ? "Land at a settlement to fill the tank" : "";
         Host.Hud.SetGameText($"{where}      {Money(carrier)}\n{advice}");
-        Host.Hud.SetHint("Names and arrows show the way to the other settlements\nLB / Z: fast travel      RB / X: dive      Back / Enter: call the rescue");
+        Host.Hud.SetHint(carrier.OnPad ? "" : "Y / Space: map of the world\nLB / Z: fast travel      RB / X: dive      Back / Enter: call the rescue");
 
         if (Host.Me.State.ZoomStop == ZoomStop.NotAllowed) Host.Hud.Say(Reason(zone), 0.7); // instead of the general message
         if (carrier.Energy is > 0 and < 20 && zone != Zone.Home)
@@ -73,55 +107,81 @@ public partial class CourierView : GameView
 
     private static string Money(Carrier c) => $"{c.Credits:0} credits" + (c.Debt >= 0.5f ? $", {c.Debt:0} debt" : "");
 
-    private static string Clock(float seconds) => $"{(int)seconds / 60}:{(int)seconds % 60:00}";
+    public static string Clock(float seconds) => $"{(int)seconds / 60}:{(int)seconds % 60:00}";
 
-    private void ShowJob(in DroneState me, Carrier carrier)
+    private void ShowParcels(in DroneState me, Carrier carrier)
     {
         if (carrier.Asking > 0)
         {
-            Host.Hud.Say($"Call the rescue? Back / Enter again\nFull tank at {Settlement.All[carrier.Base].Name} for {Courier.RescuePrice:0} credits"
-                + (carrier.Job != null ? ", and your parcel will be very late" : ""), 0.1);
+            Host.Hud.Say($"Call the rescue? Back / Enter again\nFull tank at {Game.Settlements[carrier.Base].Name} for {Courier.RescuePrice:0} credits"
+                + (carrier.Parcels.Count > 0 ? ", and your parcels will be very late" : ""), 0.1);
         }
-        if (carrier.Job is not { } job)
+        if (carrier.OnPad) // the board is there
         {
             Host.Hud.SetStatus("", Colors.White);
             return;
         }
-        bool hurt = Courier.Harm(job.Kind, me) > 0.002f, late = carrier.Left < 0;
-        string left = late ? $"late by {Clock(-carrier.Left)}" : $"{Clock(carrier.Left)} left";
-        string state = job.Kind is Cargo.Living or Cargo.Fragile ? $"      condition {carrier.Condition * 100:0}%" : "";
-        string warning = !hurt ? "" : job.Kind == Cargo.Living ? "\nThey suffer up here. Zoom in!" : $"\nToo fast for this cargo. Stay below {Courier.FragileSpeed:0} m/s";
-        Host.Hud.SetStatus($"{job.What} for {Settlement.All[job.To].Name}      {left}{state}      {Courier.Worth(carrier)} credits{warning}",
-            hurt ? Low : late ? new Color("ff8f7a") : Colors.White);
-    }
-
-    private readonly Choice[] _offers = new Choice[Job.Offers];
-
-    private void ShowBoard(Carrier carrier)
-    {
-        bool open = carrier.OnPad && carrier.Job == null;
-        Host.Pilot.Choosing = open;
-        if (open)
+        string text = "", warning = "";
+        foreach (var p in carrier.Parcels)
         {
-            for (int i = 0; i < _offers.Length; i++)
-            {
-                var job = Game.Offer(carrier.Base, i);
-                string need = job.Kind switch
-                {
-                    Cargo.Urgent => "Urgent: needs fast travel",
-                    Cargo.Living => "Living: suffers in fast travel",
-                    Cargo.Fragile => $"Fragile: no bumps, and below {Courier.FragileSpeed:0} m/s",
-                    _ => "Ordinary: time for detours",
-                };
-                _offers[i] = new Choice($"{job.What} to {Settlement.All[job.To].Name}", $"{job.Pay} credits",
-                    $"{need}      {Job.Distance(job.From, job.To) / 1000:0.0} km      {Clock(job.Time)} min", Kinds[(int)job.Kind]);
-            }
+            string left = p.Left < 0 ? $"late by {Clock(-p.Left)}" : $"{Clock(p.Left)} left";
+            string state = p.Job.Kind is Cargo.Living or Cargo.Fragile ? $"   condition {p.Condition * 100:0}%" : "";
+            text += $"{p.Job.What} for {Game.Settlements[p.Job.To].Name}   {left}{state}   {p.Worth} credits\n";
+            if (Courier.Harm(p.Job.Kind, me) <= 0.002f) continue;
+            warning = p.Job.Kind == Cargo.Living ? $"{p.Job.What} suffer up here. Zoom in!" : $"Too fast for {p.Job.What.ToLowerInvariant()}. Stay below {Courier.FragileSpeed:0} m/s";
         }
-        Host.Choices.Show(Settlement.All[carrier.Base].Name, open ? _offers : [], carrier.Choice,
-            Money(carrier) + (carrier.Debt >= 0.5f ? ". Half of each pay goes into the debt" : ""), "D-pad or arrows: choose      A / Enter: take the job");
+        Host.Hud.SetStatus(text + warning, warning != "" ? Low : carrier.Parcels.Any(p => p.Left < 0) ? new Color("ff8f7a") : Colors.White);
     }
 
-    private static readonly Color[] Kinds = [new("a8d8a0"), new("ffb35c"), new("7fd6c2"), new("b9b4ff")];
+    private readonly List<Choice> _offers = [];
+
+    private void ShowBoard(in DroneState me, Carrier carrier)
+    {
+        bool open = Host.Pilot.Choosing = carrier.OnPad;
+        if (open != _stood) _showMap = _stood = open; // opens with the board, and is out of the way after taking off
+        Host.Hud.PlaceMessages(open ? 0.86f : 0.5f, open ? 0 : -190);
+        bool map = _showMap && Host.Terrain.HasGround;
+        Host.Map.Replaced = map;
+        var screen = GetViewport().GetVisibleRect().Size;
+        const float gap = 14;
+        float side = screen.Y * (open ? 0.6f : 0.57f);
+
+        _offers.Clear();
+        int selected = 0;
+        for (int i = 0; i < Courier.Offers && open; i++)
+        {
+            if (Game.Offer(carrier.Base, i) is not { } job) continue;
+            if (i == carrier.Choice) selected = _offers.Count;
+            string need = job.Kind switch
+            {
+                Cargo.Urgent => "Urgent: needs fast travel",
+                Cargo.Living => "Living: suffers in fast travel",
+                Cargo.Fragile => $"Fragile: no bumps, below {Courier.FragileSpeed:0} m/s",
+                _ => "Ordinary",
+            };
+            bool fits = carrier.Load + job.Size <= Courier.HoldSize;
+            _offers.Add(new Choice($"{job.What} to {Game.Settlements[job.To].Name}", fits ? $"{job.Pay} credits" : "no room",
+                $"{need}   {Game.Settlements[job.From].Distance(Game.Settlements[job.To].View) / 1000:0.0} km   {Clock(job.Time)} min   {job.Size} place{(job.Size > 1 ? "s" : "")}",
+                fits ? Kinds[(int)job.Kind] : new Color("7f8a93")));
+        }
+        if (open && _offers.Count == 0) _offers.Add(new Choice("No jobs at the moment", "", "Come back in some minutes", Colors.White));
+        string hold = $"Hold: {carrier.Load} of {Courier.HoldSize} places";
+        if (carrier.Parcels.Count > 0) hold += $" ({string.Join(", ", carrier.Parcels.Select(p => $"{p.Job.What} to {Game.Settlements[p.Job.To].Name}"))})";
+        Host.Choices.Beside = map ? side + gap : 0;
+        Host.Choices.Show($"{Game.Settlements[carrier.Base].Name}      {Money(carrier)}", System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_offers), selected, hold,
+            "D-pad, arrows: choose    A / Enter: take    Y / Space: map    Take off to start" + (carrier.Debt >= 0.5f ? "    Half of each pay goes into the debt" : ""));
+        if (!map)
+        {
+            _map.Visible = false;
+            return;
+        }
+        var board = Host.Choices.Area;
+        var at = open ? new Vector2(board.End.X + gap, board.Position.Y) : new Vector2(screen.X - side - gap, gap);
+        _map.Show(Game, carrier, me, Host.Pilot.Heading, open ? Game.Offer(carrier.Base, carrier.Choice) : null, new Rect2(at, new Vector2(side, side)));
+    }
+
+    /// <summary>Colours of the kinds of cargo.</summary>
+    public static readonly Color[] Kinds = [new("a8d8a0"), new("ffb35c"), new("7fd6c2"), new("b9b4ff")];
 
     private string Reason(Zone zone)
     {
@@ -143,15 +203,19 @@ public partial class CourierView : GameView
         {
             case Visited v:
                 Host.Tones.Play(523, 784, 0.5f, -12);
-                Host.Hud.Say($"Welcome to {Settlement.All[v.Settlement].Name}");
+                Host.Hud.Say($"Welcome to {Game.Settlements[v.Settlement].Name}");
                 break;
             case Accepted a:
                 Host.Tones.Play(440, 660, 0.3f, -12);
-                Host.Hud.Say($"{a.Job.What} for {Settlement.All[a.Job.To].Name}. Follow the golden mark", 4);
+                Host.Hud.Say($"{a.Job.What} for {Game.Settlements[a.Job.To].Name}", 2);
                 break;
             case Delivered d:
                 Host.Tones.Play(523, 1047, 0.9f, -8);
-                Host.Hud.Say($"Delivered{(d.Late ? " late" : "")}: {d.Pay} credits", 5);
+                _delivered = (_delivered.Count + 1, _delivered.Pay + d.Pay, _delivered.Late || d.Late);
+                break;
+            case NoRoom:
+                Host.Tones.Play(220, 180, 0.25f, -12);
+                Host.Hud.Say("No room in the hold", 2);
                 break;
             case Rescued:
                 Host.Tones.Play(330, 440, 0.8f, -10);

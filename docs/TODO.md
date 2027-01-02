@@ -10,10 +10,12 @@ All tasks are in [COURIER-PROTOTYPE.md](COURIER-PROTOTYPE.md), section 6.
 - [ ] Names of two settlements in the same direction overlap in the display
 - [ ] Passing over a settlement: an intuitive way to stay zoomed out. Idea: whoever holds LB or climbs passes over, whoever lets go is taken in
 - [ ] In a small window the list of controls covers the lower part of the map
-- [ ] To decide: several parcels at once with a limited hold, about 10 settlements chosen from a seed, a map of the world, storms; and in which
-      order with the treasures. Proposal in section 7 of [COURIER-PROTOTYPE.md](COURIER-PROTOTYPE.md)
-- [ ] Step 3: treasures; then the owner plays and decides
-- [ ] Step 4 to 6: progress, mood, balance
+- [ ] To judge by playing step 3: does planning a route make a difference? Pay of long ways, size of the hold, time limits
+- [ ] Parcels cannot be given back or thrown away. Needed?
+- [ ] A new world with another seed on request (`Courier(seed)`); where to choose it
+- [ ] Step 4: storms and winds at travel scale
+- [ ] Step 5: treasures and sonar
+- [ ] Step 6 to 8: progress, mood, balance
 
 ## Waiting for the owner
 

@@ -9,16 +9,17 @@ public class CourierTests
 
     private sealed class Session
     {
-        public readonly World World = new(new Courier()) { Rules = Rules };
+        public readonly World World = new(new Courier(settlements: 3)) { Rules = Rules };
         public readonly Player Me;
         private readonly ComputedGround _ground;
         public readonly List<WorldEvent> Events = [];
+        public Courier Game => (Courier)World.Game;
         public Carrier Carrier => ((Courier)World.Game).Find(1)!;
         public Zone Zone => Courier.ZoneOf(Me.State);
 
         public Session()
         {
-            _ground = new ComputedGround(Settlement.All[0].View, () => World.Rules);
+            _ground = new ComputedGround(Settlement.First[0].View, () => World.Rules);
             Me = World.Add(1, "Player", _ground);
             Step();
         }
@@ -36,14 +37,14 @@ public class CourierTests
         /// <summary>Goes to a place at home scale, in units from the first settlement.</summary>
         public void Jump(double x, double z)
         {
-            World.Place(Me, new StartPoint(Settlement.All[0].View.Move(x, z), 10, 0, 0));
+            World.Place(Me, new StartPoint(Settlement.First[0].View.Move(x, z), 10, 0, 0));
             for (int i = 0; i < 30; i++) Step();
         }
 
         /// <summary>A place at the coast, away from settlements.</summary>
         public void JumpToCoast()
         {
-            var view = Settlement.All[0].View;
+            var view = Settlement.First[0].View;
             for (int i = 0; i < 200; i++)
             {
                 double x = (160 + i) * Math.Cos(i * 2.4), z = (160 + i) * Math.Sin(i * 2.4);
@@ -61,13 +62,13 @@ public class CourierTests
         }
     }
 
-    public static TheoryData<int> Settlements => [.. Enumerable.Range(0, Settlement.All.Count)];
+    public static TheoryData<int> Settlements => [.. Enumerable.Range(0, Settlement.First.Count)];
 
     [Theory]
     [MemberData(nameof(Settlements))]
     public void PadsAreDryAndLevelWithRoomForHouses(int index)
     {
-        var s = Settlement.All[index];
+        var s = Settlement.First[index];
         var ground = new ComputedGround(s.View, () => Rules);
         float middle = ground.Height(s.View, 0, 0);
         for (int i = 0; i < 12; i++)
@@ -89,7 +90,7 @@ public class CourierTests
     public void BotFliesFromPadToPad(int from, int to, bool travel)
     {
         var s = new Session();
-        s.World.Place(s.Me, Settlement.All[from].Approach(Rules));
+        s.World.Place(s.Me, Settlement.First[from].Approach(Rules));
         s.Carrier.Energy = 90;
         int ticks = 0;
         float least = 100;
@@ -134,11 +135,11 @@ public class CourierTests
         var standing = s.Me.State;
         s.Run(1);
         Assert.Equal(standing.Y, s.Me.State.Y, 0.02f); // no settling to be seen
-        double before = Settlement.All[1].Distance(standing.View);
+        double before = Settlement.First[1].Distance(standing.View);
         s.Run(1, climb: 1);
         s.Run(5, forward: 1);
         Assert.Equal(FlightPhase.Flying, s.Me.State.Phase);
-        Assert.InRange(before - Settlement.All[1].Distance(s.Me.State.View), 60, 200);
+        Assert.InRange(before - Settlement.First[1].Distance(s.Me.State.View), 60, 200);
     }
 
     /// <summary>Flies towards a settlement without touching the zoom, even asking for more distance.</summary>
@@ -149,7 +150,7 @@ public class CourierTests
     public void ApproachingASettlementLeadsToHomeScaleGradually(byte style, float zoom, Buttons buttons)
     {
         var s = new Session();
-        var to = Settlement.All[1];
+        var to = Settlement.First[1];
         s.Jump(0, 900);
         s.Run(3.5, zoom: -1);
         Assert.InRange(s.Me.State.View.Width / Courier.HomeWidth, 4, 10);
@@ -177,7 +178,7 @@ public class CourierTests
         {
             s.Step(zoom: -1, forward: 1);
             double ratio = s.Me.State.View.Width / Courier.HomeWidth;
-            Assert.True(ratio <= Math.Max(1, Settlement.All[0].Distance(s.Me.State.View) / Settlement.Radius) * 1.02);
+            Assert.True(ratio <= Math.Max(1, Settlement.First[0].Distance(s.Me.State.View) / Settlement.Radius) * 1.02);
         }
         Assert.InRange(s.Me.State.View.Width / Courier.HomeWidth, 8, 10);
     }
@@ -187,7 +188,7 @@ public class CourierTests
     {
         var s = new Session();
         World w = s.World;
-        w.Place(s.Me, new StartPoint(Settlement.All[0].View.Move(0, 140) with { Width = Courier.HomeWidth / 3 }, 10, 0, 0));
+        w.Place(s.Me, new StartPoint(Settlement.First[0].View.Move(0, 140) with { Width = Courier.HomeWidth / 3 }, 10, 0, 0));
         s.Run(6);
         Assert.Equal(Zone.Home, s.Zone);
     }
@@ -211,7 +212,7 @@ public class CourierTests
     [Fact]
     public void ReturnIsPossibleFarFromAnyCoast()
     {
-        var view = Settlement.All[0].View;
+        var view = Settlement.First[0].View;
         var far = Enumerable.Range(1, 200).Select(i => (X: 20.0 * i, Z: 300.0)).First(p =>
             !new ReferenceTracker(view.Move(p.X, p.Z).Zoom(1.2)).CoastInReach(view.Move(p.X, p.Z).Zoom(1.2)));
         var s = new Session();
@@ -262,26 +263,60 @@ public class CourierTests
     }
 
     [Fact]
-    public void OffersAreVariedAndTheFirstIsAlwaysOrdinary()
+    public void WorldFromASeedIsVariedAndUsable()
     {
-        for (int at = 0; at < Settlement.All.Count; at++)
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var all = new SettlementFinder(Rules, 1).World(10);
+        Assert.InRange(clock.Elapsed.TotalSeconds, 0, 5);
+        Assert.Equal(all, new SettlementFinder(Rules, 1).World(10));
+        Assert.NotEqual(all, new SettlementFinder(Rules, 2).World(10));
+        Assert.Equal(10, all.Count);
+        Assert.Equal(10, all.Select(s => s.Name).Distinct().Count());
+        var ways = (from a in all from b in all where a != b select a.Distance(b.View)).ToArray();
+        Assert.InRange(ways.Min(), 1300, 2000);
+        Assert.InRange(ways.Max(), 9000, 25000);
+        foreach (var s in all)
         {
-            var kinds = new HashSet<Cargo>();
-            for (int round = 0; round < 50; round++)
+            var ground = new ComputedGround(s.View, () => Rules);
+            for (int i = 0; i < 12; i++)
             {
-                var jobs = Enumerable.Range(0, Job.Offers).Select(i => Job.Offer(at, round, i)).ToArray();
-                Assert.Equal(Cargo.Ordinary, jobs[0].Kind);
-                Assert.Equal(3, jobs.Select(j => j.Kind).Distinct().Count());
-                Assert.Equal(2, jobs.Select(j => j.To).Distinct().Count());
-                Assert.All(jobs, j => Assert.NotEqual(at, j.To));
-                Assert.All(jobs, j => Assert.InRange(j.Pay, 50, 300));
-                kinds.UnionWith(jobs.Select(j => j.Kind));
+                float a = MathF.Tau * i / 12, h = ground.Height(s.View, 5 * MathF.Cos(a), 5 * MathF.Sin(a));
+                Assert.InRange(h, Rules.Water + 0.5f, 100);
+                Assert.InRange(Math.Abs(h - ground.Height(s.View, 0, 0)) / 5, 0, 0.35f);
             }
-            Assert.Equal(4, kinds.Count);
+            Assert.InRange(s.Houses(Rules).Length, 5, 12);
         }
     }
 
-    /// <summary>Takes a job of one kind and delivers it by bot.</summary>
+    /// <summary>The game can add settlements later, too.</summary>
+    [Fact]
+    public void AnotherSettlementCanBeFoundedDuringTheGame()
+    {
+        var finder = new SettlementFinder(Rules, 5);
+        var all = finder.World(10);
+        var more = finder.Find(all, 3000, 9000);
+        Assert.NotNull(more);
+        Assert.All(all, s => Assert.InRange(s.Distance(more.View), 1300, 1e5));
+    }
+
+    [Fact]
+    public void OffersAreVariedAndTheFirstIsAlwaysSmallAndOrdinary()
+    {
+        var all = new SettlementFinder(Rules, 1).World(10);
+        var random = new Random(1);
+        for (int at = 0; at < all.Count; at++)
+        {
+            var jobs = Enumerable.Range(0, 200).Select(i => (Slot: i % Courier.Offers, Job: Job.Random(all, at, i % Courier.Offers, random))).ToArray();
+            Assert.All(jobs, j => Assert.NotEqual(at, j.Job.To));
+            Assert.All(jobs, j => Assert.InRange(j.Job.Pay, 40, 1200));
+            Assert.All(jobs, j => Assert.InRange(j.Job.Size, 1, 3));
+            Assert.All(jobs.Where(j => j.Slot == 0), j => Assert.True(j.Job is { Kind: Cargo.Ordinary, Size: <= 2 }));
+            Assert.Equal(4, jobs.Select(j => j.Job.Kind).Distinct().Count());
+            Assert.InRange(jobs.Select(j => j.Job.To).Distinct().Count(), 3, all.Count - 1);
+        }
+    }
+
+    /// <summary>Delivers one parcel of a kind by bot, over 1.4 km.</summary>
     [Theory]
     [InlineData(Cargo.Ordinary, false, 1, 1)]
     [InlineData(Cargo.Urgent, true, 1, 1)]
@@ -293,21 +328,56 @@ public class CourierTests
     {
         var s = new Session();
         s.Run(0.5);
-        int slot = -1;
-        for (int i = 0; slot < 0; i++)
-        {
-            slot = Enumerable.Range(0, Job.Offers).FirstOrDefault(k => ((Courier)s.World.Game).Offer(0, k).Kind == kind, -1);
-            if (slot >= 0) break;
-            Assert.True(i < 20);
-            s.Step(buttons: Buttons.Action); // takes one to see new offers
-            s.Carrier.Job = null;
-        }
-        for (int i = 0; i < 300 * World.TicksPerSecond && !s.Events.OfType<Delivered>().Any(); i++) s.Step(CourierBot.Work(s.World, s.Me, slot, travel));
+        s.Carrier.Parcels.Add(new Parcel(Job.Between(s.Game.Settlements, kind, 0, 0, 1)));
+        for (int i = 0; i < 300 * World.TicksPerSecond && !s.Events.OfType<Delivered>().Any(); i++) s.Step(CourierBot.Work(s.World, s.Me, 0, travel));
         var done = Assert.Single(s.Events.OfType<Delivered>());
         Assert.Equal(kind, done.Job.Kind);
         Assert.InRange((double)done.Pay / done.Job.Pay, least - 0.02, most);
         Assert.Equal(Courier.FirstCredits + done.Pay, s.Carrier.Credits, 1f);
-        Assert.Null(s.Carrier.Job);
+        Assert.Empty(s.Carrier.Parcels);
+    }
+
+    [Fact]
+    public void SeveralParcelsAreTakenUpToTheSizeOfTheHoldAndAllDelivered()
+    {
+        var s = new Session();
+        s.Run(0.5);
+        for (int i = 0; i < 40; i++) s.Step(buttons: i % 2 == 0 ? Buttons.Action : Buttons.Next);
+        int count = s.Carrier.Parcels.Count;
+        Assert.InRange(count, 2, 4);
+        Assert.InRange(s.Carrier.Load, 2, Courier.HoldSize);
+        Assert.Equal(count, s.Events.OfType<Accepted>().Count());
+        Assert.Equal(Courier.Offers - count, Enumerable.Range(0, Courier.Offers).Count(i => s.Game.Offer(0, i) != null));
+        for (int i = 0; i < 400 * World.TicksPerSecond && s.Events.OfType<Delivered>().Count() < count; i++) s.Step(CourierBot.Work(s.World, s.Me, 0, true, 0));
+        Assert.Empty(s.Carrier.Parcels);
+    }
+
+    [Fact]
+    public void AFullHoldTakesNothingMore()
+    {
+        var s = new Session();
+        s.Run(0.5);
+        for (int i = 0; i < Courier.HoldSize; i++) s.Carrier.Parcels.Add(new Parcel(Job.Between(s.Game.Settlements, Cargo.Ordinary, 0, 0, 1)));
+        s.Step(buttons: Buttons.Action);
+        Assert.Equal(Courier.HoldSize, s.Carrier.Parcels.Count);
+        Assert.Single(s.Events.OfType<NoRoom>());
+    }
+
+    [Fact]
+    public void OffersAreReplacedAfterSomeMinutesButNotWhileBeingRead()
+    {
+        var s = new Session();
+        s.Run(0.5);
+        Job?[] Board(int at) => [.. Enumerable.Range(0, Courier.Offers).Select(i => s.Game.Offer(at, i))];
+        var (here, there) = (Board(0), Board(1));
+        for (int i = 0; i < 500 * World.TicksPerSecond; i++) s.Step();
+        Assert.Equal(here, Board(0));
+        Assert.NotEqual(there, Board(1));
+        s.Step(buttons: Buttons.Action);
+        Assert.Contains(null, Board(0));
+        s.Run(1, climb: 1);
+        for (int i = 0; i < 160 * World.TicksPerSecond; i++) s.Step();
+        Assert.DoesNotContain(null, Board(0));
     }
 
     [Fact]
@@ -315,11 +385,11 @@ public class CourierTests
     {
         var s = new Session();
         s.Jump(0, 300);
-        s.Carrier.Job = Job.Offer(0, 0, 0) with { Kind = Cargo.Fragile, Name = 0 };
+        s.Carrier.Parcels.Add(new Parcel(Job.Between(s.Game.Settlements, Cargo.Fragile, 0, 0, 1)));
         s.Run(3, forward: 1);
-        Assert.Equal(1, s.Carrier.Condition);
+        Assert.Equal(1, s.Carrier.Parcels[0].Condition);
         s.Run(3, forward: 1, buttons: Buttons.Boost);
-        Assert.InRange(s.Carrier.Condition, 0.6f, 0.9f);
+        Assert.InRange(s.Carrier.Parcels[0].Condition, 0.6f, 0.9f);
     }
 
     /// <summary>With nothing at all, a player can be rescued, work, and get out of debt.</summary>
@@ -353,13 +423,13 @@ public class CourierTests
         var s = new Session();
         s.Run(0.5);
         s.Step(buttons: Buttons.Action);
-        var job = s.Carrier.Job!.Value;
+        var job = s.Carrier.Parcels[0].Job;
         s.Run(5, forward: 1);
         s.Step(buttons: Buttons.Action);
         s.Step(buttons: Buttons.Action);
         s.Run(0.5);
         Assert.True(s.Carrier.OnPad);
-        Assert.Equal(job.Pay / 2f, Courier.Worth(s.Carrier), 1f);
+        Assert.Equal(job.Pay / 2f, s.Carrier.Parcels[0].Worth, 1f);
     }
 
     [Fact]
@@ -374,10 +444,10 @@ public class CourierTests
         var s = new Session();
         s.Step(buttons: Buttons.Next);
         s.Step(buttons: Buttons.Action);
-        Assert.NotNull(s.Carrier.Job);
+        Assert.Single(s.Carrier.Parcels);
         s.Run(2, zoom: -1, forward: 1);
         var good = Save(s.World);
-        var copy = new World(new Courier());
+        var copy = new World(new Courier(settlements: 3));
         copy.Read(new BinaryReader(new MemoryStream(good)));
         Assert.Equal(good, Save(copy));
         var random = new Random(3);
@@ -385,7 +455,7 @@ public class CourierTests
         {
             var bad = (byte[])good.Clone();
             bad[random.Next(bad.Length)] = (byte)random.Next(256);
-            var world = new World(new Courier());
+            var world = new World(new Courier(settlements: 3));
             try { world.Read(new BinaryReader(new MemoryStream(bad, 0, random.Next(1, bad.Length + 1)))); }
             catch (Exception e) when (e is IOException or InvalidDataException) { }
         }
