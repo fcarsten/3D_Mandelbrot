@@ -14,6 +14,8 @@ public readonly record struct House(float X, float Z, float Lift, float Turn, in
 /// <param name="Size">Most houses it may have.</param>
 public sealed record Settlement(string Name, BigComplex Pad, byte Size = 10)
 {
+    /// <summary>Size in the plane of a unit at home scale.</summary>
+    public const double Unit = Courier.HomeWidth / Viewpoint.ViewUnits;
     public const float Radius = 45; // up to where houses stand
 
     /// <summary>Chosen by hand, around the place where players start. All others come from <see cref="SettlementFinder"/>.</summary>

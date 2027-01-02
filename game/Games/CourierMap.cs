@@ -77,6 +77,7 @@ internal sealed partial class CourierMap : Control
         float k = Math.Clamp(Size.Y / 560, 0.8f, 2);
         var here = At(_here);
 
+        ShowWeather(k);
         float range = Courier.Range(_me.Energy) / 1000 * _unit;
         DrawArc(here, range, 0, Mathf.Tau, 96, new Color(1, 1, 1, 0.55f), 1.5f * k, true);
 
@@ -121,6 +122,39 @@ internal sealed partial class CourierMap : Control
         Write("2 km", foot + new Vector2(0, -6 * k), 12 * k, Colors.White);
         Write("Circle: range of fast travel", foot + new Vector2(bar + 14 * k, 4 * k), 12 * k, Colors.White);
         DrawRect(new Rect2(Vector2.Zero, Size), new Color(0, 0, 0, 0.8f), false, 3);
+    }
+
+    private void ShowWeather(float k)
+    {
+        static Vector2 Flat(System.Numerics.Complex units) => new Vector2((float)units.Real, (float)units.Imaginary) / 1000;
+        var wind = new Color("bfe9ff");
+        foreach (var s in _game.Weather.Streams)
+        {
+            var color = new Color(wind, 0.85f * s.Strength);
+            for (int i = 1; i < s.Path.Length; i++)
+            {
+                Vector2 a = At(Flat(s.Path[i - 1])), b = At(Flat(s.Path[i]));
+                DrawLine(a, b, new Color(wind, 0.16f * s.Strength), 2 * AirStream.HalfWidth / 1000 * _unit);
+                if (i % 5 != 3) continue;
+                Vector2 way = (b - a).Normalized() * 6 * k, side = way.Orthogonal();
+                DrawPolyline([b - way + side, b, b - way - side], color, 2 * k, true);
+            }
+        }
+        foreach (var s in _game.Weather.Storms)
+        {
+            var at = At(Flat(s.Middle));
+            float radius = s.Radius / 1000 * _unit;
+            DrawCircle(at, radius, new Color(0.13f, 0.12f, 0.2f, 0.62f * s.Strength));
+            DrawArc(at, radius, 0, Mathf.Tau, 40, new Color(0.8f, 0.78f, 1, 0.7f * s.Strength), 1.5f * k, true);
+            Vector2[] bolt = [new(1.5f, -7), new(-3, 1), new(0, 1), new(-1.5f, 7), new(3.5f, -1.5f), new(0.5f, -1.5f)];
+            DrawPolyline([.. bolt.Select(p => at + p * k), at + bolt[0] * k], new Color(1, 0.9f, 0.4f, s.Strength), 1.5f * k, true);
+            // Where it will be in two minutes
+            var to = At(Flat(s.Middle + s.Drift * 120));
+            Vector2 way = (to - at).Normalized(), from = at + way * radius, end = from + to - at;
+            var pale = new Color(0.9f, 0.88f, 1, 0.9f * s.Strength);
+            DrawLine(from, end, pale, 1.5f * k, true);
+            DrawPolyline([end + (-way + way.Orthogonal()) * 5 * k, end, end + (-way - way.Orthogonal()) * 5 * k], pale, 1.5f * k, true);
+        }
     }
 
     /// <summary>Writes a name on that side of a point where it covers no other.</summary>

@@ -12,7 +12,6 @@ namespace Mandel.Games;
 public sealed class SettlementFinder(Rules rules, int seed)
 {
     private const int Cell = 1000, Tries = 300;
-    private const double Scale = Courier.HomeWidth / Viewpoint.ViewUnits; // size of a unit at home scale
     private const double Apart = 1300;
 
     /// <summary>Distances from the first settlement for the others, in km, so that there are short and long ways.</summary>
@@ -38,7 +37,7 @@ public sealed class SettlementFinder(Rules rules, int seed)
     /// <summary>A new settlement at some distance from the first one and not too close to any, or null if there is no room.</summary>
     public Settlement? Find(IReadOnlyList<Settlement> others, double from, double to)
     {
-        var home = others[0].Pad.ToComplex() / Scale;
+        var home = others[0].Pad.ToComplex() / Settlement.Unit;
         int reach = (int)(to / Cell) + 1, x = (int)Math.Floor(home.Real / Cell), z = (int)Math.Floor(home.Imaginary / Cell);
         var cells = new List<(int X, int Z)>();
         for (int i = -reach; i <= reach; i++)
@@ -48,7 +47,7 @@ public sealed class SettlementFinder(Rules rules, int seed)
         _random.Shuffle(order);
         foreach (var c in order)
         {
-            if (others.Any(o => (o.Pad.ToComplex() / Scale - Middle(c.X, c.Z)).Magnitude < Apart - Cell)) continue;
+            if (others.Any(o => (o.Pad.ToComplex() / Settlement.Unit - Middle(c.X, c.Z)).Magnitude < Apart - Cell)) continue;
             if (Site(c.X, c.Z) is not { } pad) continue;
             var s = new Settlement(Name(others), pad, (byte)_random.Next(5, 13));
             if (others.All(o => o.Distance(s.View) > Apart) && s.Houses(rules).Length >= 5) return s;
@@ -71,7 +70,7 @@ public sealed class SettlementFinder(Rules rules, int seed)
     public BigComplex? Site(int cellX, int cellZ)
     {
         var random = new Random(unchecked(cellX * 7919 + cellZ * 104729 + 1));
-        var middle = Middle(cellX, cellZ) * Scale;
+        var middle = Middle(cellX, cellZ) * Settlement.Unit;
         var view = new Viewpoint(BigComplex.From(middle.Real, middle.Imaginary, Places.Bits), Courier.HomeWidth);
         var ground = new ComputedGround(view, () => rules);
         float Height(double x, double z) => ground.Height(view, (float)x, (float)z);

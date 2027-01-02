@@ -15,12 +15,14 @@ public partial class CourierView : GameView
     private readonly SettlementKit?[] _kits = new SettlementKit?[Roofs.Length];
     private readonly List<SettlementView> _settlements = [];
     private readonly CourierMap _map = new();
+    private readonly WeatherView _weather = new();
+    private bool _inStorm;
     private bool _showMap = true, _stood;
     private (int Count, int Pay, bool Late) _delivered; // in this frame
     private double _time;
     private bool _warned;
 
-    public override IEnumerable<ShaderMaterial> Materials => [_material];
+    public override IEnumerable<ShaderMaterial> Materials => [_material, .. _weather.Materials];
 
     private Courier Game => (Courier)Host.World.Game;
 
@@ -32,6 +34,7 @@ public partial class CourierView : GameView
         {
             Host.Hud.AddChild(_map);
             Host.Hud.MoveChild(_map, 0);
+            AddChild(_weather);
         }
         Build();
         _material.SetParameter("lamps", Host.Lamps);
@@ -42,6 +45,7 @@ public partial class CourierView : GameView
             bool close = s == near[0] || s == near[1];
             s.Show(Host, me, carrier.Parcels.Any(p => p.Job.To == i) ? Mark.Goal : !close ? Mark.BeamOnly : carrier.Parcels.Count > 0 ? Mark.Minor : Mark.Normal, delta);
         }
+        _weather.Show(Host, Game, me, delta);
         Host.Scatter.Clearings.Clear();
         Host.Scatter.Clearings.AddRange(near.Select(s => s.Clearing));
         ShowTexts(me, carrier);
@@ -90,11 +94,20 @@ public partial class CourierView : GameView
             Zone.Dive => $"Dive, {1 / scale:0.0} times in",
             _ => distance < Courier.NoDiving ? Game.Settlements[near].Name : "Home scale",
         };
-        string advice = zone != Zone.Home ? carrier.Energy <= 0 ? "The tank is empty. Back to home scale." : $"{Courier.Cost(me.View.Width):0.0} energy per second"
+        string advice = zone != Zone.Home ? carrier.Energy <= 0 ? "The tank is empty. Back to home scale." : $"{Game.CostOf(me):0.0} energy per second{Air(me)}"
             : pad && me.Phase == FlightPhase.Landed ? carrier.Energy >= Courier.Tank ? "The tank is full" : carrier.Credits > 0 ? "Filling the tank" : "No money to fill the tank"
             : pad ? "Keep going down to land" : low ? "Land at a settlement to fill the tank" : "";
         Host.Hud.SetGameText($"{where}      {Money(carrier)}\n{advice}");
-        Host.Hud.SetHint(carrier.OnPad ? "" : "Y / Space: map of the world\nLB / Z: fast travel      RB / X: dive      Back / Enter: call the rescue");
+        Host.Hud.SetHint(carrier.OnPad ? "" : "Y / Space: map of the world\nLB / Z: fast travel, hold to pass over settlements      RB / X: dive      Back / Enter: call the rescue");
+
+        float storm = Game.StormAt(me);
+        if (storm > 0.15f && !_inStorm)
+        {
+            _inStorm = true;
+            Host.Tones.Play(330, 220, 0.6f, -12);
+            Host.Hud.Say("Storm! It drains the tank. Fly around it, or zoom in below it", 4);
+        }
+        else if (storm < 0.02f) _inStorm = false;
 
         if (Host.Me.State.ZoomStop == ZoomStop.NotAllowed) Host.Hud.Say(Reason(zone), 0.7); // instead of the general message
         if (carrier.Energy is > 0 and < 20 && zone != Zone.Home)
@@ -103,6 +116,17 @@ public partial class CourierView : GameView
             _warned = true;
         }
         else if (carrier.Energy > 30) _warned = false;
+    }
+
+    /// <summary>What the air does to the player, in words.</summary>
+    private string Air(in DroneState me)
+    {
+        if (Game.StormAt(me) > 0.1f) return ", in a storm";
+        var wind = Game.WindAt(me);
+        if (wind.Length() < 2) return "";
+        var (sin, cos) = MathF.SinCos(Host.Pilot.Heading);
+        float along = (-wind.X * sin - wind.Y * cos) / wind.Length();
+        return along > 0.5f ? ", tailwind" : along < -0.5f ? ", headwind" : ", wind from the side";
     }
 
     private static string Money(Carrier c) => $"{c.Credits:0} credits" + (c.Debt >= 0.5f ? $", {c.Debt:0} debt" : "");
@@ -127,8 +151,9 @@ public partial class CourierView : GameView
             string left = p.Left < 0 ? $"late by {Clock(-p.Left)}" : $"{Clock(p.Left)} left";
             string state = p.Job.Kind is Cargo.Living or Cargo.Fragile ? $"   condition {p.Condition * 100:0}%" : "";
             text += $"{p.Job.What} for {Game.Settlements[p.Job.To].Name}   {left}{state}   {p.Worth} credits\n";
-            if (Courier.Harm(p.Job.Kind, me) <= 0.002f) continue;
-            warning = p.Job.Kind == Cargo.Living ? $"{p.Job.What} suffer up here. Zoom in!" : $"Too fast for {p.Job.What.ToLowerInvariant()}. Stay below {Courier.FragileSpeed:0} m/s";
+            if (Game.Harm(p.Job.Kind, me) <= 0.002f) continue;
+            warning = p.Job.Kind == Cargo.Fragile && Game.StormAt(me) > 0.05f ? $"The storm shakes the {p.Job.What.ToLowerInvariant()}"
+                : p.Job.Kind == Cargo.Living ? $"{p.Job.What} suffer up here. Zoom in!" : $"Too fast for {p.Job.What.ToLowerInvariant()}. Stay below {Courier.FragileSpeed:0} m/s";
         }
         Host.Hud.SetStatus(text + warning, warning != "" ? Low : carrier.Parcels.Any(p => p.Left < 0) ? new Color("ff8f7a") : Colors.White);
     }

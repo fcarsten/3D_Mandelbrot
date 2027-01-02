@@ -1,4 +1,5 @@
 using System.Numerics;
+using Mandel.Core;
 using Mandel.Engine;
 
 namespace Mandel.Games;
@@ -74,6 +75,9 @@ public sealed class Courier(int seed = 1, int settlements = 10) : GameMode
     public const float FragileSpeed = 25;     // above which fragile cargo suffers
     public const int HoldSize = 4;               // places for parcels
     public const int Offers = 4;              // at each settlement
+    public const float WindSpeed = 13;       // of a full stream, in units per second of the player's scale. Calm flight is about 21
+    private const float StormCost = 1.4f;     // per second and doubling, on top of the usual cost
+    private const float StormHarm = 0.03f;    // to fragile cargo, per second
     private const float TimeToConfirm = 5;
     private const int MostSettlements = 250;
 
@@ -81,9 +85,37 @@ public sealed class Courier(int seed = 1, int settlements = 10) : GameMode
     private readonly List<Settlement> _settlements = [];
     private readonly List<Offer[]> _offers = []; // of each settlement
     private readonly Random _random = new(seed);
+    private int _seed = seed;
+    private Weather? _weather;
     private int _now; // tick
 
     public IReadOnlyList<Settlement> Settlements => _settlements;
+
+    /// <summary>Storms and winds, as of the latest tick. They matter at travel scale only.</summary>
+    public Weather Weather => _weather ??= new Weather(_seed, _settlements);
+
+    /// <summary>A place in units at home scale, as used by <see cref="Weather"/>.</summary>
+    public static Complex PlaceOf(BigComplex point) => point.ToComplex() / Settlement.Unit;
+
+    /// <summary>How much the weather is felt at a scale: not at home, fully from 5 times out.</summary>
+    public static float Exposure(double width) => Math.Clamp((float)Math.Log(width / HomeWidth, 5), 0, 1);
+
+    /// <summary>Strength of the storm a player is in, 0 to 1.</summary>
+    public float StormAt(in DroneState s) => ZoneOf(s) == Zone.Travel ? Weather.StormAt(PlaceOf(s.View.Point)) * Exposure(s.View.Width) : 0;
+
+    /// <summary>Wind in units per second of the player's own scale.</summary>
+    public Vector2 WindAt(in DroneState s)
+    {
+        if (ZoneOf(s) != Zone.Travel) return Vector2.Zero;
+        var w = Weather.WindAt(PlaceOf(s.View.Point)) * WindSpeed * Exposure(s.View.Width);
+        return new Vector2((float)w.Real, (float)w.Imaginary);
+    }
+
+    public override Vector2 Wind(World world, Player player)
+    {
+        Weather.Update(world.Tick);
+        return WindAt(player.State);
+    }
 
     /// <summary>A job waiting at a settlement, or null if that line of the board is empty now.</summary>
     public Job? Offer(int settlement, int slot) => _offers[settlement][slot] is var o && o.From <= _now ? o.Job : null;
@@ -112,7 +144,7 @@ public sealed class Courier(int seed = 1, int settlements = 10) : GameMode
 
     public override void Joined(World world, Player player)
     {
-        if (_settlements.Count == 0) foreach (var s in new SettlementFinder(world.Rules, seed).World(settlements)) _settlements.Add(s);
+        if (_settlements.Count == 0) foreach (var s in new SettlementFinder(world.Rules, _seed).World(settlements)) _settlements.Add(s);
         while (_offers.Count < _settlements.Count)
         {
             int at = _offers.Count;
@@ -170,6 +202,7 @@ public sealed class Courier(int seed = 1, int settlements = 10) : GameMode
     /// <summary>
     /// Brings everyone who approaches a settlement to home scale, gradually. Zoomed out, a player never sees it closer than its own radius:
     /// the scale shrinks with the distance, and may grow with it again when leaving. Who is too fast for that is slowed down.
+    /// Holding the button for zooming out means passing over the settlement, which is possible at any scale, but not landing.
     /// </summary>
     private PilotInput NearSettlement(in DroneState s, PilotInput input)
     {
@@ -179,6 +212,7 @@ public sealed class Courier(int seed = 1, int settlements = 10) : GameMode
         switch (ZoneOf(s))
         {
             case Zone.Travel:
+                if (input.Zoom < -0.5f) return distance < s.View.Width / HomeWidth * Settlement.Radius ? input with { Climb = Math.Max(0, input.Climb) } : input;
                 float excess = (float)(s.View.Width / HomeWidth * Settlement.Radius / Math.Max(distance, 1)); // 1 at the largest scale allowed here
                 float speed = MathF.Sqrt(s.Velocity.X * s.Velocity.X + s.Velocity.Z * s.Velocity.Z), slow = 1;
                 var way = s.View.OffsetTo(_settlements[index].Pad);
@@ -199,6 +233,7 @@ public sealed class Courier(int seed = 1, int settlements = 10) : GameMode
     public override void Step(World world)
     {
         _now = world.Tick;
+        Weather.Update(_now);
         RenewOffers();
         foreach (var p in world.Players)
         {
@@ -221,27 +256,30 @@ public sealed class Courier(int seed = 1, int settlements = 10) : GameMode
         }
     }
 
-    private static void Burn(World world, Player p, Carrier c, Zone zone)
+    private void Burn(World world, Player p, Carrier c, Zone zone)
     {
         if (c.Energy <= 0) return;
-        float cost = zone == Zone.Home ? 0 : Cost(p.State.View.Width);
+        float cost = CostOf(p.State);
         if (p.Pressed(Buttons.Boost) && Math.Abs(p.Input.Forward) + Math.Abs(p.Input.Right) > 0.1f) cost += BoostCost;
         c.Energy = Math.Max(0, c.Energy - cost * World.TickSeconds);
         if (c.Energy == 0) world.Raise(new TankEmpty(p.Id));
     }
 
+    /// <summary>Energy per second at the scale of a player, with the storm they are in.</summary>
+    public float CostOf(in DroneState s) => ZoneOf(s) == Zone.Home ? 0 : Cost(s.View.Width) * (1 + StormCost / TravelCost * StormAt(s));
+
     /// <summary>How fast the cargo of a player loses its condition, per second. Each kind asks for another way of flying.</summary>
-    public static float Harm(Cargo kind, in DroneState s) => kind switch
+    public float Harm(Cargo kind, in DroneState s) => kind switch
     {
         Cargo.Living when ZoneOf(s) == Zone.Travel => 0.03f * (float)Math.Log2(s.View.Width / HomeWidth),
-        Cargo.Fragile => 0.004f * Math.Max(0, new Vector2(s.Velocity.X, s.Velocity.Z).Length() - FragileSpeed),
+        Cargo.Fragile => 0.004f * Math.Max(0, (new Vector2(s.Velocity.X, s.Velocity.Z) - WindAt(s)).Length() - FragileSpeed) + StormHarm * StormAt(s),
         _ => 0,
     };
 
     /// <summary>How far a player can travel with this much energy at the largest scale, in units at home scale.</summary>
     public static float Range(float energy) => energy / Cost(Farthest) * 21 * (float)(Farthest / HomeWidth);
 
-    private static void Carry(Player p, Carrier c)
+    private void Carry(Player p, Carrier c)
     {
         foreach (var parcel in c.Parcels)
         {
@@ -322,6 +360,7 @@ public sealed class Courier(int seed = 1, int settlements = 10) : GameMode
     public override void Write(BinaryWriter w)
     {
         w.Write(_now);
+        w.Write(_seed);
         w.Write((byte)_settlements.Count);
         for (int i = 0; i < _settlements.Count; i++)
         {
@@ -355,7 +394,7 @@ public sealed class Courier(int seed = 1, int settlements = 10) : GameMode
 
     public override void Read(BinaryReader r)
     {
-        int now = r.ReadInt32(), places = r.ReadByte();
+        int now = r.ReadInt32(), weather = r.ReadInt32(), places = r.ReadByte();
         if (places is < 2 or > MostSettlements) throw new InvalidDataException("Bad number of settlements");
         var settlements = new List<Settlement>();
         var offers = new List<Offer[]>();
@@ -382,6 +421,7 @@ public sealed class Courier(int seed = 1, int settlements = 10) : GameMode
         }
         // Keeps known settlements, as the display recognises them by reference.
         _now = now;
+        if (weather != _seed || places != _settlements.Count) (_seed, _weather) = (weather, null);
         for (int i = 0; i < places; i++)
             if (i >= _settlements.Count) _settlements.Add(settlements[i]);
             else if (_settlements[i] != settlements[i]) _settlements[i] = settlements[i];

@@ -158,8 +158,8 @@ GPU.
 The three `Mandel.*` libraries do not refer to Godot, and the engine does not refer to any game. A unit test
 checks both.
 
-Besides `Step`, a `GameMode` can limit the scales a player may zoom to (`ZoomRange`) and take over the controls (`Steer`),
-for example for an automatic dive. Both run where the drone is flown.
+Besides `Step`, a `GameMode` can limit the scales a player may zoom to (`ZoomRange`), take over the controls (`Steer`),
+for example for an automatic dive, and let a wind carry players along (`Wind`). All three run where the drone is flown.
 
 Other features for games: a start standing on the ground (`StartPoint.Standing`), a scale that can always be returned to (`ZoomRange.Open`), a fixed shape of the
 land (`Tuning.LockLand`), areas without plants (`Scatter.Clearings`), things on the land in its mist and light (`GameView.Materials`), and a list of choices (`ChoicePanel`).

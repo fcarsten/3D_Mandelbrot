@@ -43,7 +43,7 @@ public sealed class World(GameMode game, bool isHost = true)
 {
     public const int TicksPerSecond = 60;
     public const float TickSeconds = 1f / TicksPerSecond;
-    private const int Version = 13, MaxPlayers = 64;
+    private const int Version = 14, MaxPlayers = 64;
 
     private readonly SortedDictionary<int, Player> _players = [];
     private readonly List<WorldEvent> _events = [];
@@ -108,7 +108,7 @@ public sealed class World(GameMode game, bool isHost = true)
             if (Game.FixedCraft is { } craft) p.Input = p.Input with { CraftId = craft };
             if (p.Ground == null) continue;
             p.Previous = p.State;
-            p.State = Flight.Step(p.State, Game.Steer(this, p, p.Input).Clean(), p.Ground, Rules, Game.ZoomRange(this, p), out float impact);
+            p.State = Flight.Step(p.State, Game.Steer(this, p, p.Input).Clean(), p.Ground, Rules, Game.ZoomRange(this, p), out float impact, Game.Wind(this, p));
             p.Impact = impact;
             if (impact > 0) Raise(new Bumped(p.Id, impact));
             bool stands = p.State.Phase == FlightPhase.Landed, stood = p.Previous.Phase == FlightPhase.Landed;

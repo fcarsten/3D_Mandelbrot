@@ -1,3 +1,4 @@
+using System.Numerics;
 using Mandel.Core;
 using Mandel.Engine;
 using Mandel.Games;
@@ -19,6 +20,7 @@ public class CourierTests
 
         public Session()
         {
+            Game.Weather.Given = ([], []); // calm, unless a test wants something else
             _ground = new ComputedGround(Settlement.First[0].View, () => World.Rules);
             Me = World.Add(1, "Player", _ground);
             Step();
@@ -142,10 +144,10 @@ public class CourierTests
         Assert.InRange(before - Settlement.First[1].Distance(s.Me.State.View), 60, 200);
     }
 
-    /// <summary>Flies towards a settlement without touching the zoom, even asking for more distance.</summary>
+    /// <summary>Flies towards a settlement without touching the zoom, or with a light touch towards more distance.</summary>
     [Theory]
     [InlineData(0, 0, Buttons.None)]
-    [InlineData(0, -1, Buttons.None)]
+    [InlineData(0, -0.3f, Buttons.None)]
     [InlineData(1, 0, Buttons.Boost)]
     public void ApproachingASettlementLeadsToHomeScaleGradually(byte style, float zoom, Buttons buttons)
     {
@@ -168,6 +170,26 @@ public class CourierTests
     }
 
     [Fact]
+    public void HoldingTheButtonPassesOverASettlement()
+    {
+        var s = new Session();
+        s.Jump(0, 900);
+        s.Run(3.5, zoom: -1);
+        double nearest = 1e9, least = 1e9;
+        for (int i = 0; i < 10 * World.TicksPerSecond; i++)
+        {
+            s.Step(new PilotInput(1, 0, -1, -1, 0, 0)); // also tries to go down
+            double way = Settlement.First[0].Distance(s.Me.State.View);
+            nearest = Math.Min(nearest, way);
+            least = Math.Min(least, s.Me.State.View.Width / Courier.HomeWidth);
+        }
+        Assert.InRange(nearest, 0, 60);
+        Assert.InRange(least, 4, 10);
+        Assert.Equal(FlightPhase.Flying, s.Me.State.Phase);
+        Assert.InRange(Settlement.First[0].Distance(s.Me.State.View), 500, 5000);
+    }
+
+    [Fact]
     public void LeavingASettlementAllowsMoreScaleWithDistance()
     {
         var s = new Session();
@@ -176,11 +198,11 @@ public class CourierTests
         Assert.Equal(Zone.Home, s.Zone);
         for (int i = 0; i < 12 * World.TicksPerSecond; i++)
         {
-            s.Step(zoom: -1, forward: 1);
+            s.Step(zoom: -0.45f, forward: 1);
             double ratio = s.Me.State.View.Width / Courier.HomeWidth;
             Assert.True(ratio <= Math.Max(1, Settlement.First[0].Distance(s.Me.State.View) / Settlement.Radius) * 1.02);
         }
-        Assert.InRange(s.Me.State.View.Width / Courier.HomeWidth, 8, 10);
+        Assert.InRange(s.Me.State.View.Width / Courier.HomeWidth, 4, 10);
     }
 
     [Fact]
@@ -350,6 +372,111 @@ public class CourierTests
         Assert.Equal(Courier.Offers - count, Enumerable.Range(0, Courier.Offers).Count(i => s.Game.Offer(0, i) != null));
         for (int i = 0; i < 400 * World.TicksPerSecond && s.Events.OfType<Delivered>().Count() < count; i++) s.Step(CourierBot.Work(s.World, s.Me, 0, true, 0));
         Assert.Empty(s.Carrier.Parcels);
+    }
+
+    private static Complex Home => Courier.PlaceOf(Settlement.First[0].Pad);
+
+    [Fact]
+    public void StormsDrainTheTankWhenZoomedOutAndNotAtHomeScale()
+    {
+        float Used(bool storm, float zoom)
+        {
+            var s = new Session();
+            if (storm) s.Game.Weather.Given = ([new Storm(Home + new Complex(0, 900), 0, 3000, 1)], []);
+            s.Jump(0, 900);
+            s.Run(6, zoom);
+            return Courier.Tank - s.Carrier.Energy;
+        }
+        float calm = Used(false, -1);
+        Assert.InRange(calm, 8, 20);
+        Assert.InRange(Used(true, -1) / calm, 1.9, 2.4);
+        Assert.Equal(0, Used(true, 0));
+    }
+
+    [Theory]
+    [InlineData(1, 1.4, 1.8)]
+    [InlineData(-1, 0.2, 0.6)]
+    public void WindsCarryAlongOrHoldBack(int direction, double least, double most)
+    {
+        double Way(bool wind)
+        {
+            var s = new Session();
+            s.Jump(0, -1000);
+            var away = new Complex(0, -5000 * direction); // heading 0 is towards smaller z
+            if (wind) s.Game.Weather.Given = ([], [new AirStream(Home - away, Home, Home + away, 1)]);
+            s.Run(4, zoom: -1);
+            s.Run(1.5f, forward: 1);
+            var before = s.Me.State.View;
+            s.Run(1, forward: 1);
+            return before.OffsetTo(s.Me.State.View.Point).Magnitude;
+        }
+        Assert.InRange(Way(true) / Way(false), least, most);
+    }
+
+    [Fact]
+    public void WindIsNotFeltAtHomeScale()
+    {
+        var s = new Session();
+        s.Game.Weather.Given = ([new Storm(Home, 0, 3000, 1)], [new AirStream(Home - 5000, Home, Home + 5000, 1)]);
+        s.Jump(0, 300);
+        var before = s.Me.State.View;
+        s.Run(3);
+        Assert.InRange(before.OffsetTo(s.Me.State.View.Point).Magnitude, 0, 0.1);
+    }
+
+    [Fact]
+    public void GoingAroundAStormSavesEnergy()
+    {
+        float Least(bool seen)
+        {
+            var s = new Session();
+            s.World.Place(s.Me, Settlement.First[1].Approach(Rules));
+            var middle = (Courier.PlaceOf(Settlement.First[1].Pad) + Courier.PlaceOf(Settlement.First[2].Pad)) / 2;
+            Storm[] storm = [new Storm(middle + 200, 0, 900, 1)];
+            float least = 100;
+            for (int i = 0; i < 120 * World.TicksPerSecond && !s.Events.OfType<Visited>().Any(v => v.Settlement == 2); i++)
+            {
+                s.Game.Weather.Given = (seen ? storm : [], []);
+                var input = CourierBot.Play(s.World, s.Me, 2, true);
+                s.Game.Weather.Given = (storm, []);
+                s.Step(input);
+                least = Math.Min(least, s.Carrier.Energy);
+            }
+            Assert.Contains(s.Events, e => e is Visited { Settlement: 2 });
+            return least;
+        }
+        Assert.InRange(Least(true) - Least(false), 6, 60);
+    }
+
+    /// <summary>Same everywhere, without leaps, and often enough in the way to matter.</summary>
+    [Fact]
+    public void WeatherFollowsFromSeedAndTime()
+    {
+        var all = new SettlementFinder(Rules, 1).World(10);
+        var (one, other) = (new Weather(1, all), new Weather(1, all));
+        other.Update(99999);
+        int ways = 0, blocked = 0;
+        for (int minute = 0; minute < 60; minute++)
+        {
+            one.Update(minute * 3600);
+            other.Update(minute * 3600);
+            Assert.Equal(one.Storms, other.Storms);
+            Assert.InRange(one.Storms.Count, 2, 5);
+            Assert.Equal(one.Streams.Select(s => s.Path[7]), other.Streams.Select(s => s.Path[7]));
+            var here = Courier.PlaceOf(all[minute % 10].Pad);
+            var before = one.Storms.ToArray();
+            float strength = one.StormAt(here);
+            one.Update(minute * 3600 + 1);
+            Assert.InRange(Math.Abs(one.StormAt(here) - strength), 0, 0.02);
+            foreach (var a in all)
+                foreach (var b in all.Where(b => b != a && a.Distance(b.View) < 6000))
+                {
+                    ways++;
+                    Complex from = Courier.PlaceOf(a.Pad), to = Courier.PlaceOf(b.Pad);
+                    if (Enumerable.Range(0, 21).Any(i => one.StormAt(from + (to - from) * i / 20) > 0.5f)) blocked++;
+                }
+        }
+        Assert.InRange((double)blocked / ways, 0.1, 0.45);
     }
 
     [Fact]

@@ -6,20 +6,25 @@ using MandelbrotFlyer.Engine;
 
 namespace MandelbrotFlyer.Testing;
 
-/// <summary>"courier=&lt;folder&gt;": pictures of the start and all settlements. With "legs", a bot delivers a parcel two times and fills the tank instead.</summary>
+/// <summary>"courier=&lt;folder&gt;": pictures of the start and all settlements. With "only=&lt;name&gt;,...", just those. With "legs", a bot delivers a parcel two times and fills the tank instead.</summary>
 internal sealed class CourierRun(Main main, string folder) : AutoTest(main)
 {
-    private readonly record struct Shot(string Name, int Settlement, float Distance, float Height, float Pitch, double Time = Daylight.Morning, double Scale = 1);
+    private readonly record struct Shot(string Name, int Settlement, float Distance, float Height, float Pitch, double Time = Daylight.Morning, double Scale = 1, string Weather = "");
 
-    private static readonly Shot[] Shots =
+    private static readonly Shot[] All =
     [
         new("0", 0, 48, 9, -0.2f), new("0-above", 0, 30, 45, -1.0f), new("0-night", 0, 30, 6, -0.12f, 22), new("1", 1, 48, 9, -0.2f), new("1-close", 1, 16, 3, -0.05f),
         new("2", 2, 48, 9, -0.2f), new("2-evening", 2, 32, 7, -0.15f, 18.6), new("0-out3", 0, 48, 20, -0.35f, Scale: 3), new("0-out10", 0, 48, 25, -0.4f, Scale: 10), new("0-in", 0, 200, 9, -0.1f, Scale: 0.6),
         .. Enumerable.Range(3, 7).Select(i => new Shot($"{i}", i, 48, 9, -0.2f)),
-        new("map", 0, 600, 12, -0.1f, Scale: 6),
+        new("storm", 0, 60, 16, -0.05f, Scale: 8, Weather: "storm"), new("storm-in", 0, 60, 16, -0.05f, Scale: 8, Weather: "in"),
+        new("storm-night", 0, 60, 16, -0.05f, 22, Scale: 8, Weather: "storm"), new("storm-above", 0, 300, 9, 0.15f, Weather: "above"), new("wind", 0, 60, 18, -0.2f, Scale: 8, Weather: "wind"),
+        new("map", 0, 600, 12, -0.1f, Scale: 6, Weather: "real"), new("map-calm", 0, 600, 12, -0.1f, Scale: 6, Weather: "calm"),
     ];
 
-    private readonly List<double> _times = [];
+    private static readonly string[]? Only = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("only="))?[5..].Split(',');
+    private static readonly Shot[] Shots = [.. All.Where(s => Only?.Contains(s.Name) ?? true)];
+
+    private readonly List<double> _times = [], _shotTimes = [];
     private readonly bool _legs = OS.GetCmdlineUserArgs().Contains("legs");
     private int _index = -1, _leg, _skip;
     private double _time, _nextPicture;
@@ -48,10 +53,10 @@ internal sealed class CourierRun(Main main, string folder) : AutoTest(main)
     {
         _time += delta;
         if (Flying) Fly(delta);
-        else Look();
+        else Look(delta);
     }
 
-    private void Look()
+    private void Look(double delta)
     {
         if (!_standing) // the start, as a player sees it, with the locked settings
         {
@@ -61,13 +66,19 @@ internal sealed class CourierRun(Main main, string folder) : AutoTest(main)
             _bad = !ok;
             Save($"{folder}/start.png");
             _standing = true;
+            SetWeather("", 0, 1);
         }
         if (_index >= 0)
         {
-            if (Main.Terrain.Busy || _time < 0.8) return;
+            bool weather = Shots[_index].Weather != "";
+            if (_time > 1.2) _shotTimes.Add(delta * 1000);
+            if (Main.Terrain.Busy || _time < (weather ? 2.4 : 0.8)) return;
             Save($"{folder}/{Shots[_index].Name}.png");
+            _shotTimes.Sort();
+            if (weather) GD.Print($"{Shots[_index].Name}: median {_shotTimes[_shotTimes.Count / 2]:0.0} ms per frame");
         }
         _time = 0;
+        _shotTimes.Clear();
         if (++_index == Shots.Length && !_legs)
         {
             Quit(!_bad);
@@ -86,9 +97,10 @@ internal sealed class CourierRun(Main main, string folder) : AutoTest(main)
         var away = start.View.OffsetTo(s.Pad);
         double share = 1 - shot.Distance * shot.Scale / away.Magnitude; // of the way from the start to the pad
         var view = start.View.Move(away.Real * share, away.Imaginary * share);
+        SetWeather(shot.Weather, Courier.PlaceOf(view.Point), Courier.PlaceOf(s.Pad));
         Main.World.Place(Main.Me, start with { View = view with { Width = view.Width * shot.Scale }, Height = shot.Height, Pitch = shot.Pitch });
         Main.Pilot.Cockpit = true;
-        if (shot.Name == "map")
+        if (shot.Name.StartsWith("map"))
         {
             Carrier.Parcels.Add(new Parcel(Job.Between(Settlements, Cargo.Living, 0, 0, 3)));
             Carrier.Parcels.Add(new Parcel(Job.Between(Settlements, Cargo.Urgent, 0, 0, 4)));
@@ -97,6 +109,22 @@ internal sealed class CourierRun(Main main, string folder) : AutoTest(main)
         }
         Main.Tuning.Time.Value = shot.Time;
         Main.ApplyTuning();
+    }
+
+    /// <summary>Calm, except in the pictures that show weather.</summary>
+    private void SetWeather(string kind, System.Numerics.Complex here, System.Numerics.Complex goal)
+    {
+        var way = (goal - here) / (goal - here).Magnitude;
+        var side = way * System.Numerics.Complex.ImaginaryOne;
+        ((Courier)Main.World.Game).Weather.Given = kind switch
+        {
+            "real" => null,
+            "storm" => ([new Storm(here + way * 2100 + side * 500, 0, 800, 1), new Storm(here + way * 4500 - side * 1900, 0, 900, 1)], []),
+            "in" => ([new Storm(here + way * 200, 0, 800, 1)], []),
+            "above" => ([new Storm(here + way * 500, 0, 700, 1)], []),
+            "wind" => ([], [new AirStream(here - way * 1000 - side * 900, here + way * 1000 - side * 600, here + way * 2600 + side * 2500, 1)]),
+            _ => ([], []),
+        };
     }
 
     private void Fly(double delta)

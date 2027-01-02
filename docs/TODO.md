@@ -8,11 +8,11 @@ All tasks are in [COURIER-PROTOTYPE.md](COURIER-PROTOTYPE.md), section 6.
 
 - [ ] Before the next release: a way from Courier to free flight without the command line, and controls of Courier in `packaging/README.txt`
 - [ ] Names of two settlements in the same direction overlap in the display
-- [ ] Passing over a settlement: an intuitive way to stay zoomed out. Idea: whoever holds LB or climbs passes over, whoever lets go is taken in
 - [ ] In a small window the list of controls covers the lower part of the map
 - [ ] To judge by playing step 3: does planning a route make a difference? Pay of long ways, size of the hold, time limits
 - [ ] A new world with another seed on request (`Courier(seed)`); where to choose it
-- [ ] Step 4: storms and winds at travel scale
+- [ ] To judge by playing step 4: strength and number of storms and winds; is holding LB an intuitive way to pass over a settlement?
+- [ ] Storms: rain can only be seen and not heard; thunder is a simple tone
 - [ ] To decide: details of the daily contract, and whether it comes before the emergencies. See "The daily contract" in
       [Courier-Game-Idea.md](Courier-Game-Idea.md)
 - [ ] Step 5: daily contract, time of day in the rules, saved game

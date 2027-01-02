@@ -1,7 +1,7 @@
 # Courier: prototype
 
 Solution design, plan and task list for the first playable version of [Courier](Courier-Game-Idea.md). Work happens on the branch
-`feature/courier`. **Status: steps 1 to 3 are built.** The program starts with it.
+`feature/courier`. **Status: steps 1 to 4 are built.** The program starts with it.
 
 ## 1. What the prototype must show
 
@@ -69,7 +69,9 @@ where 1 unit of the plane is 10 km. Flights were simulated by a bot that flies s
   the button and presses again. So nobody slips from travel into a dive, and returning needs no care.
 - **Approaching a settlement** brings the scale back to home by itself. The largest scale allowed is the distance divided by 45 m, so zooming out 10× ends
   gradually from 450 m on, and nobody can land in a settlement while zoomed out. Zoomed out, a settlement never looks closer than 45 m. Leaving, the scale may grow in the same
-  way: holding the button gives full travel scale about 8 s after take-off. Who is too fast to zoom in time is slowed down. Flying to a settlement in a dive ends the dive.
+  way. Who is too fast to zoom in time is slowed down. Flying to a settlement in a dive ends the dive.
+- **Passing over a settlement:** whoever holds the button for zooming out keeps the scale and flies on, but cannot go down there. Letting go means being
+  taken in.
 - Zooming keeps the place, so a dive ends where it began.
 - **Empty tank:** the game zooms back to the home scale by itself, at the same place. Cargo and treasures stay on board.
 - Travel and dives need energy for a few seconds at least (5 units); otherwise the zoom does not start. Nor does it while standing.
@@ -138,6 +140,20 @@ travel, a living one on the same flight cannot stand it.
   the energy allows at 10×, and for the offer being read the way to it, and the jobs that wait there with their pay.
 - The destination is marked in gold, the other settlements faintly.
 
+### Storms and winds
+
+They exist at travel scale only: not felt at home, fully from 5 times out (`Weather.cs`). They follow from the seed and the time alone, so they are not part of
+the state, and everybody sees the same.
+
+- **Storms:** up to five at a time, of 450 to 950 m radius, for 7 minutes each, between settlements. They drift by 2 to 6 m/s. Inside, travel
+  costs up to 2.4 times as much energy, fragile cargo loses up to 3% per second, and the air turns around the middle. Three ways to deal with one: go through, go
+  around, or zoom in and pass below it for free, but slowly.
+- **Winds:** up to four at a time, for 11 minutes each, 760 m wide, along a curve from one settlement to another. In the middle they carry a player with 13 units per
+  second of their own scale, where calm flight has 21. So with the wind one is about 1.6 times as fast, against it less than half.
+- **Warnings:** storms can be seen from afar as dark clouds with lightning, winds as white streaks. The map shows both, for storms also where they will be in two
+  minutes. The HUD names the wind and the energy per second.
+- On average, a strong storm lies on 10 to 45% of the ways below 6 km. A unit test keeps it there.
+
 ### Treasures and sonar
 
 - A treasure is the **heart** of a tiny Mandelbrot set, found by `Nucleus`. The land announces it, so players can learn to find one.
@@ -165,9 +181,9 @@ no energy, so there is always a way out of debt.
 
 | Part | Place | Content |
 |---|---|---|
-| Rules | `src/Mandel.Games/Courier.cs`, `CourierJobs.cs`, `Settlement.cs`, `SettlementFinder.cs`; planned: `CourierTreasures.cs` | Zones, energy, jobs, treasures, upgrades, `Write` / `Read` |
+| Rules | `src/Mandel.Games/Courier.cs`, `CourierJobs.cs`, `Settlement.cs`, `SettlementFinder.cs`, `Weather.cs`; planned: `CourierTreasures.cs` | Zones, energy, jobs, treasures, upgrades, `Write` / `Read` |
 | Bot | `src/Mandel.Games/CourierBot.cs` | Plays through the normal controls, for tests |
-| Display | `game/Games/CourierView.cs`, `CourierMap.cs`, `SettlementView.cs`, `SettlementShape.cs`, `PadPaint.cs` | Board, map, houses, parcel, treasure, texts, sounds |
+| Display | `game/Games/CourierView.cs`, `CourierMap.cs`, `WeatherView.cs`, `SettlementView.cs`, `SettlementShape.cs`, `PadPaint.cs` | Board, map, houses, parcel, treasure, texts, sounds |
 | Entry | `game/Main.cs` | `game=courier`, with its own file for sliders (`Tuning.Profile`) |
 
 **State**
@@ -182,6 +198,7 @@ All of it is written by `Courier.Write`. Rules run on the host, and each player 
 | Hook | Use |
 |---|---|
 | `ZoomRange` | Limits by zone, upgrades and nearness of settlements |
+| `Wind` | Storms and winds |
 | `Steer` | Zooms back with an empty tank, keeps height below 30 m, removes boost without energy |
 | `Place` | Rescue, and loading a game |
 | `Player.Impact`, `DroneState.Phase` | Fragile cargo, delivery. The impact is known only where the drone is flown; over a network it would have to be sent along |
@@ -270,11 +287,12 @@ these are meant to upset a plan, and the contract gives the player one.
 
 Dangers come from the world itself, and the map warns of them. Monsters later, if still needed.
 
-- [ ] Storms at travel scale: drift, seen from afar and on the map, drain the tank. Fly around, or zoom in and pass below slowly. They follow from seed
+- [x] Storms at travel scale: drift, seen from afar and on the map, drain the tank. Fly around, or zoom in and pass below slowly. They follow from seed
       and time, so they need no state of their own
-- [ ] Winds that carry along or hold back, shown on the map, as a reason for other ways than the straight one
-- [ ] An intuitive way to pass over a settlement without being taken in
-- [ ] Bot and tests
+- [x] Winds that carry along or hold back, shown on the map, as a reason for other ways than the straight one
+- [x] A way to pass over a settlement without being taken in: holding the button for zooming out
+- [x] Bot that flies around storms, and tests
+- [ ] **The owner plays:** do storms and winds change the routes? Is holding the button intuitive?
 
 ### Step 5: daily contract
 

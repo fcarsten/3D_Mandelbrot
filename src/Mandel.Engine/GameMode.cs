@@ -1,3 +1,4 @@
+using System.Numerics;
 using Mandel.Core;
 
 namespace Mandel.Engine;
@@ -27,7 +28,7 @@ public abstract class GameMode
     /// <summary>One tick, after all drones have moved.</summary>
     public virtual void Step(World world) { }
 
-    // The next four are evaluated where the drone is flown, not only on the host, so they must depend only
+    // The next ones are evaluated where the drone is flown, not only on the host, so they must depend only
     // on state that is written.
 
     /// <summary>Set if the game does not let the pilot choose the style.</summary>
@@ -35,6 +36,9 @@ public abstract class GameMode
 
     /// <summary>The craft everyone flies, or null if each pilot chooses.</summary>
     public virtual byte? FixedCraft => Craft.Small;
+
+    /// <summary>Wind that carries a player along, in units per second of their own scale: x, and z.</summary>
+    public virtual Vector2 Wind(World world, Player player) => Vector2.Zero;
 
     /// <summary>View widths a player may zoom to now.</summary>
     public virtual ZoomRange ZoomRange(World world, Player player) => Engine.ZoomRange.Free;

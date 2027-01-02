@@ -14,7 +14,8 @@ public static partial class Flight
 
     /// <param name="range">Scales allowed by the rules of the game.</param>
     /// <param name="impact">Speed of a collision in this tick, otherwise 0.</param>
-    public static DroneState Step(DroneState s, in PilotInput input, IGround ground, in Rules rules, ZoomRange range, out float impact)
+    /// <param name="wind">Carries the drone along, in units per second.</param>
+    public static DroneState Step(DroneState s, in PilotInput input, IGround ground, in Rules rules, ZoomRange range, out float impact, Vector2 wind = default)
     {
         const float dt = World.TickSeconds;
         var style = FlightStyle.All[input.Style];
@@ -38,6 +39,7 @@ public static partial class Flight
         s.Tilt = Vector2.Lerp(s.Tilt, stick, Follow(style.TiltRate * craft.Agility));
         float speed = style.Speed * (1 + s.Chosen / 30) * ((input.Buttons & Buttons.Boost) != 0 ? 2.5f : 1);
         var level = (s.Right * s.Tilt.X + s.Forward * s.Tilt.Y) * speed;
+        if (!settling) level += wind;
         // Grip turns the path along with the nose, without losing speed. A flick of the mouse cannot turn it faster
         // than the stick could.
         float carve = Math.Clamp(turned, -style.TurnSpeed, style.TurnSpeed) * style.Grip * dt;

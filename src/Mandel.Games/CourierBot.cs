@@ -1,3 +1,4 @@
+using System.Numerics;
 using Mandel.Engine;
 
 namespace Mandel.Games;
@@ -32,7 +33,26 @@ public static class CourierBot
         // Zooming back takes some seconds, in which the drone goes on.
         float zoom = o.Magnitude < 25 && ratio > 1 ? 1 : travel && ready | ratio > 1 && o.Magnitude > 60 && ratio < 10 ? -1 : 0;
         bool there = o.Magnitude < 1 && ratio == 1;
+        if (travel) o = AroundStorms((Courier)world.Game, s, o);
         float heading = o.Magnitude < 1 ? s.Heading : MathF.Atan2(-(float)o.Real, -(float)o.Imaginary);
         return new PilotInput(there ? 0 : (float)Math.Min(1, o.Magnitude / 12), 0, there ? -1 : Math.Clamp((10 - s.Chosen) / 4, -1, 1), zoom, heading, -0.2f, style);
+    }
+
+    /// <summary>Turns a way towards the edge of a storm that lies on it.</summary>
+    private static Complex AroundStorms(Courier game, in DroneState s, Complex way)
+    {
+        double ratio = s.View.Width / Courier.HomeWidth, length = way.Magnitude;
+        var here = Courier.PlaceOf(s.View.Point);
+        foreach (var storm in game.Weather.Storms)
+        {
+            var to = (storm.Middle - here) / ratio;
+            double keep = storm.Radius * 0.9 / ratio, distance = to.Magnitude;
+            if (storm.Strength < 0.2 || distance < keep || distance > length + keep) continue;
+            var side = to * Complex.Conjugate(way) / length; // along the way, and to its side
+            if (side.Real < 0 || Math.Abs(side.Imaginary) > keep) continue;
+            double angle = Math.Asin(keep / distance) * (side.Imaginary > 0 ? -1 : 1);
+            way = to / distance * Complex.FromPolarCoordinates(length, angle);
+        }
+        return way;
     }
 }

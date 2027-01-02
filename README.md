@@ -105,7 +105,7 @@ dotnet build game                          # build the game code
 & $godot --path game -- deep=<folder>      # dive to the zoom limit
 & $godot --path game -- trip=<folder>      # flies to a spiral and back with the calm drone
 & $godot --path game -- sporttrip=<folder> # the same with sport handling
-& $godot --path game -- courier=<folder>   # Courier: pictures of the settlements; with "legs" a bot travels between them; exit code 1 on failure
+& $godot --path game -- courier=<folder>   # Courier: pictures of the settlements; "only=storm,map" just those; with "legs" a bot travels between them; exit code 1 on failure
 & $godot --path game -- descent=<folder>   # a bot plays Descent for three layers
 & $godot --path game -- menu=<folder>      # menu, game started with button A, and back, three times
 & $godot --path game -- quit               # Esc ends the program only when pressed twice; must print "ok"
